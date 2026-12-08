@@ -1,6 +1,8 @@
 export type PlanId = "standard" | "premium";
 
 export const PREMIUM_MONTHLY_PRICE = 11.99;
+export const PREMIUM_PRODUCT_ID = "prod_Vm64oJqFdgw04m";
+export const PREMIUM_PRICE_ID = "price_1UkXsVRr6dBwFaLCXg8digB8";
 
 export const PLAN_CONFIG = {
   standard: {

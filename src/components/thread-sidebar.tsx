@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LogOut, MessageSquareText, Plus, Trash2, X, ArrowUpRight } from "lucide-react";
+import { LogOut, MessageSquareText, Plus, Trash2, X, ArrowUpRight, Settings2 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { useState } from "react";
 import { VelaLogo } from "@/components/vela-logo";
@@ -9,15 +9,18 @@ import { removeThread } from "@/lib/chat-history";
 import { cn } from "@/lib/utils";
 import { formatPremiumPrice, type PlanId } from "@/lib/plans";
 import { supabase } from "@/integrations/supabase/client";
+import type { Profile } from "@/lib/profiles";
 
-export function ThreadSidebar({ threads, activeThreadId, plan, user, onClose, onThreadsChange, onUpgrade }: {
+export function ThreadSidebar({ threads, activeThreadId, plan, user, profile, onClose, onThreadsChange, onUpgrade, onProfile }: {
   threads: ChatThread[];
   activeThreadId?: string;
   plan: PlanId;
   user: User | null;
+  profile: Profile | null;
   onClose?: () => void;
   onThreadsChange: () => Promise<void>;
   onUpgrade: () => void;
+  onProfile: () => void;
 }) {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -92,13 +95,14 @@ export function ThreadSidebar({ threads, activeThreadId, plan, user, onClose, on
           </button>
         )}
         <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sidebar-primary font-display text-lg text-sidebar-primary-foreground">
-            {(user?.email?.[0] ?? "V").toUpperCase()}
+          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sidebar-primary font-display text-lg text-sidebar-primary-foreground">
+            {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="size-full object-cover" /> : (profile?.display_name?.[0] ?? user?.email?.[0] ?? "V").toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium">{user?.email ?? "Your account"}</p>
+            <p className="truncate text-xs font-medium">{profile?.display_name || user?.email || "Your account"}</p>
             <p className="mt-0.5 text-[11px] capitalize text-sidebar-foreground/45">{plan} plan</p>
           </div>
+          <Button variant="ghost" size="icon" aria-label="Edit profile" className="size-8 text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground" onClick={onProfile}><Settings2 className="size-4" /></Button>
           <Button variant="ghost" size="icon" aria-label="Sign out" className="size-8 text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground" onClick={() => void signOut()}><LogOut className="size-4" /></Button>
         </div>
       </div>

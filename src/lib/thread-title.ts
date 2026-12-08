@@ -13,7 +13,7 @@ export function deriveThreadTitle(input: string) {
 
   const keywords = words.filter((word) => !STOP_WORDS.has(word.toLowerCase()));
   const selected = (keywords.length >= 3 ? keywords : words).slice(0, 6);
-  const title = selected.join(" ").replace(/^./, (letter) => letter.toUpperCase());
+  const title = selected.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
   return title.slice(0, 56) || "New conversation";
 }

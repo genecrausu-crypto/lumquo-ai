@@ -42,7 +42,7 @@ export async function loadThreadMessages(threadId: string): Promise<UIMessage[]>
     role: message.role === "assistant" ? "assistant" : "user",
     parts: Array.isArray(message.parts)
       ? message.parts.filter((part): part is { type: "text"; text: string } =>
-          typeof part === "object" && part !== null && "type" in part && part.type === "text" && "text" in part && typeof part.text === "string",
+          typeof part === "object" && part !== null && "type" in part && part["type"] === "text" && "text" in part && typeof part["text"] === "string",
         )
       : [],
   }));

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import type { User } from "@supabase/supabase-js";
 import type { ChatStatus, UIMessage } from "ai";
 import { Menu, ArrowUpRight, Lightbulb, PenLine, Compass, Code2 } from "lucide-react";
@@ -13,6 +14,9 @@ import { VelaMark } from "@/components/vela-logo";
 import { ensureThread, getAccountPlan, listThreads, loadThreadMessages, requireUser, type ChatThread } from "@/lib/chat-history";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlanConfig, type PlanId } from "@/lib/plans";
+import { ProfileDialog } from "@/components/profile-dialog";
+import { getProfile, type Profile } from "@/lib/profiles";
+import { refreshSubscription } from "@/lib/billing.functions";
 
 const suggestions = [
   { icon: Lightbulb, label: "Untangle an idea", prompt: "Help me untangle an idea I keep circling around: " },
@@ -25,6 +29,8 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [messages, setMessages] = useState<UIMessage[]>([]);
   const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [plan, setPlan] = useState<PlanId>("standard");
   const [status, setStatus] = useState<ChatStatus>("ready");
   const [loading, setLoading] = useState(true);
@@ -32,6 +38,7 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const verifySubscription = useServerFn(refreshSubscription);
 
   const reloadThreads = useCallback(async () => {
     setThreads(await listThreads());
@@ -39,9 +46,14 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
 
   useEffect(() => {
     void requireUser().then(setUser).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Please sign in again."));
+    void getProfile().then(setProfile).catch(() => setProfile(null));
     void reloadThreads().catch(() => setError("Your conversation list could not be loaded."));
     void getAccountPlan().then(setPlan).catch(() => setPlan("standard"));
-  }, [reloadThreads]);
+    const verify = () => void verifySubscription().then((snapshot) => setPlan(snapshot.plan)).catch(() => undefined);
+    verify();
+    const interval = window.setInterval(verify, 60_000);
+    return () => window.clearInterval(interval);
+  }, [reloadThreads, verifySubscription]);
 
   useEffect(() => {
     let active = true;
@@ -150,9 +162,11 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
       activeThreadId={threadId}
       plan={plan}
       user={user}
-      onClose={close}
+      profile={profile}
+      {...(close ? { onClose: close } : {})}
       onThreadsChange={reloadThreads}
       onUpgrade={() => setUpgradeOpen(true)}
+      onProfile={() => setProfileOpen(true)}
     />
   );
 
@@ -229,6 +243,7 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
         )}
       </section>
       <UpgradeDialog open={upgradeOpen} onOpenChange={setUpgradeOpen} plan={plan} />
+      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} profile={profile} onSaved={setProfile} />
     </main>
   );
 }
