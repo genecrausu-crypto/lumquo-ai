@@ -1,0 +1,75 @@
+import { Check, ArrowUpRight, LockKeyhole } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { PLAN_CONFIG, formatPremiumPrice, type PlanId } from "@/lib/plans";
+import { VelaMark } from "@/components/vela-logo";
+
+const standardFeatures = ["20 messages each day", "Quick, clear reasoning", "Saved conversation history"];
+const premiumFeatures = ["500 messages each day", "Deeper, high-effort reasoning", "Longer, more thorough answers", "Saved conversation history"];
+
+export function UpgradeDialog({ open, onOpenChange, plan }: { open: boolean; onOpenChange: (open: boolean) => void; plan: PlanId }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl gap-0 overflow-hidden border-border bg-popover p-0 sm:rounded-3xl">
+        <div className="border-b border-border bg-secondary/55 px-6 py-8 text-center sm:px-10">
+          <VelaMark className="mx-auto mb-4 size-9 text-primary" />
+          <DialogHeader>
+            <DialogTitle className="font-display text-4xl font-normal tracking-[-0.03em]">More room for your best thinking</DialogTitle>
+            <DialogDescription className="mx-auto mt-2 max-w-lg text-sm leading-6">
+              Keep the same calm Vela experience, with deeper reasoning and much more space to explore.
+            </DialogDescription>
+          </DialogHeader>
+        </div>
+        <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-8">
+          <PlanCard
+            name="Standard"
+            price="Free"
+            description={PLAN_CONFIG.standard.description}
+            features={standardFeatures}
+            current={plan === "standard"}
+          />
+          <div className="relative rounded-2xl border-2 border-primary bg-card p-6">
+            <span className="absolute right-4 top-4 rounded-full bg-accent px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-foreground">Recommended</span>
+            <p className="text-sm font-semibold">Premium</p>
+            <div className="mt-3 flex items-end gap-1">
+              <span className="font-display text-4xl">{formatPremiumPrice()}</span>
+              <span className="pb-1 text-sm text-muted-foreground">/ month</span>
+            </div>
+            <p className="mt-2 min-h-10 text-sm leading-5 text-muted-foreground">{PLAN_CONFIG.premium.description}</p>
+            <ul className="my-6 space-y-3">
+              {premiumFeatures.map((feature) => <Feature key={feature} text={feature} />)}
+            </ul>
+            {plan === "premium" ? (
+              <Button className="w-full" disabled>Your current plan</Button>
+            ) : (
+              <>
+                <Button className="w-full" disabled title="A payment provider still needs to be connected">
+                  Upgrade to Premium <ArrowUpRight className="size-4" />
+                </Button>
+                <p className="mt-3 flex items-start gap-1.5 text-xs leading-5 text-muted-foreground">
+                  <LockKeyhole className="mt-0.5 size-3.5 shrink-0" /> Checkout is being connected. No payment can be taken yet.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PlanCard({ name, price, description, features, current }: { name: string; price: string; description: string; features: string[]; current: boolean }) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-6">
+      <p className="text-sm font-semibold">{name}</p>
+      <div className="mt-3 flex items-end gap-1"><span className="font-display text-4xl">{price}</span></div>
+      <p className="mt-2 min-h-10 text-sm leading-5 text-muted-foreground">{description}</p>
+      <ul className="my-6 space-y-3">{features.map((feature) => <Feature key={feature} text={feature} />)}</ul>
+      <Button variant="outline" className="w-full" disabled={current}>{current ? "Your current plan" : "Switch to Standard"}</Button>
+    </div>
+  );
+}
+
+function Feature({ text }: { text: string }) {
+  return <li className="flex items-center gap-2.5 text-sm"><span className="rounded-full bg-secondary p-1 text-primary"><Check className="size-3" /></span>{text}</li>;
+}

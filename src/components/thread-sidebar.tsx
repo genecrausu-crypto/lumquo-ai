@@ -1,0 +1,107 @@
+import { Link, useNavigate } from "@tanstack/react-router";
+import { LogOut, MessageSquareText, Plus, Trash2, X, ArrowUpRight } from "lucide-react";
+import type { User } from "@supabase/supabase-js";
+import { useState } from "react";
+import { VelaLogo } from "@/components/vela-logo";
+import { Button } from "@/components/ui/button";
+import type { ChatThread } from "@/lib/chat-history";
+import { removeThread } from "@/lib/chat-history";
+import { cn } from "@/lib/utils";
+import { formatPremiumPrice, type PlanId } from "@/lib/plans";
+import { supabase } from "@/integrations/supabase/client";
+
+export function ThreadSidebar({ threads, activeThreadId, plan, user, onClose, onThreadsChange, onUpgrade }: {
+  threads: ChatThread[];
+  activeThreadId?: string;
+  plan: PlanId;
+  user: User | null;
+  onClose?: () => void;
+  onThreadsChange: () => Promise<void>;
+  onUpgrade: () => void;
+}) {
+  const navigate = useNavigate();
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  function newChat() {
+    onClose?.();
+    void navigate({ to: "/chat/$threadId", params: { threadId: crypto.randomUUID() } });
+  }
+
+  async function deleteChat(threadId: string) {
+    setDeleting(threadId);
+    try {
+      await removeThread(threadId);
+      await onThreadsChange();
+      if (activeThreadId === threadId) void navigate({ to: "/chat/$threadId", params: { threadId: crypto.randomUUID() } });
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    window.location.assign("/");
+  }
+
+  return (
+    <div className="flex h-full w-full flex-col bg-sidebar text-sidebar-foreground">
+      <div className="flex h-20 items-center justify-between px-5">
+        <Link to="/chat" aria-label="Vela home"><VelaLogo /></Link>
+        {onClose && <Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground md:hidden" onClick={onClose}><X /></Button>}
+      </div>
+      <div className="px-3">
+        <Button className="h-11 w-full justify-start gap-3 rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-none hover:bg-sidebar-primary/90" onClick={newChat}>
+          <Plus className="size-4" /> New conversation
+        </Button>
+      </div>
+      <div className="mt-7 flex-1 overflow-y-auto px-3">
+        <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/45">Your conversations</p>
+        {threads.length === 0 ? (
+          <div className="mx-3 mt-5 rounded-xl border border-sidebar-border p-4">
+            <MessageSquareText className="mb-3 size-5 text-sidebar-primary" />
+            <p className="text-sm font-medium">A clean page</p>
+            <p className="mt-1 text-xs leading-5 text-sidebar-foreground/55">Your saved conversations will appear here.</p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {threads.map((thread) => (
+              <div key={thread.id} className={cn("group flex items-center rounded-lg transition-colors hover:bg-sidebar-accent", activeThreadId === thread.id && "bg-sidebar-accent")}>
+                <Link
+                  to="/chat/$threadId"
+                  params={{ threadId: thread.id }}
+                  onClick={onClose}
+                  className="min-w-0 flex-1 truncate px-3 py-2.5 text-sm text-sidebar-foreground/75 group-hover:text-sidebar-accent-foreground"
+                >{thread.title}</Link>
+                <button
+                  type="button"
+                  aria-label={`Delete ${thread.title}`}
+                  disabled={deleting === thread.id}
+                  className="mr-1 rounded-md p-2 text-sidebar-foreground/35 opacity-0 transition-opacity hover:text-sidebar-foreground focus:opacity-100 group-hover:opacity-100 disabled:opacity-30"
+                  onClick={() => void deleteChat(thread.id)}
+                ><Trash2 className="size-3.5" /></button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="p-3">
+        {plan === "standard" && (
+          <button type="button" onClick={onUpgrade} className="mb-3 w-full rounded-2xl bg-sidebar-accent p-4 text-left transition-colors hover:bg-sidebar-accent/80">
+            <span className="flex items-center justify-between text-sm font-semibold">Think further with Premium <ArrowUpRight className="size-4 text-sidebar-primary" /></span>
+            <span className="mt-1 block text-xs leading-5 text-sidebar-foreground/55">Deeper answers and 25× more daily messages. {formatPremiumPrice()}/month.</span>
+          </button>
+        )}
+        <div className="flex items-center gap-3 rounded-xl px-2 py-2">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sidebar-primary font-display text-lg text-sidebar-primary-foreground">
+            {(user?.email?.[0] ?? "V").toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium">{user?.email ?? "Your account"}</p>
+            <p className="mt-0.5 text-[11px] capitalize text-sidebar-foreground/45">{plan} plan</p>
+          </div>
+          <Button variant="ghost" size="icon" aria-label="Sign out" className="size-8 text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground" onClick={() => void signOut()}><LogOut className="size-4" /></Button>
+        </div>
+      </div>
+    </div>
+  );
+}
