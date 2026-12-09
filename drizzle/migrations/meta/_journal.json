@@ -36,6 +36,13 @@
       "when": 1796833399038,
       "tag": "0004_owner_role_and_chat_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796834779154,
+      "tag": "0005_video_kind_and_storyboard",
+      "breakpoints": true
     }
   ]
 }

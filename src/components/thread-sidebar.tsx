@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  Clapperboard,
+  Clapperboard, Scissors,
   LogOut,
   MessageSquareText,
   Plus,
@@ -96,6 +96,13 @@ export function ThreadSidebar({
           className="mt-2 flex h-11 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
           <Clapperboard className="size-4 text-sidebar-primary" /> Video studio
+        </Link>
+        <Link
+          to="/editor"
+          onClick={onClose}
+          className="flex h-11 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        >
+          <Scissors className="size-4 text-sidebar-primary" /> Video editor
         </Link>
       </div>
       <div className="mt-7 min-h-0 flex-1 overflow-y-auto px-3">

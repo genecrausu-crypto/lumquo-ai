@@ -14,3 +14,10 @@
 - [x] Photo and video attachments in chat; free plan 8 photos and 8 videos every 3 days, Premium and owner unlimited.
 - [x] Limits tied to device and network; no follow-up work on files once uploads are used up.
 - [ ] Owner to check the unlimited view in their own account, and the network part of the limit on the published site (cannot be exercised in the test environment).
+
+# Free editor and code-drawn videos
+
+- [ ] Free video editor in the browser: built and linked from the chat sidebar, but not yet tried in a browser (trim, join, text, music, photos, saving).
+- [ ] Drawn animation as the Standard video type: the drawing, narration player and script rules are written (src/lib/animated-video.ts, animated-draw.ts, components/animated-player.tsx; table columns kind and storyboard exist) but not yet connected to the Video studio page or createVideo.
+- [ ] People write the script themselves, one scene per line; the chat can write a ready-to-paste script on request.
+- [ ] AI video kept for Premium and the owner only.

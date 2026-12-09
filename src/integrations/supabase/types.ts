@@ -266,11 +266,13 @@ export type Database = {
           error: string | null
           id: string
           job_id: string | null
+          kind: string
           prompt: string
           scene_count: number
           scenes_done: number
           status: string
           storage_path: string | null
+          storyboard: Json | null
           style: string
           title: string | null
           updated_at: string
@@ -283,11 +285,13 @@ export type Database = {
           error?: string | null
           id?: string
           job_id?: string | null
+          kind?: string
           prompt: string
           scene_count?: number
           scenes_done?: number
           status?: string
           storage_path?: string | null
+          storyboard?: Json | null
           style: string
           title?: string | null
           updated_at?: string
@@ -299,11 +303,13 @@ export type Database = {
           error?: string | null
           id?: string
           job_id?: string | null
+          kind?: string
           prompt?: string
           scene_count?: number
           scenes_done?: number
           status?: string
           storage_path?: string | null
+          storyboard?: Json | null
           style?: string
           title?: string | null
           updated_at?: string
