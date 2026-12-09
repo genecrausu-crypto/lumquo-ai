@@ -14,6 +14,52 @@ export type Database = {
   }
   public: {
     Tables: {
+      chat_uploads: {
+        Row: {
+          created_at: string
+          device_id: string | null
+          id: string
+          kind: string
+          media_type: string
+          name: string
+          network_hash: string | null
+          plan: string
+          size_bytes: number
+          storage_path: string
+          thread_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          device_id?: string | null
+          id?: string
+          kind: string
+          media_type: string
+          name: string
+          network_hash?: string | null
+          plan: string
+          size_bytes: number
+          storage_path: string
+          thread_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          device_id?: string | null
+          id?: string
+          kind?: string
+          media_type?: string
+          name?: string
+          network_hash?: string | null
+          plan?: string
+          size_bytes?: number
+          storage_path?: string
+          thread_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           created_at: string
@@ -143,6 +189,28 @@ export type Database = {
         }
         Relationships: []
       }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       video_scenes: {
         Row: {
           created_at: string
@@ -248,10 +316,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "owner"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -378,6 +452,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["owner"],
+    },
   },
 } as const

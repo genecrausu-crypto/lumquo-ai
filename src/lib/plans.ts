@@ -43,3 +43,12 @@ export function resolvePlan(
   const end = subscription.current_period_end ? Date.parse(subscription.current_period_end) : null;
   return !end || end > Date.now() ? "premium" : "standard";
 }
+
+/** Video allowance; the app owner has no daily limit and the longest length. */
+export function videoAllowance(plan: PlanId, isOwner: boolean) {
+  const config = getPlanConfig(isOwner ? "premium" : plan);
+  return {
+    dailyLimit: isOwner ? null : config.dailyVideoLimit,
+    maxSeconds: config.maxVideoSeconds,
+  };
+}

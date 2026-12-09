@@ -3,6 +3,10 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { deriveThreadTitle } from "@/lib/thread-title";
 import type { PlanId } from "@/lib/plans";
+import { storedFileParts } from "@/lib/chat-attachments";
+
+/** A saved file is referenced by id until its viewing link is fetched. */
+export const SAVED_FILE_PREFIX = "upload:";
 
 export type ChatThread = Tables<"threads">;
 
@@ -49,17 +53,25 @@ export async function loadThreadMessages(threadId: string): Promise<UIMessage[]>
   return (data ?? []).map((message) => ({
     id: message.id,
     role: message.role === "assistant" ? "assistant" : "user",
-    parts: Array.isArray(message.parts)
-      ? message.parts.filter(
-          (part): part is { type: "text"; text: string } =>
-            typeof part === "object" &&
-            part !== null &&
-            "type" in part &&
-            part["type"] === "text" &&
-            "text" in part &&
-            typeof part["text"] === "string",
-        )
-      : [],
+    parts: [
+      ...storedFileParts(message.parts).map((file) => ({
+        type: "file" as const,
+        mediaType: file.mediaType,
+        filename: file.name,
+        url: `${SAVED_FILE_PREFIX}${file.uploadId}`,
+      })),
+      ...(Array.isArray(message.parts)
+        ? message.parts.filter(
+            (part): part is { type: "text"; text: string } =>
+              typeof part === "object" &&
+              part !== null &&
+              "type" in part &&
+              part["type"] === "text" &&
+              "text" in part &&
+              typeof part["text"] === "string",
+          )
+        : []),
+    ],
   }));
 }
 

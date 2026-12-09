@@ -6,3 +6,10 @@
 - [x] Restrictions: stylized animation only, no realistic footage, no real people or harmful content.
 - [ ] Run one real video through the studio from start to finish (waits on the first save of the background task; one test scene made directly cost about 4.2 credits and took 75 seconds).
 - [ ] Owner to confirm limits given the cost per scene.
+
+# Owner exception and chat uploads
+
+- [x] Owner account (genecrausu@gmail.com) confirmed and marked as owner.
+- [ ] Owner gets unlimited video creation; everyone else keeps their limits.
+- [ ] Photo and video attachments in chat; free plan 8 photos and 8 videos every 3 days, Premium and owner unlimited.
+- [ ] Limits tied to device and network; no follow-up work on files once uploads are used up.

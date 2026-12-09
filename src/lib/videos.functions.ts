@@ -1,11 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { getPlanConfig, resolvePlan, type PlanId } from "@/lib/plans";
+import { getAccess } from "@/lib/access.server";
+import { videoAllowance, type PlanId } from "@/lib/plans";
 import {
-  isLengthAllowed,
   MAX_VIDEO_PROMPT_LENGTH,
   sceneCountFor,
+  VIDEO_SECONDS,
   VIDEO_STYLE_IDS,
   videoPromptProblem,
 } from "@/lib/video-rules";
@@ -32,7 +33,8 @@ export type VideoItem = {
 export type VideoStudio = {
   videos: VideoItem[];
   plan: PlanId;
-  dailyLimit: number;
+  /** null when the account has no daily limit (the app owner). */
+  dailyLimit: number | null;
   maxSeconds: number;
   usedToday: number;
 };
@@ -47,13 +49,8 @@ export const listVideos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<VideoStudio> => {
     const { supabase, userId } = context;
-    const { data: subscription } = await supabase
-      .from("subscriptions")
-      .select("plan,status,current_period_end")
-      .eq("user_id", userId)
-      .maybeSingle();
-    const plan = resolvePlan(subscription);
-    const config = getPlanConfig(plan);
+    const { plan, isOwner } = await getAccess(supabase, userId);
+    const allowance = videoAllowance(plan, isOwner);
 
     const { data: rows, error } = await supabase
       .from("videos")
@@ -110,8 +107,8 @@ export const listVideos = createServerFn({ method: "POST" })
     const dayStart = startOfUtcDay();
     return {
       plan,
-      dailyLimit: config.dailyVideoLimit,
-      maxSeconds: config.maxVideoSeconds,
+      dailyLimit: allowance.dailyLimit,
+      maxSeconds: allowance.maxSeconds,
       usedToday: videos.filter((row) => row.status !== "failed" && row.created_at >= dayStart)
         .length,
       videos: videos.map((row) => ({
@@ -153,14 +150,12 @@ export const createVideo = createServerFn({ method: "POST" })
     const problem = videoPromptProblem(data.prompt);
     if (problem) return { ok: false, error: problem };
 
-    const { data: subscription } = await supabase
-      .from("subscriptions")
-      .select("plan,status,current_period_end")
-      .eq("user_id", userId)
-      .maybeSingle();
-    const plan = resolvePlan(subscription);
-    const config = getPlanConfig(plan);
-    if (!isLengthAllowed(plan, data.durationSeconds))
+    const { plan, isOwner } = await getAccess(supabase, userId);
+    const allowance = videoAllowance(plan, isOwner);
+    if (
+      !VIDEO_SECONDS.includes(data.durationSeconds) ||
+      data.durationSeconds > allowance.maxSeconds
+    )
       return {
         ok: false,
         ...(plan === "standard" ? { upgrade: true as const } : {}),
@@ -183,14 +178,18 @@ export const createVideo = createServerFn({ method: "POST" })
         error: "Your previous video is still being created. Please wait for it.",
       };
     const dayStart = startOfUtcDay();
-    if ((recent ?? []).filter((row) => row.created_at >= dayStart).length >= config.dailyVideoLimit)
+    const dailyLimit = allowance.dailyLimit;
+    if (
+      dailyLimit !== null &&
+      (recent ?? []).filter((row) => row.created_at >= dayStart).length >= dailyLimit
+    )
       return {
         ok: false,
         ...(plan === "standard" ? { upgrade: true as const } : {}),
         error:
-          config.dailyVideoLimit === 1
+          dailyLimit === 1
             ? "You’ve created today’s video. Your allowance refreshes tomorrow."
-            : `You’ve created today’s ${config.dailyVideoLimit} videos. Your allowance refreshes tomorrow.`,
+            : `You’ve created today’s ${dailyLimit} videos. Your allowance refreshes tomorrow.`,
       };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

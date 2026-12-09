@@ -17,6 +17,7 @@ const standardFeatures = [
   "20 messages each day",
   "Quick, clear reasoning",
   "1 animated video a day, up to 1 minute",
+  "8 photo and 8 video uploads every 3 days",
   "Saved conversation history",
 ];
 const premiumFeatures = [
@@ -24,6 +25,7 @@ const premiumFeatures = [
   "Deeper, high-effort reasoning",
   "Longer, more thorough answers",
   "2 animated videos a day, up to 8 minutes",
+  "Unlimited photo and video uploads",
   "Saved conversation history",
 ];
 

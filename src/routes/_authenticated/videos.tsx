@@ -81,7 +81,9 @@ function VideoStudioPage() {
   const data = studio.data;
   const plan = data?.plan ?? "standard";
   const maxSeconds = data?.maxSeconds ?? 60;
-  const left = data ? Math.max(0, data.dailyLimit - data.usedToday) : null;
+  const unlimited = data?.dailyLimit === null;
+  const left =
+    data && data.dailyLimit !== null ? Math.max(0, data.dailyLimit - data.usedToday) : null;
   const busy = data?.videos.some((video) => video.status === "pending") ?? false;
 
   function submit() {
@@ -183,10 +185,12 @@ function VideoStudioPage() {
           )}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              {left === null
-                ? "Checking today’s allowance…"
-                : `${left} of ${data?.dailyLimit} ${data?.dailyLimit === 1 ? "video" : "videos"} left today · up to ${maxSeconds / 60} min`}
-              {plan === "standard" && (
+              {unlimited
+                ? `Unlimited videos · up to ${maxSeconds / 60} min`
+                : left === null
+                  ? "Checking today’s allowance…"
+                  : `${left} of ${data?.dailyLimit} ${data?.dailyLimit === 1 ? "video" : "videos"} left today · up to ${maxSeconds / 60} min`}
+              {plan === "standard" && !unlimited && (
                 <button
                   type="button"
                   className="ml-2 inline-flex items-center gap-1 text-primary hover:underline"

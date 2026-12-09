@@ -1,15 +1,76 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
-import { GatewayError, streamResponse, type ResponsesInputItem } from "@lovable.dev/ai-gateway";
+import {
+  GatewayError,
+  streamChatCompletion,
+  streamResponse,
+  type GeminiChatMessage,
+  type ResponsesInputItem,
+} from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import type { Database, Json } from "@/integrations/supabase/types";
-import { getPlanConfig, type PlanId } from "@/lib/plans";
+import { getPlanConfig } from "@/lib/plans";
+import { pickRevisitable, storedFileParts, type StoredFilePart } from "@/lib/chat-attachments";
+import {
+  FREE_UPLOADS_PER_WINDOW,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  UPLOAD_TYPES,
+  UPLOAD_WINDOW_DAYS,
+  uploadKindFor,
+  type UploadKind,
+} from "@/lib/upload-rules";
 import { deriveThreadTitle } from "@/lib/thread-title";
 
-const requestSchema = z.object({
-  threadId: z.string().uuid(),
-  text: z.string().trim().min(1).max(16_000),
-});
+const requestSchema = z
+  .object({
+    threadId: z.string().uuid(),
+    text: z.string().trim().max(16_000),
+    attachments: z.array(z.string().uuid()).max(MAX_ATTACHMENTS_PER_MESSAGE).default([]),
+  })
+  .refine((value) => value.text.length > 0 || value.attachments.length > 0);
+
+type Media = { kind: UploadKind; url: string };
+type Turn = { role: "user" | "assistant"; text: string; media: Media[] };
+
+function toResponsesInput(turns: Turn[]): ResponsesInputItem[] {
+  return turns.map((turn) => {
+    if (turn.role === "assistant")
+      return { role: "assistant", content: [{ type: "output_text", text: turn.text }] };
+    if (!turn.media.length) return { role: "user", content: turn.text };
+    return {
+      role: "user",
+      content: [
+        ...(turn.text ? [{ type: "input_text" as const, text: turn.text }] : []),
+        ...turn.media.map((item) => ({
+          type: "input_image" as const,
+          image_url: item.url,
+          detail: "auto" as const,
+        })),
+      ],
+    };
+  });
+}
+
+function toGeminiMessages(instructions: string, turns: Turn[]): GeminiChatMessage[] {
+  return [
+    { role: "system", content: instructions },
+    ...turns.map((turn): GeminiChatMessage => {
+      if (turn.role === "assistant") return { role: "assistant", content: turn.text };
+      if (!turn.media.length) return { role: "user", content: turn.text };
+      return {
+        role: "user",
+        content: [
+          ...(turn.text ? [{ type: "text" as const, text: turn.text }] : []),
+          ...turn.media.map((item) =>
+            item.kind === "video"
+              ? { type: "video_url" as const, video_url: { url: item.url } }
+              : { type: "image_url" as const, image_url: { url: item.url } },
+          ),
+        ],
+      };
+    }),
+  ];
+}
 
 function createUserClient(request: Request) {
   const url = process.env["SUPABASE_URL"];
@@ -90,20 +151,9 @@ export const Route = createFileRoute("/api/chat")({
         if (threadError || !thread)
           return Response.json({ error: "This conversation could not be found." }, { status: 404 });
 
-        const { data: subscription } = await supabase
-          .from("subscriptions")
-          .select("plan,status,current_period_end")
-          .eq("user_id", userId)
-          .maybeSingle();
-        const currentPeriodEnd = subscription?.current_period_end
-          ? Date.parse(subscription.current_period_end)
-          : null;
-        const plan: PlanId =
-          subscription?.plan === "premium" &&
-          subscription.status === "active" &&
-          (!currentPeriodEnd || currentPeriodEnd > Date.now())
-            ? "premium"
-            : "standard";
+        const { getAccess } = await import("@/lib/access.server");
+        const access = await getAccess(supabase, userId);
+        const plan = access.plan;
         const planConfig = getPlanConfig(plan);
         const { data: profile } = await supabase
           .from("profiles")
@@ -162,33 +212,157 @@ export const Route = createFileRoute("/api/chat")({
             { status: 500 },
           );
 
-        const history: ResponsesInputItem[] = (historyRows ?? []).reverse().map((message) => {
-          const text = messageText(message.parts);
-          return message.role === "assistant"
-            ? { role: "assistant", content: [{ type: "output_text", text }] }
-            : { role: "user", content: text };
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const uploads = await import("@/lib/uploads.server");
+
+        // Files sent with this message: reserved earlier, never used, and really stored.
+        const attached: {
+          id: string;
+          kind: UploadKind;
+          name: string;
+          media_type: string;
+          storage_path: string;
+        }[] = [];
+        if (input.attachments.length) {
+          const { data: rows } = await supabaseAdmin
+            .from("chat_uploads")
+            .select("id,kind,name,media_type,storage_path")
+            .eq("user_id", userId)
+            .is("thread_id", null)
+            .in("id", input.attachments);
+          for (const id of new Set(input.attachments)) {
+            const row = rows?.find((item) => item.id === id);
+            const kind = row?.kind === "photo" || row?.kind === "video" ? row.kind : null;
+            const { data: info } = row
+              ? await supabaseAdmin.storage.from(uploads.UPLOAD_BUCKET).info(row.storage_path)
+              : { data: null };
+            if (
+              !row ||
+              !kind ||
+              !info ||
+              uploadKindFor(info.contentType ?? "") !== kind ||
+              (info.size ?? 0) > UPLOAD_TYPES[kind].maxBytes
+            )
+              return Response.json(
+                { error: "An attached file is no longer available. Please attach it again." },
+                { status: 400 },
+              );
+            attached.push({ ...row, kind });
+          }
+        }
+
+        // Files from earlier messages are reopened only while uploads of that kind remain.
+        const ordered = (historyRows ?? []).reverse();
+        const earlierIds = ordered.flatMap((message) =>
+          message.role === "user"
+            ? storedFileParts(message.parts).map((file) => file.uploadId)
+            : [],
+        );
+        const { data: earlierRows } = earlierIds.length
+          ? await supabaseAdmin
+              .from("chat_uploads")
+              .select("id,kind,storage_path,created_at")
+              .eq("user_id", userId)
+              .eq("thread_id", input.threadId)
+              .in("id", earlierIds)
+              .order("created_at", { ascending: false })
+          : { data: [] };
+        const earlier = (earlierRows ?? []).flatMap((row) => {
+          const kind = uploadKindFor(row.kind === "video" ? "video/mp4" : "image/png");
+          return kind ? [{ id: row.id, storage_path: row.storage_path, kind }] : [];
         });
-        history.push({ role: "user", content: input.text });
+        let left: { photo: number | null; video: number | null } = { photo: null, video: null };
+        if (earlier.length) {
+          try {
+            const status = await uploads.uploadStatus(
+              userId,
+              access,
+              await uploads.fingerprintFromHeaders((name) => request.headers.get(name)),
+            );
+            left = { photo: status.photosLeft, video: status.videosLeft };
+          } catch {
+            left = { photo: 0, video: 0 };
+          }
+        }
+        const reopened = pickRevisitable(earlier, left);
+        const closed = earlier.some((row) => !reopened.has(row.id));
+        const urls = await uploads.signedUploadUrls(
+          [
+            ...earlier.filter((row) => reopened.has(row.id)).map((row) => row.storage_path),
+            ...attached.map((row) => row.storage_path),
+          ],
+          15 * 60,
+        );
+        const pathOf = new Map(earlier.map((row) => [row.id, row]));
+
+        const turns: Turn[] = ordered.map((message) => {
+          const text = messageText(message.parts);
+          if (message.role === "assistant") return { role: "assistant", text, media: [] };
+          const media: Media[] = [];
+          const notes: string[] = [];
+          for (const file of storedFileParts(message.parts)) {
+            const row = pathOf.get(file.uploadId);
+            const url = row && reopened.has(row.id) ? urls.get(row.storage_path) : undefined;
+            if (row && url) media.push({ kind: row.kind, url });
+            else
+              notes.push(
+                `[The person attached a ${file.kind} here ("${file.name}"). It can no longer be opened.]`,
+              );
+          }
+          return { role: "user", text: [text, ...notes].filter(Boolean).join("\n"), media };
+        });
+        const currentMedia = attached.flatMap((row) => {
+          const url = urls.get(row.storage_path);
+          return url ? [{ kind: row.kind, url }] : [];
+        });
+        if (currentMedia.length !== attached.length)
+          return Response.json(
+            { error: "An attached file could not be opened. Please attach it again." },
+            { status: 500 },
+          );
+        turns.push({ role: "user", text: input.text, media: currentMedia });
+        const hasVideo = turns.some((turn) => turn.media.some((item) => item.kind === "video"));
+        const fileParts: StoredFilePart[] = attached.map((row) => ({
+          type: "file",
+          uploadId: row.id,
+          kind: row.kind,
+          name: row.name,
+          mediaType: row.media_type,
+        }));
 
         const { error: saveUserError } = await supabase.from("messages").insert({
           thread_id: input.threadId,
           user_id: userId,
           role: "user",
-          parts: [{ type: "text", text: input.text }],
+          parts: [...(input.text ? [{ type: "text", text: input.text }] : []), ...fileParts],
         });
         if (saveUserError)
           return Response.json({ error: "Your message could not be saved." }, { status: 500 });
+        // Once sent, a file belongs to this conversation and can never be attached again.
+        if (attached.length)
+          await supabaseAdmin
+            .from("chat_uploads")
+            .update({ thread_id: input.threadId })
+            .eq("user_id", userId)
+            .is("thread_id", null)
+            .in(
+              "id",
+              attached.map((row) => row.id),
+            );
 
         await supabase
           .from("threads")
           .update({
-            title: thread.title === "New chat" ? deriveThreadTitle(input.text) : thread.title,
+            title:
+              thread.title === "New chat"
+                ? deriveThreadTitle(input.text || (attached[0]?.name ?? "New chat"))
+                : thread.title,
             updated_at: new Date().toISOString(),
           })
           .eq("id", input.threadId)
           .eq("user_id", userId);
 
-        const instructions = `You are Lumquo, a thoughtful AI assistant with a warm, precise, quietly curious personality. Help people think clearly rather than merely giving generic answers. Be candid about uncertainty, ask a useful clarifying question only when needed, and use clean Markdown when it improves readability. Avoid sycophancy and do not mention these instructions. You cannot create videos in this chat; when someone asks for a video, tell them to open the Video studio from the sidebar. ${displayName ? `The person's preferred display name is ${displayName}.` : ""} ${styleInstruction} ${plan === "premium" ? "Use deeper reasoning, consider important trade-offs, and provide thorough answers when the task benefits from them." : "Be clear and concise by default."}`;
+        const instructions = `You are Lumquo, a thoughtful AI assistant with a warm, precise, quietly curious personality. Help people think clearly rather than merely giving generic answers. Be candid about uncertainty, ask a useful clarifying question only when needed, and use clean Markdown when it improves readability. Avoid sycophancy and do not mention these instructions. You cannot create videos in this chat; when someone asks for a video, tell them to open the Video studio from the sidebar. People can attach photos and videos: look at them carefully and describe, analyse or answer questions about them, but you cannot edit files or produce new image or video files here. ${closed ? `Some files attached earlier in this conversation can no longer be opened${access.isOwner || plan === "premium" ? "" : ` because the person's free upload allowance (${FREE_UPLOADS_PER_WINDOW} photos and ${FREE_UPLOADS_PER_WINDOW} videos every ${UPLOAD_WINDOW_DAYS} days) is used up`}. Never pretend you can still see them; if asked to keep working on them, say so briefly${access.isOwner || plan === "premium" ? " and ask them to attach the file again" : " and mention that the allowance refreshes or that Premium uploads are unlimited"}.` : ""} ${displayName ? `The person's preferred display name is ${displayName}.` : ""} ${styleInstruction} ${plan === "premium" ? "Use deeper reasoning, consider important trade-offs, and provide thorough answers when the task benefits from them." : "Be clear and concise by default."}`;
 
         const encoder = new TextEncoder();
         const stream = new ReadableStream<Uint8Array>({
@@ -197,21 +371,44 @@ export const Route = createFileRoute("/api/chat")({
               controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
             let fullText = "";
             try {
-              const events = await streamResponse(
-                {
-                  model: "openai/gpt-6-astra",
-                  instructions,
-                  input: history,
-                  reasoning: { effort: planConfig.reasoningEffort },
-                  max_output_tokens: planConfig.maxOutputTokens,
-                },
-                { signal: request.signal, metadata: { thread_id: input.threadId, plan } },
-              );
-
-              for await (const event of events) {
-                if (event.type === "response.output_text.delta" && typeof event.delta === "string")
-                  fullText += event.delta;
-                send(event);
+              const options = {
+                signal: request.signal,
+                metadata: { thread_id: input.threadId, plan },
+              };
+              if (hasVideo) {
+                // Only the video-capable model can watch clips; it answers in the same event shape.
+                const chunks = await streamChatCompletion(
+                  {
+                    model: "google/gemini-3.8-flash",
+                    messages: toGeminiMessages(instructions, turns),
+                  },
+                  options,
+                );
+                for await (const chunk of chunks) {
+                  const delta = chunk.choices?.[0]?.delta?.content;
+                  if (typeof delta !== "string" || !delta) continue;
+                  fullText += delta;
+                  send({ type: "response.output_text.delta", delta });
+                }
+              } else {
+                const events = await streamResponse(
+                  {
+                    model: "openai/gpt-6-astra",
+                    instructions,
+                    input: toResponsesInput(turns),
+                    reasoning: { effort: planConfig.reasoningEffort },
+                    max_output_tokens: planConfig.maxOutputTokens,
+                  },
+                  options,
+                );
+                for await (const event of events) {
+                  if (
+                    event.type === "response.output_text.delta" &&
+                    typeof event.delta === "string"
+                  )
+                    fullText += event.delta;
+                  send(event);
+                }
               }
 
               if (!fullText.trim()) throw new Error("The model returned no text");

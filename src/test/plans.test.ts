@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatPremiumPrice, getPlanConfig, PLAN_CONFIG, PREMIUM_MONTHLY_PRICE } from "@/lib/plans";
+import {
+  formatPremiumPrice,
+  getPlanConfig,
+  PLAN_CONFIG,
+  PREMIUM_MONTHLY_PRICE,
+  videoAllowance,
+} from "@/lib/plans";
 
 describe("Lumquo plan rules", () => {
   it("prices Premium at $11.99 per month", () => {
@@ -22,5 +28,11 @@ describe("Lumquo plan rules", () => {
 
   it("never treats an unknown plan as Premium", () => {
     expect(getPlanConfig("unexpected").id).toBe("standard");
+  });
+
+  it("gives the owner unlimited videos while others keep 1 and 2 a day", () => {
+    expect(videoAllowance("standard", true).dailyLimit).toBeNull();
+    expect(videoAllowance("standard", false).dailyLimit).toBe(1);
+    expect(videoAllowance("premium", false).dailyLimit).toBe(2);
   });
 });

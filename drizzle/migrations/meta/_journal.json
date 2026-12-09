@@ -29,6 +29,13 @@
       "when": 1796829468076,
       "tag": "0003_video_scenes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796833399038,
+      "tag": "0004_owner_role_and_chat_uploads",
+      "breakpoints": true
     }
   ]
 }

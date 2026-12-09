@@ -15,7 +15,9 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
 import { ThreadSidebar } from "@/components/thread-sidebar";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
-import { ChatComposer } from "@/components/chat-composer";
+import { ChatComposer, type SentAttachment } from "@/components/chat-composer";
+import { getUploadStatus, getUploadUrls } from "@/lib/uploads.functions";
+import type { UploadStatus } from "@/lib/upload-rules";
 import { LumquoLogo, LumquoMark } from "@/components/lumquo-logo";
 import {
   ensureThread,
@@ -23,6 +25,7 @@ import {
   listThreads,
   loadThreadMessages,
   requireUser,
+  SAVED_FILE_PREFIX,
   type ChatThread,
 } from "@/lib/chat-history";
 import { supabase } from "@/integrations/supabase/client";
@@ -70,6 +73,38 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const verifySubscription = useServerFn(refreshSubscription);
+  const fetchUploadStatus = useServerFn(getUploadStatus);
+  const fetchUploadUrls = useServerFn(getUploadUrls);
+  const [uploadStatus, setUploadStatus] = useState<UploadStatus | null>(null);
+  const [fileUrls, setFileUrls] = useState<Record<string, string>>({});
+  const requestedFiles = useRef(new Set<string>());
+
+  const reloadUploadStatus = useCallback(() => {
+    void fetchUploadStatus()
+      .then(setUploadStatus)
+      .catch(() => undefined);
+  }, [fetchUploadStatus]);
+
+  useEffect(() => {
+    if (!guest) reloadUploadStatus();
+  }, [guest, plan, reloadUploadStatus]);
+
+  // Saved files are private, so their viewing links are fetched for the signed-in owner.
+  useEffect(() => {
+    const ids = messages
+      .flatMap((message) => message.parts)
+      .flatMap((part) =>
+        part.type === "file" && part.url.startsWith(SAVED_FILE_PREFIX)
+          ? [part.url.slice(SAVED_FILE_PREFIX.length)]
+          : [],
+      )
+      .filter((id) => !requestedFiles.current.has(id));
+    if (!ids.length) return;
+    for (const id of ids) requestedFiles.current.add(id);
+    void fetchUploadUrls({ data: { ids } })
+      .then((urls) => setFileUrls((current) => ({ ...current, ...urls })))
+      .catch(() => undefined);
+  }, [messages, fetchUploadUrls]);
 
   const reloadThreads = useCallback(async () => {
     setThreads(await listThreads());
@@ -138,7 +173,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     );
   }
 
-  async function sendMessage(text: string) {
+  async function sendMessage(text: string, attachments: SentAttachment[] = []) {
     if (guest) {
       void navigate({ to: "/auth" });
       return;
@@ -147,7 +182,19 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     const localUserId = crypto.randomUUID();
     const localAssistantId = crypto.randomUUID();
     const optimistic: UIMessage[] = [
-      { id: localUserId, role: "user", parts: [{ type: "text", text }] },
+      {
+        id: localUserId,
+        role: "user",
+        parts: [
+          ...attachments.map((file) => ({
+            type: "file" as const,
+            mediaType: file.mediaType,
+            filename: file.name,
+            url: file.url,
+          })),
+          ...(text ? [{ type: "text" as const, text }] : []),
+        ],
+      },
       { id: localAssistantId, role: "assistant", parts: [{ type: "text", text: "" }] },
     ];
     setMessages((current) => [...current, ...optimistic]);
@@ -157,14 +204,14 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     abortRef.current = controller;
 
     try {
-      await ensureThread(threadId, text);
+      await ensureThread(threadId, text || (attachments[0]?.name ?? "New chat"));
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
       if (!token) throw new Error("Please sign in again.");
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ threadId, text }),
+        body: JSON.stringify({ threadId, text, attachments: attachments.map((file) => file.id) }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -221,6 +268,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       }
       await reloadThreads().catch(() => undefined);
     } finally {
+      if (attachments.length) reloadUploadStatus();
       abortRef.current = null;
     }
   }
@@ -352,6 +400,10 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                   status={status}
                   onSend={sendMessage}
                   onStop={() => abortRef.current?.abort()}
+                  uploadStatus={uploadStatus}
+                  {...(guest ? { onAttachBlocked: () => void navigate({ to: "/auth" }) } : {})}
+                  onUploadLimit={() => setUpgradeOpen(true)}
+                  onUploadsChanged={reloadUploadStatus}
                   centered
                 />
                 <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -381,6 +433,15 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                     .map((part) => part.text)
                     .join("");
                   if (message.role === "assistant" && !text) return null;
+                  const files = message.parts.flatMap((part) => {
+                    if (part.type !== "file") return [];
+                    const url = part.url.startsWith(SAVED_FILE_PREFIX)
+                      ? fileUrls[part.url.slice(SAVED_FILE_PREFIX.length)]
+                      : part.url;
+                    return [
+                      { url, name: part.filename ?? "Attachment", mediaType: part.mediaType },
+                    ];
+                  });
                   return (
                     <Message
                       key={message.id}
@@ -393,15 +454,46 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                           Lumquo
                         </div>
                       )}
-                      <MessageContent
-                        className={
-                          message.role === "user"
-                            ? "rounded-2xl group-[.is-user]:bg-chat-user group-[.is-user]:px-5 group-[.is-user]:py-3 group-[.is-user]:text-chat-user-foreground"
-                            : "w-full text-[15px] leading-7"
-                        }
-                      >
-                        <MessageResponse>{text}</MessageResponse>
-                      </MessageContent>
+                      {files.length > 0 && (
+                        <div className="ml-auto flex flex-wrap justify-end gap-2">
+                          {files.map((file, index) =>
+                            !file.url ? (
+                              <div
+                                key={index}
+                                className="h-40 w-56 animate-pulse rounded-2xl bg-secondary"
+                              />
+                            ) : file.mediaType.startsWith("video/") ? (
+                              <video
+                                key={index}
+                                src={file.url}
+                                controls
+                                playsInline
+                                preload="metadata"
+                                aria-label={file.name}
+                                className="max-h-72 w-full max-w-sm rounded-2xl border border-border bg-black"
+                              />
+                            ) : (
+                              <img
+                                key={index}
+                                src={file.url}
+                                alt={file.name}
+                                className="max-h-72 max-w-full rounded-2xl border border-border object-contain"
+                              />
+                            ),
+                          )}
+                        </div>
+                      )}
+                      {text && (
+                        <MessageContent
+                          className={
+                            message.role === "user"
+                              ? "rounded-2xl group-[.is-user]:bg-chat-user group-[.is-user]:px-5 group-[.is-user]:py-3 group-[.is-user]:text-chat-user-foreground"
+                              : "w-full text-[15px] leading-7"
+                          }
+                        >
+                          <MessageResponse>{text}</MessageResponse>
+                        </MessageContent>
+                      )}
                     </Message>
                   );
                 })}
@@ -433,6 +525,10 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
               disabled={loading}
               onSend={sendMessage}
               onStop={() => abortRef.current?.abort()}
+              uploadStatus={uploadStatus}
+              {...(guest ? { onAttachBlocked: () => void navigate({ to: "/auth" }) } : {})}
+              onUploadLimit={() => setUpgradeOpen(true)}
+              onUploadsChanged={reloadUploadStatus}
             />
             <p className="mt-3 text-center text-[10px] text-muted-foreground">
               Lumquo can make mistakes. Check important details.
