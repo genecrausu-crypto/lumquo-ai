@@ -15,25 +15,34 @@ export async function requireUser() {
 export async function listThreads() {
   const user = await requireUser();
   const { data, error } = await supabase
-    .from("threads").select("*").eq("user_id", user.id).order("updated_at", { ascending: false });
+    .from("threads")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("updated_at", { ascending: false });
   if (error) throw new Error("Your conversations could not be loaded.");
   return data ?? [];
 }
 
 export async function ensureThread(threadId: string, firstMessage: string) {
   const user = await requireUser();
-  const { error } = await supabase.from("threads").upsert({
-    id: threadId,
-    user_id: user.id,
-    title: deriveThreadTitle(firstMessage),
-  }, { onConflict: "id", ignoreDuplicates: true });
+  const { error } = await supabase.from("threads").upsert(
+    {
+      id: threadId,
+      user_id: user.id,
+      title: deriveThreadTitle(firstMessage),
+    },
+    { onConflict: "id", ignoreDuplicates: true },
+  );
   if (error) throw new Error("Your conversation could not be created.");
 }
 
 export async function loadThreadMessages(threadId: string): Promise<UIMessage[]> {
   const user = await requireUser();
   const { data, error } = await supabase
-    .from("messages").select("*").eq("thread_id", threadId).eq("user_id", user.id)
+    .from("messages")
+    .select("*")
+    .eq("thread_id", threadId)
+    .eq("user_id", user.id)
     .order("created_at", { ascending: true });
   if (error) throw new Error("This conversation could not be loaded.");
 
@@ -41,8 +50,14 @@ export async function loadThreadMessages(threadId: string): Promise<UIMessage[]>
     id: message.id,
     role: message.role === "assistant" ? "assistant" : "user",
     parts: Array.isArray(message.parts)
-      ? message.parts.filter((part): part is { type: "text"; text: string } =>
-          typeof part === "object" && part !== null && "type" in part && part["type"] === "text" && "text" in part && typeof part["text"] === "string",
+      ? message.parts.filter(
+          (part): part is { type: "text"; text: string } =>
+            typeof part === "object" &&
+            part !== null &&
+            "type" in part &&
+            part["type"] === "text" &&
+            "text" in part &&
+            typeof part["text"] === "string",
         )
       : [],
   }));
@@ -50,14 +65,24 @@ export async function loadThreadMessages(threadId: string): Promise<UIMessage[]>
 
 export async function removeThread(threadId: string) {
   const user = await requireUser();
-  const { error } = await supabase.from("threads").delete().eq("id", threadId).eq("user_id", user.id);
+  const { error } = await supabase
+    .from("threads")
+    .delete()
+    .eq("id", threadId)
+    .eq("user_id", user.id);
   if (error) throw new Error("The conversation could not be deleted.");
 }
 
 export async function getAccountPlan(): Promise<PlanId> {
   const user = await requireUser();
   const { data } = await supabase
-    .from("subscriptions").select("plan,status,current_period_end").eq("user_id", user.id).maybeSingle();
-  const activePeriod = !data?.current_period_end || Date.parse(data.current_period_end) > Date.now();
-  return data?.plan === "premium" && data.status === "active" && activePeriod ? "premium" : "standard";
+    .from("subscriptions")
+    .select("plan,status,current_period_end")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const activePeriod =
+    !data?.current_period_end || Date.parse(data.current_period_end) > Date.now();
+  return data?.plan === "premium" && data.status === "active" && activePeriod
+    ? "premium"
+    : "standard";
 }

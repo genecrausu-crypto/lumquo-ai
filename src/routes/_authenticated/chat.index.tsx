@@ -26,12 +26,17 @@ function ChatIndex() {
       const threadId = threads[0]?.id ?? crypto.randomUUID();
       void navigate({ to: "/chat/$threadId", params: { threadId }, replace: true });
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [navigate]);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background">
-      <div className="flex items-center gap-3 text-muted-foreground"><VelaMark className="size-7 animate-pulse text-primary" /><span className="text-sm">Opening your conversations…</span></div>
+      <div className="flex items-center gap-3 text-muted-foreground">
+        <VelaMark className="size-7 animate-pulse text-primary" />
+        <span className="text-sm">Opening your conversations…</span>
+      </div>
     </main>
   );
 }

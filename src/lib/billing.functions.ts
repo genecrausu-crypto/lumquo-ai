@@ -56,7 +56,11 @@ export const refreshSubscription = createServerFn({ method: "POST" })
     const email = userData.user?.email;
     if (userError || !email) throw new Error("Your account could not be verified.");
 
-    let snapshot: SubscriptionSnapshot = { plan: "standard", status: "active", subscriptionEnd: null };
+    let snapshot: SubscriptionSnapshot = {
+      plan: "standard",
+      status: "active",
+      subscriptionEnd: null,
+    };
     let customerId: string | null = null;
     let subscriptionId: string | null = null;
     try {
@@ -64,9 +68,17 @@ export const refreshSubscription = createServerFn({ method: "POST" })
       const customer = await findCustomer(stripe, email);
       customerId = customer?.id ?? null;
       if (customer) {
-        const subscriptions = await stripe.subscriptions.list({ customer: customer.id, status: "active", limit: 10 });
-        const subscription = subscriptions.data.find((item) => item.items.data.some((line) => line.price.id === PREMIUM_PRICE_ID));
-        const premiumItem = subscription?.items.data.find((line) => line.price.id === PREMIUM_PRICE_ID);
+        const subscriptions = await stripe.subscriptions.list({
+          customer: customer.id,
+          status: "active",
+          limit: 10,
+        });
+        const subscription = subscriptions.data.find((item) =>
+          item.items.data.some((line) => line.price.id === PREMIUM_PRICE_ID),
+        );
+        const premiumItem = subscription?.items.data.find(
+          (line) => line.price.id === PREMIUM_PRICE_ID,
+        );
         if (subscription && premiumItem) {
           subscriptionId = subscription.id;
           snapshot = {
@@ -82,16 +94,19 @@ export const refreshSubscription = createServerFn({ method: "POST" })
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error: saveError } = await supabaseAdmin.from("subscriptions").upsert({
-      user_id: context.userId,
-      plan: snapshot.plan,
-      status: snapshot.status,
-      provider: "stripe",
-      provider_customer_id: customerId,
-      provider_subscription_id: subscriptionId,
-      current_period_end: snapshot.subscriptionEnd,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" });
+    const { error: saveError } = await supabaseAdmin.from("subscriptions").upsert(
+      {
+        user_id: context.userId,
+        plan: snapshot.plan,
+        status: snapshot.status,
+        provider: "stripe",
+        provider_customer_id: customerId,
+        provider_subscription_id: subscriptionId,
+        current_period_end: snapshot.subscriptionEnd,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
     if (saveError) throw new Error("Your verified plan could not be saved.");
     return snapshot;
   });

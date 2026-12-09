@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+
+- Vela uses TanStack Start with Lovable Cloud authentication and owner-scoped chat, profile, and subscription tables so saved conversations remain private across devices.
+- The `/api/chat` server route validates the user, applies server-controlled plan limits, streams Lovable AI events, and persists completed AI SDK messages; do not move model calls into browser code.
+- Premium uses Stripe-hosted Checkout and Customer Portal with direct Stripe subscription verification on page load and periodic refresh; do not add webhooks unless the user requests them.
