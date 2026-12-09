@@ -40,3 +40,7 @@ use the editor.
 - Videos are stories of 15-second scenes created one at a time by the `create-video` App Workflow (started from `createVideo`), so creation survives closed tabs and never runs two paid clips for one scene; do not drive generation from the browser.
 - The video model rejects `system_instruction`; content rules travel inside each scene prompt via `buildScenePrompt`.
 - Video rows are written only by server code with the admin client after plan checks; users have read/delete access only, so limits cannot be bypassed.
+- Owner and plan access is read in server code through `getAccess` (`src/lib/access.server.ts`) from `user_roles` and `subscriptions`; never decide the owner from an email or client state.
+- Chat uploads are reserved by `prepareUpload`, which records each file in `chat_uploads` (server-only table, private `chat-uploads` bucket) before returning a one-time upload link, so allowances are counted on the server by account, device cookie and hashed network.
+- `/api/chat` only passes files it finds in `chat_uploads` for that user and thread, and reopens earlier files via `pickRevisitable` only while the allowance has room; never trust file parts in saved messages on their own.
+- Messages containing a video are answered by the video-capable Gemini chat model and re-emitted as `response.output_text.delta` events; all other chat stays on the existing Responses model.

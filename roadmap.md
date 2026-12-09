@@ -10,6 +10,7 @@
 # Owner exception and chat uploads
 
 - [x] Owner account (genecrausu@gmail.com) confirmed and marked as owner.
-- [ ] Owner gets unlimited video creation; everyone else keeps their limits.
-- [ ] Photo and video attachments in chat; free plan 8 photos and 8 videos every 3 days, Premium and owner unlimited.
-- [ ] Limits tied to device and network; no follow-up work on files once uploads are used up.
+- [x] Owner gets unlimited video creation; everyone else keeps their limits.
+- [x] Photo and video attachments in chat; free plan 8 photos and 8 videos every 3 days, Premium and owner unlimited.
+- [x] Limits tied to device and network; no follow-up work on files once uploads are used up.
+- [ ] Owner to check the unlimited view in their own account, and the network part of the limit on the published site (cannot be exercised in the test environment).
