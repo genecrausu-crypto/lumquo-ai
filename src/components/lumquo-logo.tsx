@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-export function VelaMark({ className }: { className?: string }) {
+export function LumquoMark({ className }: { className?: string }) {
   return (
     <svg aria-hidden="true" className={cn("size-8", className)} viewBox="0 0 40 40" fill="none">
       <path
@@ -16,12 +16,12 @@ export function VelaMark({ className }: { className?: string }) {
   );
 }
 
-export function VelaLogo({ compact = false }: { compact?: boolean }) {
+export function LumquoLogo({ compact = false }: { compact?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5 text-sidebar-foreground">
-      <VelaMark className="size-7 text-sidebar-primary" />
+      <LumquoMark className="size-7 text-sidebar-primary" />
       {!compact && (
-        <span className="font-display text-[1.75rem] leading-none tracking-[-0.03em]">Vela</span>
+        <span className="font-display text-[1.75rem] leading-none tracking-[-0.03em]">Lumquo</span>
       )}
     </span>
   );

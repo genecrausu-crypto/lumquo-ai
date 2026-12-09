@@ -62,9 +62,11 @@ export function ProfileDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md sm:rounded-2xl">
         <DialogHeader>
-          <DialogTitle className="font-display text-3xl font-normal">Your Vela profile</DialogTitle>
+          <DialogTitle className="font-display text-3xl font-normal">
+            Your Lumquo profile
+          </DialogTitle>
           <DialogDescription>
-            Personalize how Vela addresses you and answers your questions.
+            Personalize how Lumquo addresses you and answers your questions.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => void submit(event)} className="grid gap-5 pt-2">
@@ -75,7 +77,7 @@ export function ProfileDialog({
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
               maxLength={80}
-              placeholder="How should Vela address you?"
+              placeholder="How should Lumquo address you?"
             />
           </div>
           <div className="grid gap-2">

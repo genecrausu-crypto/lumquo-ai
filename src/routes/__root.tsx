@@ -80,13 +80,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Vela — Think further" },
+      { title: "Lumquo — Think further" },
       {
         name: "description",
         content: "A thoughtful AI assistant for questions, ideas, and ambitious projects.",
       },
-      { name: "author", content: "Vela" },
-      { property: "og:title", content: "Vela — Think further" },
+      { name: "author", content: "Lumquo" },
+      { property: "og:title", content: "Lumquo — Think further" },
       {
         property: "og:description",
         content: "A thoughtful AI assistant with saved conversations and deeper Premium reasoning.",
@@ -102,7 +102,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap",
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
   }),
   shellComponent: RootShell,

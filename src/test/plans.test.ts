@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatPremiumPrice, getPlanConfig, PLAN_CONFIG, PREMIUM_MONTHLY_PRICE } from "@/lib/plans";
 
-describe("Vela plan rules", () => {
+describe("Lumquo plan rules", () => {
   it("prices Premium at $11.99 per month", () => {
     expect(PREMIUM_MONTHLY_PRICE).toBe(11.99);
     expect(formatPremiumPrice()).toBe("$11.99");

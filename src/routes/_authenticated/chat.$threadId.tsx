@@ -4,13 +4,13 @@ import { ChatWorkspace } from "@/components/chat-workspace";
 export const Route = createFileRoute("/_authenticated/chat/$threadId")({
   head: () => ({
     meta: [
-      { title: "Conversation — Vela AI" },
+      { title: "Conversation — Lumquo AI" },
       {
         name: "description",
         content:
-          "Think through questions, ideas, and projects with Vela, your thoughtful AI assistant.",
+          "Think through questions, ideas, and projects with Lumquo, your thoughtful AI assistant.",
       },
-      { property: "og:title", content: "Your conversation with Vela" },
+      { property: "og:title", content: "Your conversation with Lumquo" },
       {
         property: "og:description",
         content: "A calm, thoughtful AI conversation with saved history.",

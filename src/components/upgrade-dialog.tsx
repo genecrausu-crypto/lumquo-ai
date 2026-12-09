@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { PLAN_CONFIG, formatPremiumPrice, type PlanId } from "@/lib/plans";
 import { createCustomerPortal, createPremiumCheckout } from "@/lib/billing.functions";
-import { VelaMark } from "@/components/vela-logo";
+import { LumquoMark } from "@/components/lumquo-logo";
 
 const standardFeatures = [
   "20 messages each day",
@@ -57,13 +57,13 @@ export function UpgradeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92dvh] max-w-3xl gap-0 overflow-y-auto border-border bg-popover p-0 sm:rounded-3xl">
         <div className="border-b border-border bg-secondary/55 px-6 py-8 text-center sm:px-10">
-          <VelaMark className="mx-auto mb-4 size-9 text-primary" />
+          <LumquoMark className="mx-auto mb-4 size-9 text-primary" />
           <DialogHeader>
             <DialogTitle className="font-display text-4xl font-normal tracking-[-0.03em]">
               More room for your best thinking
             </DialogTitle>
             <DialogDescription className="mx-auto mt-2 max-w-lg text-sm leading-6">
-              Keep the same calm Vela experience, with deeper reasoning and much more space to
+              Keep the same calm Lumquo experience, with deeper reasoning and much more space to
               explore.
             </DialogDescription>
           </DialogHeader>

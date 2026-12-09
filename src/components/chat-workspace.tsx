@@ -1,3 +1,4 @@
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import type { User } from "@supabase/supabase-js";
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { ThreadSidebar } from "@/components/thread-sidebar";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import { ChatComposer } from "@/components/chat-composer";
-import { VelaMark } from "@/components/vela-logo";
+import { LumquoLogo, LumquoMark } from "@/components/lumquo-logo";
 import {
   ensureThread,
   getAccountPlan,
@@ -28,6 +29,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getPlanConfig, type PlanId } from "@/lib/plans";
 import { ProfileDialog } from "@/components/profile-dialog";
 import { getProfile, type Profile } from "@/lib/profiles";
+import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
 import { refreshSubscription } from "@/lib/billing.functions";
 
 const suggestions = [
@@ -53,7 +55,8 @@ const suggestions = [
   },
 ];
 
-export function ChatWorkspace({ threadId }: { threadId: string }) {
+export function ChatWorkspace({ threadId, guest = false }: { threadId: string; guest?: boolean }) {
+  const navigate = useNavigate();
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [messages, setMessages] = useState<UIMessage[]>([]);
   const [user, setUser] = useState<User | null>(null);
@@ -61,7 +64,7 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [plan, setPlan] = useState<PlanId>("standard");
   const [status, setStatus] = useState<ChatStatus>("ready");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!guest);
   const [error, setError] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -73,6 +76,7 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
   }, []);
 
   useEffect(() => {
+    if (guest) return;
     void requireUser()
       .then(setUser)
       .catch((reason: unknown) =>
@@ -92,12 +96,16 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
     verify();
     const interval = window.setInterval(verify, 60_000);
     return () => window.clearInterval(interval);
-  }, [reloadThreads, verifySubscription]);
+  }, [guest, reloadThreads, verifySubscription]);
 
   useEffect(() => {
     let active = true;
     setMessages([]);
     setError(null);
+    if (guest) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     void loadThreadMessages(threadId)
       .then((saved) => {
@@ -116,7 +124,7 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
       active = false;
       abortRef.current?.abort();
     };
-  }, [threadId]);
+  }, [threadId, guest]);
 
   function updateAssistantText(id: string, delta: string) {
     setMessages((current) =>
@@ -131,7 +139,11 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
   }
 
   async function sendMessage(text: string) {
-    if (status === "submitted" || status === "streaming") return;
+    if (guest) {
+      void navigate({ to: "/auth" });
+      return;
+    }
+    if (!canSendMessage(loading, status, Boolean(abortRef.current))) return;
     const localUserId = crypto.randomUUID();
     const localAssistantId = crypto.randomUUID();
     const optimistic: UIMessage[] = [
@@ -161,7 +173,7 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
           code?: string;
         } | null;
         if (body?.code === "daily_limit") setUpgradeOpen(true);
-        throw new Error(body?.error ?? "Vela couldn’t start a reply. Please try again.");
+        throw new Error(body?.error ?? "Lumquo couldn’t start a reply. Please try again.");
       }
       if (!response.body) throw new Error("The reply stream was unavailable.");
 
@@ -176,7 +188,7 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
           setStatus("streaming");
           updateAssistantText(localAssistantId, event.delta);
         } else if (event.type === "vela.error") {
-          streamError = event.message ?? "Vela couldn’t finish this answer.";
+          streamError = event.message ?? "Lumquo couldn’t finish this answer.";
         } else if (event.type === "vela.completed") {
           completed = true;
         }
@@ -185,35 +197,26 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
       while (true) {
         const { done, value } = await reader.read();
         buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-        const events = buffer.split(/\r?\n\r?\n/);
-        buffer = done ? "" : (events.pop() ?? "");
-        for (const block of done && buffer ? [...events, buffer] : events) {
-          const data = block
-            .split(/\r?\n/)
-            .filter((line) => line.startsWith("data:"))
-            .map((line) => line.slice(5).trim())
-            .join("\n");
-          if (data)
-            handleEvent(JSON.parse(data) as { type?: string; delta?: unknown; message?: string });
-        }
+        const chunk = parseChatChunk(buffer, done);
+        buffer = chunk.remainder;
+        for (const event of chunk.events) handleEvent(event);
         if (done) break;
       }
 
       if (streamError) throw new Error(streamError);
       if (!completed)
         throw new Error("The answer ended before it could be saved. Please try again.");
-      const [saved] = await Promise.all([
-        loadThreadMessages(threadId),
-        reloadThreads(),
-        getAccountPlan().then(setPlan),
-      ]);
-      setMessages(saved);
       setStatus("ready");
+      // A failed background refresh must not hide an already delivered answer.
+      void reloadThreads().catch(() => undefined);
+      void getAccountPlan()
+        .then(setPlan)
+        .catch(() => undefined);
     } catch (reason: unknown) {
       if (controller.signal.aborted) {
         setStatus("ready");
       } else {
-        setError(reason instanceof Error ? reason.message : "Vela couldn’t finish this answer.");
+        setError(reason instanceof Error ? reason.message : "Lumquo couldn’t finish this answer.");
         setStatus("error");
       }
       await reloadThreads().catch(() => undefined);
@@ -222,30 +225,64 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
     }
   }
 
-  const activeTitle = threads.find((thread) => thread.id === threadId)?.title ?? "New conversation";
+  const activeTitle = threads.find((thread) => thread.id === threadId)?.title ?? "New chat";
   const planConfig = getPlanConfig(plan);
-  const sidebar = (close?: () => void) => (
-    <ThreadSidebar
-      threads={threads}
-      activeThreadId={threadId}
-      plan={plan}
-      user={user}
-      profile={profile}
-      {...(close ? { onClose: close } : {})}
-      onThreadsChange={reloadThreads}
-      onUpgrade={() => setUpgradeOpen(true)}
-      onProfile={() => setProfileOpen(true)}
-    />
-  );
-
+  const sidebar = (close?: () => void) =>
+    guest ? (
+      <div className="flex h-full flex-col bg-sidebar px-5 py-7">
+        <Link to="/" aria-label="Lumquo home">
+          <LumquoLogo />
+        </Link>
+        <Button
+          variant="outline"
+          className="mt-9 justify-start rounded-xl"
+          onClick={() => {
+            close?.();
+          }}
+        >
+          <PenLine className="size-4" /> New chat
+        </Button>
+        <div className="mt-12 flex-1">
+          <p className="text-xs text-muted-foreground">YOUR SPACE</p>
+          <p className="mt-4 text-sm leading-6 text-muted-foreground">
+            Good conversations deserve
+            <br />a place to come back to.
+          </p>
+        </div>
+        <div className="rounded-2xl border border-sidebar-border p-4">
+          <p className="text-sm font-medium">Keep your thoughts together.</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            Sign in for private saved chats and your own Lumquo experience.
+          </p>
+          <Button asChild className="mt-4 w-full rounded-lg">
+            <Link to="/auth">Sign in</Link>
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <ThreadSidebar
+        threads={threads}
+        activeThreadId={threadId}
+        plan={plan}
+        user={user}
+        profile={profile}
+        {...(close ? { onClose: close } : {})}
+        onThreadsChange={reloadThreads}
+        onUpgrade={() => setUpgradeOpen(true)}
+        onProfile={() => setProfileOpen(true)}
+      />
+    );
+  const empty = messages.length === 0 && !loading;
   return (
-    <main className="flex h-dvh overflow-hidden bg-background">
-      <aside className="hidden w-72 shrink-0 md:block">{sidebar()}</aside>
+    <main className="flex h-dvh min-h-0 overflow-hidden bg-background">
+      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border md:block">
+        {sidebar()}
+      </aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
           <button
             aria-label="Close conversation list"
-            className="absolute inset-0 bg-foreground/35"
+            className="absolute inset-0 bg-background/80 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
           />
           <aside className="relative h-full w-[86%] max-w-80 shadow-2xl">
@@ -253,8 +290,8 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
           </aside>
         </div>
       )}
-      <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border/70 bg-background/90 px-4 backdrop-blur sm:px-6">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex h-20 shrink-0 items-center gap-3 px-5 sm:px-8">
           <Button
             variant="ghost"
             size="icon"
@@ -265,37 +302,51 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
             <Menu />
           </Button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-sm font-semibold">{activeTitle}</h1>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              {planConfig.name} · {planConfig.dailyMessageLimit} messages/day
+            <h1 className="truncate text-base font-medium">{empty ? "Lumquo" : activeTitle}</h1>
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-primary" />
+              {planConfig.name} · Your space to think
             </p>
           </div>
-          {plan === "standard" && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-full"
-              onClick={() => setUpgradeOpen(true)}
-            >
-              <span className="hidden sm:inline">Upgrade to</span> Premium{" "}
-              <ArrowUpRight className="size-3.5" />
+          {guest ? (
+            <Button asChild variant="outline" size="sm" className="rounded-full">
+              <Link to="/auth">Sign in</Link>
             </Button>
+          ) : (
+            plan === "standard" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => setUpgradeOpen(true)}
+              >
+                Explore Premium <ArrowUpRight className="size-3.5" />
+              </Button>
+            )
           )}
         </header>
-
-        <Conversation className="min-h-0 flex-1">
-          {messages.length === 0 && !loading ? (
-            <ConversationEmptyState className="mx-auto w-full max-w-4xl px-5 py-10">
-              <div className="flex flex-col items-center">
-                <VelaMark className="mb-6 size-12 text-primary" />
-                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-                  Good to see you
+        <Conversation className="min-h-0 flex-1" initial="instant" resize="smooth">
+          <ConversationContent
+            scrollClassName="lumquo-scroll overflow-y-auto"
+            className={
+              empty
+                ? "flex min-h-full w-full justify-center px-5 pb-16 pt-5"
+                : "mx-auto w-full max-w-3xl gap-8 px-5 py-8 sm:px-6"
+            }
+          >
+            {empty ? (
+              <ConversationEmptyState className="mx-auto h-auto max-w-3xl gap-0 p-0">
+                <div className="mb-7 grid size-16 place-items-center rounded-2xl border border-primary/20 bg-primary/5">
+                  <LumquoMark className="size-10 text-primary" />
+                </div>
+                <p className="mb-4 text-[10px] font-medium uppercase tracking-[0.28em] text-primary">
+                  A fresh perspective starts here
                 </p>
-                <h2 className="font-display text-5xl tracking-[-0.035em] sm:text-6xl">
-                  Where shall we begin?
+                <h2 className="font-display text-4xl leading-tight tracking-[-0.025em] sm:text-6xl">
+                  What’s on your <em className="font-normal text-primary">mind?</em>
                 </h2>
-                <p className="mt-4 max-w-md text-center text-sm leading-6 text-muted-foreground">
-                  Bring a question, a half-formed thought, or something you’re ready to make.
+                <p className="mt-4 text-sm leading-6 text-muted-foreground">
+                  Big ideas. Small questions. Whatever comes next.
                 </p>
                 <ChatComposer
                   status={status}
@@ -303,97 +354,103 @@ export function ChatWorkspace({ threadId }: { threadId: string }) {
                   onStop={() => abortRef.current?.abort()}
                   centered
                 />
-                <div className="mt-7 grid w-full max-w-2xl grid-cols-2 gap-2.5 lg:grid-cols-4">
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
                   {suggestions.map(({ icon: Icon, label, prompt }) => (
                     <button
                       key={label}
                       type="button"
                       onClick={() => void sendMessage(prompt)}
-                      className="rounded-xl border border-border bg-card p-3.5 text-left transition-colors hover:border-primary/35 hover:bg-secondary/55"
+                      className="flex items-center gap-2 rounded-full border border-border px-3.5 py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-secondary hover:text-foreground"
                     >
-                      <Icon className="mb-3 size-4 text-primary" />
-                      <span className="text-xs font-medium leading-5">{label}</span>
+                      <Icon className="size-3.5 text-primary/80" />
+                      {label}
                     </button>
                   ))}
                 </div>
-              </div>
-            </ConversationEmptyState>
-          ) : (
-            <ConversationContent className="mx-auto w-full max-w-3xl gap-7 px-5 py-8 sm:px-6">
-              {messages.map((message) => {
-                const text = message.parts
-                  .filter((part) => part.type === "text")
-                  .map((part) => part.text)
-                  .join("");
-                if (message.role === "assistant" && !text && message === messages.at(-1))
-                  return null;
-                return (
-                  <Message
-                    key={message.id}
-                    from={message.role}
-                    className={message.role === "assistant" ? "max-w-full" : "max-w-[88%]"}
-                  >
-                    {message.role === "assistant" && (
-                      <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-primary">
-                        <VelaMark className="size-5" /> Vela
-                      </div>
-                    )}
-                    <MessageContent
-                      className={
-                        message.role === "user"
-                          ? "rounded-2xl group-[.is-user]:bg-chat-user group-[.is-user]:px-4 group-[.is-user]:py-3 group-[.is-user]:text-chat-user-foreground"
-                          : "w-full text-[15px] leading-7"
-                      }
+                {guest && (
+                  <p className="mt-6 text-[11px] text-muted-foreground">
+                    Sign in to send messages and save your conversations.
+                  </p>
+                )}
+              </ConversationEmptyState>
+            ) : (
+              <>
+                {messages.map((message) => {
+                  const text = message.parts
+                    .filter((part) => part.type === "text")
+                    .map((part) => part.text)
+                    .join("");
+                  if (message.role === "assistant" && !text) return null;
+                  return (
+                    <Message
+                      key={message.id}
+                      from={message.role}
+                      className={message.role === "assistant" ? "max-w-full" : "max-w-[88%]"}
                     >
-                      {message.parts.map((part, index) =>
-                        part.type === "text" ? (
-                          <MessageResponse key={`${message.id}-${index}`}>
-                            {part.text}
-                          </MessageResponse>
-                        ) : null,
+                      {message.role === "assistant" && (
+                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
+                          <LumquoMark className="size-5" />
+                          Lumquo
+                        </div>
                       )}
-                    </MessageContent>
-                  </Message>
-                );
-              })}
-              {status === "submitted" && (
-                <div className="flex items-center gap-2 text-sm text-primary">
-                  <VelaMark className="size-5" />
-                  <Shimmer>Thinking with Vela…</Shimmer>
-                </div>
-              )}
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm leading-6 text-destructive"
-                >
-                  {error}
-                </div>
-              )}
-              {loading && <Shimmer className="text-sm">Opening your conversation…</Shimmer>}
-            </ConversationContent>
-          )}
-          <ConversationScrollButton />
+                      <MessageContent
+                        className={
+                          message.role === "user"
+                            ? "rounded-2xl group-[.is-user]:bg-chat-user group-[.is-user]:px-5 group-[.is-user]:py-3 group-[.is-user]:text-chat-user-foreground"
+                            : "w-full text-[15px] leading-7"
+                        }
+                      >
+                        <MessageResponse>{text}</MessageResponse>
+                      </MessageContent>
+                    </Message>
+                  );
+                })}
+                {status === "submitted" && (
+                  <div role="status" className="flex items-center gap-2 text-sm text-primary">
+                    <LumquoMark className="size-5" />
+                    <Shimmer>Thinking with Lumquo…</Shimmer>
+                  </div>
+                )}
+                {loading && <Shimmer className="text-sm">Opening your conversation…</Shimmer>}
+              </>
+            )}
+            {error && (
+              <div
+                role="alert"
+                className="mx-auto w-full max-w-3xl rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm leading-6 text-destructive"
+              >
+                {error}
+              </div>
+            )}
+          </ConversationContent>
+          <ConversationScrollButton aria-label="Scroll to latest message" />
         </Conversation>
-
-        {(messages.length > 0 || loading) && (
+        {!empty && (
           <div className="shrink-0 bg-background px-4 pb-4 pt-2 sm:px-6 sm:pb-6">
             <ChatComposer
               key={threadId}
               status={status}
+              disabled={loading}
               onSend={sendMessage}
               onStop={() => abortRef.current?.abort()}
             />
+            <p className="mt-3 text-center text-[10px] text-muted-foreground">
+              Lumquo can make mistakes. Check important details.
+            </p>
           </div>
         )}
       </section>
-      <UpgradeDialog open={upgradeOpen} onOpenChange={setUpgradeOpen} plan={plan} />
-      <ProfileDialog
-        open={profileOpen}
-        onOpenChange={setProfileOpen}
-        profile={profile}
-        onSaved={setProfile}
-      />
+      {!guest && (
+        <>
+          <UpgradeDialog open={upgradeOpen} onOpenChange={setUpgradeOpen} plan={plan} />
+          <ProfileDialog
+            open={profileOpen}
+            onOpenChange={setProfileOpen}
+            profile={profile}
+            onSaved={setProfile}
+          />
+        </>
+      )}
     </main>
   );
 }

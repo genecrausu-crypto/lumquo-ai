@@ -31,6 +31,9 @@ use the editor.
 
 ## Application architecture
 
-- Vela uses TanStack Start with Lovable Cloud authentication and owner-scoped chat, profile, and subscription tables so saved conversations remain private across devices.
+- Lumquo uses TanStack Start with Lovable Cloud authentication and owner-scoped chat, profile, and subscription tables so saved conversations remain private across devices.
 - The `/api/chat` server route validates the user, applies server-controlled plan limits, streams Lovable AI events, and persists completed AI SDK messages; do not move model calls into browser code.
 - Premium uses Stripe-hosted Checkout and Customer Portal with direct Stripe subscription verification on page load and periodic refresh; do not add webhooks unless the user requests them.
+
+- The root page shows a guest chat workspace and opens a new private thread for signed-in users; never replace it with a marketing landing page.
+- Always render empty and populated transcripts inside ConversationContent so the AI Elements scrolling container stays mounted.

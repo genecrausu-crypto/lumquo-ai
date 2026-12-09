@@ -45,70 +45,39 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-:root {
-  --radius: 0.75rem;
-  --background: oklch(0.984 0.009 88);
-  --foreground: oklch(0.255 0.035 165);
-  --card: oklch(0.998 0.003 88);
-  --card-foreground: oklch(0.255 0.035 165);
-  --popover: oklch(0.998 0.003 88);
-  --popover-foreground: oklch(0.255 0.035 165);
-  --primary: oklch(0.43 0.075 165);
-  --primary-foreground: oklch(0.986 0.008 88);
-  --secondary: oklch(0.94 0.022 105);
-  --secondary-foreground: oklch(0.32 0.045 165);
-  --muted: oklch(0.95 0.012 90);
-  --muted-foreground: oklch(0.52 0.026 160);
-  --accent: oklch(0.88 0.095 92);
-  --accent-foreground: oklch(0.29 0.04 165);
-  --destructive: oklch(0.56 0.19 28);
-  --destructive-foreground: oklch(0.985 0.005 88);
-  --border: oklch(0.895 0.018 100);
-  --input: oklch(0.875 0.02 100);
-  --ring: oklch(0.52 0.07 165);
-  --chat-user: oklch(0.39 0.07 165);
-  --chat-user-foreground: oklch(0.985 0.008 88);
-  --sidebar: oklch(0.245 0.035 165);
-  --sidebar-foreground: oklch(0.965 0.015 95);
-  --sidebar-primary: oklch(0.87 0.12 100);
-  --sidebar-primary-foreground: oklch(0.25 0.04 165);
-  --sidebar-accent: oklch(0.315 0.04 165);
-  --sidebar-accent-foreground: oklch(0.975 0.012 95);
-  --sidebar-border: oklch(0.42 0.035 165 / 55%);
-  --sidebar-ring: oklch(0.87 0.12 100);
-}
-
+:root,
 .dark {
   color-scheme: dark;
-  --background: oklch(0.22 0.025 165);
-  --foreground: oklch(0.96 0.012 95);
-  --card: oklch(0.26 0.03 165);
-  --card-foreground: oklch(0.96 0.012 95);
-  --popover: oklch(0.26 0.03 165);
-  --popover-foreground: oklch(0.96 0.012 95);
-  --primary: oklch(0.82 0.095 105);
-  --primary-foreground: oklch(0.24 0.035 165);
-  --secondary: oklch(0.32 0.03 165);
-  --secondary-foreground: oklch(0.96 0.012 95);
-  --muted: oklch(0.31 0.025 165);
-  --muted-foreground: oklch(0.74 0.02 100);
-  --accent: oklch(0.4 0.07 165);
-  --accent-foreground: oklch(0.96 0.012 95);
-  --destructive: oklch(0.68 0.16 25);
-  --destructive-foreground: oklch(0.98 0.005 88);
-  --border: oklch(0.43 0.03 165 / 60%);
-  --input: oklch(0.45 0.03 165 / 65%);
-  --ring: oklch(0.82 0.095 105);
-  --chat-user: oklch(0.82 0.095 105);
-  --chat-user-foreground: oklch(0.24 0.035 165);
-  --sidebar: oklch(0.18 0.025 165);
-  --sidebar-foreground: oklch(0.96 0.012 95);
-  --sidebar-primary: oklch(0.87 0.12 100);
-  --sidebar-primary-foreground: oklch(0.22 0.03 165);
-  --sidebar-accent: oklch(0.29 0.035 165);
-  --sidebar-accent-foreground: oklch(0.96 0.012 95);
-  --sidebar-border: oklch(0.4 0.03 165 / 55%);
-  --sidebar-ring: oklch(0.87 0.12 100);
+  --radius: 0.75rem;
+  --background: oklch(0.19 0.008 160);
+  --foreground: oklch(0.94 0.008 105);
+  --card: oklch(0.235 0.009 160);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.24 0.01 160);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.83 0.105 130);
+  --primary-foreground: oklch(0.22 0.025 155);
+  --secondary: oklch(0.27 0.014 160);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.26 0.008 160);
+  --muted-foreground: oklch(0.68 0.013 130);
+  --accent: oklch(0.31 0.027 150);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.76 0.14 25);
+  --destructive-foreground: oklch(0.19 0.02 25);
+  --border: oklch(0.35 0.015 160 / 65%);
+  --input: oklch(0.4 0.015 160 / 65%);
+  --ring: var(--primary);
+  --chat-user: oklch(0.29 0.035 150);
+  --chat-user-foreground: oklch(0.96 0.01 130);
+  --sidebar: oklch(0.16 0.01 160);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.235 0.018 155);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
 }
 
 @layer base {
@@ -136,5 +105,19 @@
 @layer utilities {
   .font-display {
     font-family: var(--font-display);
+  }
+}
+
+/* Keep the transcript independently scrollable, including on touch devices. */
+.lumquo-scroll {
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
   }
 }

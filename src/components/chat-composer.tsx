@@ -13,11 +13,13 @@ export function ChatComposer({
   onSend,
   onStop,
   centered = false,
+  disabled = false,
 }: {
   status: ChatStatus;
   onSend: (text: string) => Promise<void>;
   onStop: () => void;
   centered?: boolean;
+  disabled?: boolean;
 }) {
   const [input, setInput] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -29,28 +31,32 @@ export function ChatComposer({
   return (
     <div className={cn("mx-auto w-full max-w-3xl", centered && "mt-8")}>
       <PromptInput
-        className="rounded-2xl border-border bg-card shadow-[0_12px_40px_-18px_color-mix(in_oklab,var(--foreground)_28%,transparent)]"
+        className="rounded-3xl border-border bg-card shadow-xl"
         onSubmit={({ text }) => {
-          if (!text.trim() || status === "submitted" || status === "streaming") return;
+          if (disabled || !text.trim() || status === "submitted" || status === "streaming") return;
           setInput("");
           void onSend(text.trim());
         }}
       >
         <PromptInputTextarea
           ref={textareaRef}
+          disabled={disabled}
+          aria-label="Message Lumquo"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="Ask Vela anything…"
-          className="min-h-14 px-5 py-4 text-base placeholder:text-muted-foreground/70"
+          placeholder="Ask anything. Make something. Think out loud."
+          className="min-h-20 px-5 py-5 text-base placeholder:text-muted-foreground/70"
         />
         <PromptInputFooter className="px-3 pb-3">
           <p className="hidden pl-2 text-xs text-muted-foreground sm:block">
-            Vela can make mistakes. Check important details.
+            A little clarity. A lot of possibility.
           </p>
           <PromptInputSubmit
             status={status}
             onStop={onStop}
-            disabled={!input.trim() && status !== "submitted" && status !== "streaming"}
+            disabled={
+              disabled || (!input.trim() && status !== "submitted" && status !== "streaming")
+            }
             className="ml-auto size-9 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
           />
         </PromptInputFooter>

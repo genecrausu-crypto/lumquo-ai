@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut, MessageSquareText, Plus, Trash2, X, ArrowUpRight, Settings2 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { useState } from "react";
-import { VelaLogo } from "@/components/vela-logo";
+import { LumquoLogo } from "@/components/lumquo-logo";
 import { Button } from "@/components/ui/button";
 import type { ChatThread } from "@/lib/chat-history";
 import { removeThread } from "@/lib/chat-history";
@@ -60,8 +60,8 @@ export function ThreadSidebar({
   return (
     <div className="flex h-full w-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-20 items-center justify-between px-5">
-        <Link to="/chat" aria-label="Vela home">
-          <VelaLogo />
+        <Link to="/" aria-label="Lumquo home">
+          <LumquoLogo />
         </Link>
         {onClose && (
           <Button
@@ -79,17 +79,17 @@ export function ThreadSidebar({
           className="h-11 w-full justify-start gap-3 rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-none hover:bg-sidebar-primary/90"
           onClick={newChat}
         >
-          <Plus className="size-4" /> New conversation
+          <Plus className="size-4" /> New chat
         </Button>
       </div>
-      <div className="mt-7 flex-1 overflow-y-auto px-3">
+      <div className="mt-7 min-h-0 flex-1 overflow-y-auto px-3">
         <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/45">
           Your conversations
         </p>
         {threads.length === 0 ? (
           <div className="mx-3 mt-5 rounded-xl border border-sidebar-border p-4">
             <MessageSquareText className="mb-3 size-5 text-sidebar-primary" />
-            <p className="text-sm font-medium">A clean page</p>
+            <p className="text-sm font-medium">Space for a fresh thought</p>
             <p className="mt-1 text-xs leading-5 text-sidebar-foreground/55">
               Your saved conversations will appear here.
             </p>
@@ -116,7 +116,7 @@ export function ThreadSidebar({
                   type="button"
                   aria-label={`Delete ${thread.title}`}
                   disabled={deleting === thread.id}
-                  className="mr-1 rounded-md p-2 text-sidebar-foreground/35 opacity-0 transition-opacity hover:text-sidebar-foreground focus:opacity-100 group-hover:opacity-100 disabled:opacity-30"
+                  className="mr-1 rounded-md p-2 text-sidebar-foreground/35 transition-opacity hover:text-sidebar-foreground focus:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 disabled:opacity-30"
                   onClick={() => void deleteChat(thread.id)}
                 >
                   <Trash2 className="size-3.5" />
@@ -146,7 +146,7 @@ export function ThreadSidebar({
             {profile?.avatar_url ? (
               <img src={profile.avatar_url} alt="" className="size-full object-cover" />
             ) : (
-              (profile?.display_name?.[0] ?? user?.email?.[0] ?? "V").toUpperCase()
+              (profile?.display_name?.[0] ?? user?.email?.[0] ?? "L").toUpperCase()
             )}
           </div>
           <div className="min-w-0 flex-1">

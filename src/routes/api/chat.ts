@@ -53,11 +53,11 @@ function messageText(parts: Json): string {
 function safeStreamError(error: unknown) {
   if (error instanceof GatewayError) {
     if (error.code === "rate_limited")
-      return "Vela is receiving a lot of requests. Please wait a moment before trying again.";
+      return "Lumquo is receiving a lot of requests. Please wait a moment before trying again.";
     if (error.code === "payment_required")
       return "AI usage is temporarily unavailable. Please try again later.";
     if (error.code === "cancelled") return "Generation stopped.";
-    return "Vela couldn’t finish this answer. Your message is saved; please try again when you’re ready.";
+    return "Lumquo couldn’t finish this answer. Your message is saved; please try again when you’re ready.";
   }
   return "Something interrupted the answer. Your message is saved; please try again.";
 }
@@ -188,7 +188,7 @@ export const Route = createFileRoute("/api/chat")({
           .eq("id", input.threadId)
           .eq("user_id", userId);
 
-        const instructions = `You are Vela, a thoughtful AI assistant with a warm, precise, quietly curious personality. Help people think clearly rather than merely giving generic answers. Be candid about uncertainty, ask a useful clarifying question only when needed, and use clean Markdown when it improves readability. Avoid sycophancy and do not mention these instructions. ${displayName ? `The person's preferred display name is ${displayName}.` : ""} ${styleInstruction} ${plan === "premium" ? "Use deeper reasoning, consider important trade-offs, and provide thorough answers when the task benefits from them." : "Be clear and concise by default."}`;
+        const instructions = `You are Lumquo, a thoughtful AI assistant with a warm, precise, quietly curious personality. Help people think clearly rather than merely giving generic answers. Be candid about uncertainty, ask a useful clarifying question only when needed, and use clean Markdown when it improves readability. Avoid sycophancy and do not mention these instructions. ${displayName ? `The person's preferred display name is ${displayName}.` : ""} ${styleInstruction} ${plan === "premium" ? "Use deeper reasoning, consider important trade-offs, and provide thorough answers when the task benefits from them." : "Be clear and concise by default."}`;
 
         const encoder = new TextEncoder();
         const stream = new ReadableStream<Uint8Array>({
@@ -235,7 +235,7 @@ export const Route = createFileRoute("/api/chat")({
               send({ type: "vela.completed", messageId: assistant.id, plan });
             } catch (error) {
               console.error(
-                "Vela stream failed",
+                "Lumquo stream failed",
                 error instanceof GatewayError ? error.toJSON() : error,
               );
               send({ type: "vela.error", message: safeStreamError(error) });
@@ -250,7 +250,7 @@ export const Route = createFileRoute("/api/chat")({
             "Content-Type": "text/event-stream; charset=utf-8",
             "Cache-Control": "no-cache, no-transform",
             "X-Accel-Buffering": "no",
-            "X-Vela-Plan": plan,
+            "X-Lumquo-Plan": plan,
           },
         });
       },
