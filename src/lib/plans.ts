@@ -9,6 +9,8 @@ export const PLAN_CONFIG = {
     id: "standard",
     name: "Standard",
     dailyMessageLimit: 20,
+    dailyVideoLimit: 1,
+    maxVideoSeconds: 60,
     reasoningEffort: "low",
     maxOutputTokens: 1_200,
     description: "Everyday answers with quick, clear thinking.",
@@ -17,6 +19,8 @@ export const PLAN_CONFIG = {
     id: "premium",
     name: "Premium",
     dailyMessageLimit: 500,
+    dailyVideoLimit: 2,
+    maxVideoSeconds: 480,
     reasoningEffort: "high",
     maxOutputTokens: 5_000,
     description: "Deeper reasoning, longer answers, and room for ambitious work.",
@@ -29,4 +33,13 @@ export function getPlanConfig(plan: string | null | undefined) {
 
 export function formatPremiumPrice() {
   return `$${PREMIUM_MONTHLY_PRICE.toFixed(2)}`;
+}
+
+export function resolvePlan(
+  subscription: { plan: string; status: string; current_period_end: string | null } | null,
+): PlanId {
+  if (!subscription || subscription.plan !== "premium" || subscription.status !== "active")
+    return "standard";
+  const end = subscription.current_period_end ? Date.parse(subscription.current_period_end) : null;
+  return !end || end > Date.now() ? "premium" : "standard";
 }

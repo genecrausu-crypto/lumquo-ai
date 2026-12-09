@@ -37,3 +37,6 @@ use the editor.
 
 - The root page shows a guest chat workspace and opens a new private thread for signed-in users; never replace it with a marketing landing page.
 - Always render empty and populated transcripts inside ConversationContent so the AI Elements scrolling container stays mounted.
+- Videos are stories of 15-second scenes created one at a time by the `create-video` App Workflow (started from `createVideo`), so creation survives closed tabs and never runs two paid clips for one scene; do not drive generation from the browser.
+- The video model rejects `system_instruction`; content rules travel inside each scene prompt via `buildScenePrompt`.
+- Video rows are written only by server code with the admin client after plan checks; users have read/delete access only, so limits cannot be bypassed.

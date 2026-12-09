@@ -1,5 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LogOut, MessageSquareText, Plus, Trash2, X, ArrowUpRight, Settings2 } from "lucide-react";
+import {
+  Clapperboard,
+  LogOut,
+  MessageSquareText,
+  Plus,
+  Trash2,
+  X,
+  ArrowUpRight,
+  Settings2,
+} from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { useState } from "react";
 import { LumquoLogo } from "@/components/lumquo-logo";
@@ -81,6 +90,13 @@ export function ThreadSidebar({
         >
           <Plus className="size-4" /> New chat
         </Button>
+        <Link
+          to="/videos"
+          onClick={onClose}
+          className="mt-2 flex h-11 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        >
+          <Clapperboard className="size-4 text-sidebar-primary" /> Video studio
+        </Link>
       </div>
       <div className="mt-7 min-h-0 flex-1 overflow-y-auto px-3">
         <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/45">
@@ -137,7 +153,8 @@ export function ThreadSidebar({
               Think further with Premium <ArrowUpRight className="size-4 text-sidebar-primary" />
             </span>
             <span className="mt-1 block text-xs leading-5 text-sidebar-foreground/55">
-              Deeper answers and 25× more daily messages. {formatPremiumPrice()}/month.
+              Deeper answers, 25× more messages and videos up to 8 minutes. {formatPremiumPrice()}
+              /month.
             </span>
           </button>
         )}

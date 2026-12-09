@@ -143,6 +143,106 @@ export type Database = {
         }
         Relationships: []
       }
+      video_scenes: {
+        Row: {
+          created_at: string
+          id: string
+          job_id: string | null
+          position: number
+          prompt: string
+          status: string
+          storage_path: string | null
+          updated_at: string
+          user_id: string
+          video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          job_id?: string | null
+          position: number
+          prompt: string
+          status?: string
+          storage_path?: string | null
+          updated_at?: string
+          user_id: string
+          video_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          job_id?: string | null
+          position?: number
+          prompt?: string
+          status?: string
+          storage_path?: string | null
+          updated_at?: string
+          user_id?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_scenes_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      videos: {
+        Row: {
+          created_at: string
+          duration_seconds: number
+          error: string | null
+          id: string
+          job_id: string | null
+          prompt: string
+          scene_count: number
+          scenes_done: number
+          status: string
+          storage_path: string | null
+          style: string
+          title: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_seconds: number
+          error?: string | null
+          id?: string
+          job_id?: string | null
+          prompt: string
+          scene_count?: number
+          scenes_done?: number
+          status?: string
+          storage_path?: string | null
+          style: string
+          title?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number
+          error?: string | null
+          id?: string
+          job_id?: string | null
+          prompt?: string
+          scene_count?: number
+          scenes_done?: number
+          status?: string
+          storage_path?: string | null
+          style?: string
+          title?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
