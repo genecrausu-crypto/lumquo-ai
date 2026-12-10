@@ -2,21 +2,17 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { ArrowLeft, ArrowUpRight, Clapperboard, Lock, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Clapperboard, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { LumquoLogo } from "@/components/lumquo-logo";
+import { AnimatedPlayer } from "@/components/animated-player";
 import { ScenePlayer } from "@/components/scene-player";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import {
-  MAX_VIDEO_PROMPT_LENGTH,
-  VIDEO_LENGTHS,
-  VIDEO_STYLES,
-  videoPromptProblem,
-  type VideoStyleId,
-} from "@/lib/video-rules";
+import { MAX_SCRIPT_LENGTH, parseScript, scriptProblem } from "@/lib/animated-video";
+import { VIDEO_STYLES, type VideoStyleId } from "@/lib/video-rules";
 import { createVideo, deleteVideo, listVideos, type VideoItem } from "@/lib/videos.functions";
 
 export const Route = createFileRoute("/_authenticated/videos")({
@@ -25,12 +21,12 @@ export const Route = createFileRoute("/_authenticated/videos")({
       { title: "Video studio — Lumquo" },
       {
         name: "description",
-        content: "Turn an idea into a short animated story with Lumquo's video studio.",
+        content: "Turn a short script into a narrated animated story, drawn right in your browser.",
       },
       { property: "og:title", content: "Lumquo video studio" },
       {
         property: "og:description",
-        content: "Describe an idea and watch it become a multi-scene animated video.",
+        content: "Write one sentence per scene and watch it become a narrated animated video.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -44,34 +40,28 @@ function VideoStudioPage() {
   const load = useServerFn(listVideos);
   const create = useServerFn(createVideo);
   const remove = useServerFn(deleteVideo);
-  const [prompt, setPrompt] = useState("");
+  const [script, setScript] = useState("");
   const [style, setStyle] = useState<VideoStyleId>(VIDEO_STYLES[0].id);
-  const [seconds, setSeconds] = useState<number>(30);
   const [formError, setFormError] = useState<string | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
-  const studio = useQuery({
-    queryKey: ["videos"],
-    queryFn: () => load(),
-    refetchInterval: (query) =>
-      query.state.data?.videos.some((video) => video.status === "pending") ? 8000 : false,
-  });
+  const studio = useQuery({ queryKey: ["videos"], queryFn: () => load() });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["videos"] });
 
   const createMutation = useMutation({
-    mutationFn: () => create({ data: { prompt: prompt.trim(), style, durationSeconds: seconds } }),
+    mutationFn: () => create({ data: { script: script.trim(), style } }),
     onSuccess: (result) => {
       if (result.ok) {
-        setPrompt("");
+        setScript("");
         setFormError(null);
-        toast.success("Your video is being created.");
+        toast.success("Your video is ready.");
       } else {
         setFormError(result.error);
         if (result.upgrade) setUpgradeOpen(true);
       }
       void refresh();
     },
-    onError: () => setFormError("The video couldn’t be started. Please try again."),
+    onError: () => setFormError("The video couldn’t be saved. Please try again."),
   });
   const deleteMutation = useMutation({
     mutationFn: (id: string) => remove({ data: { id } }),
@@ -80,14 +70,14 @@ function VideoStudioPage() {
 
   const data = studio.data;
   const plan = data?.plan ?? "standard";
-  const maxSeconds = data?.maxSeconds ?? 60;
+  const maxScenes = data?.maxScenes ?? 4;
+  const sceneCount = parseScript(script).length;
   const unlimited = data?.dailyLimit === null;
   const left =
     data && data.dailyLimit !== null ? Math.max(0, data.dailyLimit - data.usedToday) : null;
-  const busy = data?.videos.some((video) => video.status === "pending") ?? false;
 
   function submit() {
-    const problem = videoPromptProblem(prompt);
+    const problem = scriptProblem(script, maxScenes);
     if (problem) return setFormError(problem);
     setFormError(null);
     createMutation.mutate();
@@ -115,25 +105,46 @@ function VideoStudioPage() {
             Give an idea <em className="font-normal text-primary">motion.</em>
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-muted-foreground">
-            Describe a question or a story. Lumquo writes the scenes, narrates them and animates
-            each one — always as stylized animation, never imitation footage.
+            Write one sentence per scene. Lumquo draws each one and reads it aloud, right in your
+            browser — always as stylized animation, never imitation footage.
           </p>
         </section>
 
         <section className="mx-auto mt-10 max-w-3xl rounded-3xl border border-border bg-card p-5 shadow-xl sm:p-7">
-          <label htmlFor="video-idea" className="text-xs font-medium text-muted-foreground">
-            Your idea
-          </label>
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor="video-script" className="text-xs font-medium text-muted-foreground">
+              Your script — one scene per line
+            </label>
+            <span
+              className={cn(
+                "shrink-0 text-xs text-muted-foreground",
+                sceneCount > maxScenes && "text-destructive",
+              )}
+            >
+              {sceneCount} of {maxScenes} scenes
+            </span>
+          </div>
           <Textarea
-            id="video-idea"
-            value={prompt}
-            maxLength={MAX_VIDEO_PROMPT_LENGTH}
-            onChange={(event) => setPrompt(event.target.value)}
-            placeholder="What if it was −100°C for ten years?"
-            className="mt-2 min-h-24 resize-none border-border bg-background text-base"
+            id="video-script"
+            value={script}
+            maxLength={MAX_SCRIPT_LENGTH}
+            onChange={(event) => setScript(event.target.value)}
+            placeholder={
+              "What if it was −100°C for ten years?\nThe oceans would freeze from the top down.\nPenguins would be the last ones smiling."
+            }
+            className="mt-2 min-h-36 resize-y border-border bg-background text-base"
           />
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            Lumquo picks the setting and figures from your words. To choose them yourself, add them
+            after the sentence:{" "}
+            <span className="text-foreground">sentence | ocean | 🐋 | title</span>. Short on ideas?{" "}
+            <Link to="/chat" className="text-primary hover:underline">
+              Ask Lumquo in chat for a video script
+            </Link>{" "}
+            and paste it here.
+          </p>
 
-          <p className="mt-6 text-xs font-medium text-muted-foreground">Animation style</p>
+          <p className="mt-6 text-xs font-medium text-muted-foreground">Look</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {VIDEO_STYLES.map((item) => (
               <button
@@ -154,30 +165,6 @@ function VideoStudioPage() {
             ))}
           </div>
 
-          <p className="mt-6 text-xs font-medium text-muted-foreground">Length</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {VIDEO_LENGTHS.map((length) => {
-              const locked = length.seconds > maxSeconds;
-              return (
-                <button
-                  key={length.seconds}
-                  type="button"
-                  aria-pressed={seconds === length.seconds}
-                  aria-label={locked ? `${length.label} (Premium)` : length.label}
-                  onClick={() => (locked ? setUpgradeOpen(true) : setSeconds(length.seconds))}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-xs transition-colors hover:border-primary/50",
-                    seconds === length.seconds && "border-primary bg-accent",
-                    locked && "text-muted-foreground",
-                  )}
-                >
-                  {locked && <Lock className="size-3" />}
-                  {length.label}
-                </button>
-              );
-            })}
-          </div>
-
           {formError && (
             <p role="alert" className="mt-5 text-sm leading-6 text-destructive">
               {formError}
@@ -186,10 +173,10 @@ function VideoStudioPage() {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
               {unlimited
-                ? `Unlimited videos · up to ${maxSeconds / 60} min`
+                ? `Unlimited videos · up to ${maxScenes} scenes`
                 : left === null
                   ? "Checking today’s allowance…"
-                  : `${left} of ${data?.dailyLimit} ${data?.dailyLimit === 1 ? "video" : "videos"} left today · up to ${maxSeconds / 60} min`}
+                  : `${left} of ${data?.dailyLimit} ${data?.dailyLimit === 1 ? "video" : "videos"} left today · up to ${maxScenes} scenes`}
               {plan === "standard" && !unlimited && (
                 <button
                   type="button"
@@ -202,11 +189,11 @@ function VideoStudioPage() {
             </p>
             <Button
               className="rounded-full px-6"
-              disabled={createMutation.isPending || busy || left === 0 || !prompt.trim()}
+              disabled={createMutation.isPending || left === 0 || !script.trim()}
               onClick={submit}
             >
               <Clapperboard className="size-4" />
-              {createMutation.isPending ? "Starting…" : busy ? "Video in progress" : "Create video"}
+              {createMutation.isPending ? "Saving…" : "Create video"}
             </Button>
           </div>
         </section>
@@ -221,7 +208,7 @@ function VideoStudioPage() {
             </p>
           ) : !data?.videos.length ? (
             <p className="mt-6 rounded-2xl border border-border p-8 text-center text-sm text-muted-foreground">
-              Nothing here yet. Your first video will appear the moment its first scene is ready.
+              Nothing here yet. Your first video will appear here as soon as you create it.
             </p>
           ) : (
             <div className="mt-6 grid gap-6 md:grid-cols-2">
@@ -254,13 +241,15 @@ function VideoCard({
   const style = VIDEO_STYLES.find((item) => item.id === video.style)?.name ?? "Animation";
   return (
     <article className="overflow-hidden rounded-2xl border border-border bg-card">
-      {video.clips.length > 0 ? (
+      {video.scenes.length > 0 ? (
+        <AnimatedPlayer scenes={video.scenes} style={video.style} title={video.title} />
+      ) : video.clips.length > 0 ? (
         <ScenePlayer clips={video.clips} title={video.title} />
       ) : (
         <div className="grid aspect-video place-items-center bg-secondary px-6 text-center text-sm text-muted-foreground">
           {video.status === "failed"
             ? (video.error ?? "This video couldn’t be created.")
-            : "Writing the storyboard and animating the first scene…"}
+            : "This video was never finished."}
         </div>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-4">
@@ -268,27 +257,10 @@ function VideoCard({
           <h3 className="truncate text-sm font-medium">{video.title}</h3>
           <p className="mt-1 text-xs text-muted-foreground">
             {style} ·{" "}
-            {video.status === "pending"
-              ? `Scene ${Math.min(video.scenesDone + 1, video.sceneCount)} of ${video.sceneCount} in progress`
-              : video.status === "failed"
-                ? "Not created"
-                : `${video.scenesDone} ${video.scenesDone === 1 ? "scene" : "scenes"} · ${video.scenesDone * 15} sec`}
+            {video.status === "failed"
+              ? "Not created"
+              : `${video.sceneCount} ${video.sceneCount === 1 ? "scene" : "scenes"}`}
           </p>
-          {video.status === "pending" && (
-            <div
-              role="progressbar"
-              aria-label="Video progress"
-              aria-valuemin={0}
-              aria-valuemax={video.sceneCount}
-              aria-valuenow={video.scenesDone}
-              className="mt-3 h-1 overflow-hidden rounded-full bg-secondary"
-            >
-              <div
-                className="h-full rounded-full bg-primary transition-all"
-                style={{ width: `${(video.scenesDone / video.sceneCount) * 100}%` }}
-              />
-            </div>
-          )}
         </div>
         <Button
           variant="ghost"

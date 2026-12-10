@@ -2,15 +2,18 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getAccess } from "@/lib/access.server";
-import { videoAllowance, type PlanId } from "@/lib/plans";
 import {
-  MAX_VIDEO_PROMPT_LENGTH,
-  sceneCountFor,
-  VIDEO_SECONDS,
-  VIDEO_STYLE_IDS,
-  videoPromptProblem,
-} from "@/lib/video-rules";
-import { createVideoWorkflow } from "@/lib/workflows/create-video/workflow";
+  MAX_SCRIPT_LENGTH,
+  maxScenesFor,
+  parseScript,
+  sceneSeconds,
+  scriptProblem,
+  storedScenes,
+  type AnimatedScene,
+  type VideoKind,
+} from "@/lib/animated-video";
+import { videoAllowance, type PlanId } from "@/lib/plans";
+import { MAX_VIDEO_PROMPT_LENGTH, VIDEO_STYLE_IDS } from "@/lib/video-rules";
 
 const BUCKET = "videos";
 const STALE_VIDEO_MS = 6 * 60 * 60_000;
@@ -28,6 +31,9 @@ export type VideoItem = {
   createdAt: string;
   /** Finished scenes in story order. */
   clips: string[];
+  kind: VideoKind;
+  /** The drawn scenes of an "animated" video; empty for AI video. */
+  scenes: AnimatedScene[];
 };
 
 export type VideoStudio = {
@@ -37,6 +43,8 @@ export type VideoStudio = {
   dailyLimit: number | null;
   maxSeconds: number;
   usedToday: number;
+  /** Most scenes one drawn video may have. */
+  maxScenes: number;
 };
 
 function startOfUtcDay() {
@@ -109,6 +117,7 @@ export const listVideos = createServerFn({ method: "POST" })
       plan,
       dailyLimit: allowance.dailyLimit,
       maxSeconds: allowance.maxSeconds,
+      maxScenes: maxScenesFor(allowance.maxSeconds),
       usedToday: videos.filter((row) => row.status !== "failed" && row.created_at >= dayStart)
         .length,
       videos: videos.map((row) => ({
@@ -123,6 +132,8 @@ export const listVideos = createServerFn({ method: "POST" })
         scenesDone: row.scenes_done,
         error: row.error,
         createdAt: row.created_at,
+        kind: row.kind === "animated" ? "animated" : "ai",
+        scenes: row.kind === "animated" ? storedScenes(row.storyboard) : [],
         clips: (scenes ?? []).flatMap((scene) => {
           const url =
             scene.video_id === row.id && scene.storage_path ? urls.get(scene.storage_path) : null;
@@ -134,94 +145,64 @@ export const listVideos = createServerFn({ method: "POST" })
 
 export type CreateVideoResult = { ok: true } | { ok: false; error: string; upgrade?: true };
 
+/** Saves a video drawn in the browser from the person's own script: no AI, nothing to wait for. */
 export const createVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) =>
     z
       .object({
-        prompt: z.string().trim().min(1).max(MAX_VIDEO_PROMPT_LENGTH),
+        script: z.string().trim().min(1).max(MAX_SCRIPT_LENGTH),
         style: z.enum(VIDEO_STYLE_IDS),
-        durationSeconds: z.number().int().positive(),
       })
       .parse(input),
   )
   .handler(async ({ context, data }): Promise<CreateVideoResult> => {
     const { supabase, userId } = context;
-    const problem = videoPromptProblem(data.prompt);
-    if (problem) return { ok: false, error: problem };
-
     const { plan, isOwner } = await getAccess(supabase, userId);
     const allowance = videoAllowance(plan, isOwner);
-    if (
-      !VIDEO_SECONDS.includes(data.durationSeconds) ||
-      data.durationSeconds > allowance.maxSeconds
-    )
-      return {
-        ok: false,
-        ...(plan === "standard" ? { upgrade: true as const } : {}),
-        error:
-          plan === "standard"
-            ? "Standard videos can be up to 1 minute. Premium creates videos up to 8 minutes."
-            : "That video length isn’t available.",
-      };
+    const upgrade = plan === "standard" && !isOwner ? { upgrade: true as const } : {};
 
-    const { data: recent, error } = await supabase
+    const scenes = parseScript(data.script);
+    const maxScenes = maxScenesFor(allowance.maxSeconds);
+    const problem = scriptProblem(data.script, maxScenes);
+    if (problem)
+      return { ok: false, error: problem, ...(scenes.length > maxScenes ? upgrade : {}) };
+
+    const { count, error } = await supabase
       .from("videos")
-      .select("status,created_at")
+      .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
       .neq("status", "failed")
-      .gte("created_at", new Date(Date.now() - 2 * 86_400_000).toISOString());
+      .gte("created_at", startOfUtcDay());
     if (error) return { ok: false, error: "Your video allowance could not be checked." };
-    if ((recent ?? []).some((row) => row.status !== "completed"))
-      return {
-        ok: false,
-        error: "Your previous video is still being created. Please wait for it.",
-      };
-    const dayStart = startOfUtcDay();
     const dailyLimit = allowance.dailyLimit;
-    if (
-      dailyLimit !== null &&
-      (recent ?? []).filter((row) => row.created_at >= dayStart).length >= dailyLimit
-    )
+    if (dailyLimit !== null && (count ?? 0) >= dailyLimit)
       return {
         ok: false,
-        ...(plan === "standard" ? { upgrade: true as const } : {}),
+        ...upgrade,
         error:
           dailyLimit === 1
             ? "You’ve created today’s video. Your allowance refreshes tomorrow."
             : `You’ve created today’s ${dailyLimit} videos. Your allowance refreshes tomorrow.`,
       };
 
+    const first = scenes[0];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: video, error: saveError } = await supabaseAdmin
-      .from("videos")
-      .insert({
-        user_id: userId,
-        prompt: data.prompt,
-        style: data.style,
-        duration_seconds: data.durationSeconds,
-        scene_count: sceneCountFor(data.durationSeconds),
-      })
-      .select("id")
-      .single();
-    if (saveError || !video) return { ok: false, error: "The video couldn’t be started." };
-
-    try {
-      const { startRun } = await import("@lovable.dev/workflows-sdk");
-      await startRun(
-        createVideoWorkflow,
-        { videoId: video.id },
-        { idempotencyKey: `video:${video.id}` },
-      );
-    } catch (startError) {
-      console.error("Starting video creation failed", video.id, startError);
-      await supabaseAdmin
-        .from("videos")
-        .update({ status: "failed", error: "The video couldn’t be started. Please try again." })
-        .eq("id", video.id);
-      return { ok: false, error: "The video couldn’t be started. Please try again." };
-    }
-    return { ok: true };
+    const { error: saveError } = await supabaseAdmin.from("videos").insert({
+      user_id: userId,
+      kind: "animated",
+      prompt: data.script.slice(0, MAX_VIDEO_PROMPT_LENGTH),
+      title: (first?.heading || first?.narration || "Drawn video").slice(0, 80),
+      style: data.style,
+      storyboard: scenes,
+      status: "completed",
+      duration_seconds: Math.round(
+        scenes.reduce((total, scene) => total + sceneSeconds(scene.narration), 0),
+      ),
+      scene_count: scenes.length,
+      scenes_done: scenes.length,
+    });
+    return saveError ? { ok: false, error: "The video couldn’t be saved." } : { ok: true };
   });
 
 export const deleteVideo = createServerFn({ method: "POST" })

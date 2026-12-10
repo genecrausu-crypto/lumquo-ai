@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { SCENE_SECONDS, videoPromptProblem } from "@/lib/video-rules";
-import type { PlanId } from "@/lib/plans";
 
-/** "ai" clips come from the paid video model; "animated" stories are drawn by the app. */
+/** New videos are always "animated" (drawn by the app); "ai" only marks clips made before AI video was removed. */
 export type VideoKind = "ai" | "animated";
 
 export const SETTINGS = [
@@ -47,11 +46,6 @@ export const animatedSceneSchema = z.object({
     .max(MAX_FIGURES),
 });
 export type AnimatedScene = z.infer<typeof animatedSceneSchema>;
-
-/** AI video costs money to make, so only Premium members and the owner can pick it. */
-export function canUseAiVideo(plan: PlanId, isOwner: boolean) {
-  return isOwner || plan === "premium";
-}
 
 /** A drawn video may have as many scenes as the plan's longest video has 15-second parts. */
 export function maxScenesFor(maxSeconds: number) {

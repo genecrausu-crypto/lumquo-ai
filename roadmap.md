@@ -4,8 +4,6 @@
 - [x] Multi-scene stories: storyboard written from the idea, scenes created one after another, played as one video.
 - [x] Limits: Standard 1 video/day up to 1 minute; Premium 2 videos/day up to 8 minutes.
 - [x] Restrictions: stylized animation only, no realistic footage, no real people or harmful content.
-- [ ] Run one real video through the studio from start to finish (waits on the first save of the background task; one test scene made directly cost about 4.2 credits and took 75 seconds).
-- [ ] Owner to confirm limits given the cost per scene.
 
 # Owner exception and chat uploads
 
@@ -17,7 +15,7 @@
 
 # Free editor and code-drawn videos
 
-- [ ] Free video editor in the browser: built and linked from the chat sidebar, but not yet tried in a browser (trim, join, text, music, photos, saving).
-- [ ] Drawn animation as the Standard video type: the drawing, narration player and script rules are written (src/lib/animated-video.ts, animated-draw.ts, components/animated-player.tsx; table columns kind and storyboard exist) but not yet connected to the Video studio page or createVideo.
-- [ ] People write the script themselves, one scene per line; the chat can write a ready-to-paste script on request.
-- [ ] AI video kept for Premium and the owner only.
+- [ ] Free video editor in the browser: built and linked from the chat sidebar; check in a browser (trim, join, text, music, photos, saving).
+- [x] AI video removed: every video is drawn in the browser from the person's script, so no video uses credits.
+- [x] People write the script themselves, one scene per line; the chat writes a ready-to-paste script on request.
+- [ ] Check the drawn-video flow in a browser.
