@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { maxScenesFor, parseScript, parseSceneLine, scriptProblem } from "@/lib/animated-video";
+import { maxScenesFor, parseScript, parseSceneLine, sceneSeconds, scriptProblem } from "@/lib/animated-video";
 import { PLAN_CONFIG, videoAllowance } from "@/lib/plans";
 import { videoPromptProblem, videosLeftToday } from "@/lib/video-rules";
 
 describe("video creation rules", () => {
-  it("gives Standard 1 video a day of up to 1 minute (4 scenes)", () => {
-    expect(PLAN_CONFIG.standard.dailyVideoLimit).toBe(1);
-    expect(videosLeftToday("standard", 1)).toBe(0);
+  it("gives Standard 5 videos each day of up to 1 minute (4 scenes)", () => {
+    expect(PLAN_CONFIG.standard.dailyVideoLimit).toBe(5);
+    expect(videosLeftToday("standard", 4)).toBe(1);
+    expect(videosLeftToday("standard", 5)).toBe(0);
     expect(maxScenesFor(videoAllowance("standard", false).maxSeconds)).toBe(4);
+  });
+  it("plays 4 scenes for 1 minute and 32 scenes for 8 minutes", () => {
+    expect(sceneSeconds() * 4).toBe(60);
+    expect(sceneSeconds() * 32).toBe(480);
   });
   it("gives Premium 2 videos a day of up to 8 minutes (32 scenes)", () => {
     expect(PLAN_CONFIG.premium.dailyVideoLimit).toBe(2);

@@ -11,7 +11,7 @@ import { UpgradeDialog } from "@/components/upgrade-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { MAX_SCRIPT_LENGTH, parseScript, scriptProblem } from "@/lib/animated-video";
+import { MAX_SCRIPT_LENGTH, parseScript, sceneSeconds, scriptProblem } from "@/lib/animated-video";
 import { VIDEO_STYLES, type VideoStyleId } from "@/lib/video-rules";
 import { createVideo, deleteVideo, listVideos, type VideoItem } from "@/lib/videos.functions";
 
@@ -135,6 +135,12 @@ function VideoStudioPage() {
             className="mt-2 min-h-36 resize-y border-border bg-background text-base"
           />
           <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            {sceneCount} scenes · {sceneCount * sceneSeconds()} seconds of video. Each line plays for
+            15 seconds: use 4 lines for 1 minute, or 32 for 8 minutes with Premium. Write the story,
+            not just its idea — Lumquo does not automatically expand a question. Keep narration short
+            enough to fit each scene.
+          </p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
             Lumquo picks the setting and figures from your words. To choose them yourself, add them
             after the sentence:{" "}
             <span className="text-foreground">sentence | ocean | 🐋 | title</span>. Short on ideas?{" "}
@@ -173,10 +179,10 @@ function VideoStudioPage() {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
               {unlimited
-                ? `Unlimited videos · up to ${maxScenes} scenes`
+                ? `Unlimited videos · up to ${data?.maxSeconds ?? 480} seconds (${maxScenes} scenes)`
                 : left === null
                   ? "Checking today’s allowance…"
-                  : `${left} of ${data?.dailyLimit} ${data?.dailyLimit === 1 ? "video" : "videos"} left today · up to ${maxScenes} scenes`}
+                  : `${left} of ${data?.dailyLimit} videos left today · up to ${data?.maxSeconds ?? 60} seconds (${maxScenes} scenes) · resets daily at midnight UTC`}
               {plan === "standard" && !unlimited && (
                 <button
                   type="button"
@@ -259,7 +265,7 @@ function VideoCard({
             {style} ·{" "}
             {video.status === "failed"
               ? "Not created"
-              : `${video.sceneCount} ${video.sceneCount === 1 ? "scene" : "scenes"}`}
+              : `${video.sceneCount} ${video.sceneCount === 1 ? "scene" : "scenes"} · ${video.scenes.length ? video.scenes.length * sceneSeconds() : video.durationSeconds} seconds`}
           </p>
         </div>
         <Button

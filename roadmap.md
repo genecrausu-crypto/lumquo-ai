@@ -2,7 +2,7 @@
 
 - [x] Video studio page: idea, animation style, length, library of finished videos.
 - [x] Multi-scene stories: storyboard written from the idea, scenes created one after another, played as one video.
-- [x] Limits: Standard 1 video/day up to 1 minute; Premium 2 videos/day up to 8 minutes.
+- [x] Limits: Standard 5 videos/day up to 1 minute; Premium 2 videos/day up to 8 minutes; owner unlimited daily videos.
 - [x] Restrictions: stylized animation only, no realistic footage, no real people or harmful content.
 
 # Owner exception and chat uploads
@@ -11,7 +11,8 @@
 - [x] Owner gets unlimited video creation; everyone else keeps their limits.
 - [x] Photo and video attachments in chat; free plan 8 photos and 8 videos every 3 days, Premium and owner unlimited.
 - [x] Limits tied to device and network; no follow-up work on files once uploads are used up.
-- [ ] Owner to check the unlimited view in their own account, and the network part of the limit on the published site (cannot be exercised in the test environment).
+- [x] Owner unlimited video view checked in their signed-in account.
+- [ ] Network part of the upload limit needs checking on the published site (cannot be exercised in the test environment).
 
 # Free editor and code-drawn videos
 
@@ -19,3 +20,8 @@
 - [x] AI video removed: every video is drawn in the browser from the person's script, so no video uses credits.
 - [x] People write the script themselves, one scene per line; the chat writes a ready-to-paste script on request.
 - [x] Drawn-video flow checked in a browser (scene limit, saving, playing, daily allowance, deleting).
+
+# Daily video limits and timing
+
+- [x] Allowance tests: 5 daily free videos, unchanged Premium count and owner exception; timing tests: 4 scenes = 1 minute, 32 scenes = 8 minutes.
+- [x] Browser: owner unlimited view, script duration on desktop/mobile, four-scene save, 15-second scene advance, and test video deletion.

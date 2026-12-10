@@ -9,7 +9,7 @@ export const PLAN_CONFIG = {
     id: "standard",
     name: "Standard",
     dailyMessageLimit: 20,
-    dailyVideoLimit: 1,
+    dailyVideoLimit: 5,
     maxVideoSeconds: 60,
     reasoningEffort: "low",
     maxOutputTokens: 1_200,

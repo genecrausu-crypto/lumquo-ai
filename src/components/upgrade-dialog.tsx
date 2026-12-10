@@ -16,7 +16,7 @@ import { LumquoMark } from "@/components/lumquo-logo";
 const standardFeatures = [
   "20 messages each day",
   "Quick, clear reasoning",
-  "1 drawn video a day, up to 4 scenes",
+  "5 drawn videos a day, up to 1 minute each",
   "8 photo and 8 video uploads every 3 days",
   "Saved conversation history",
 ];
@@ -24,7 +24,7 @@ const premiumFeatures = [
   "500 messages each day",
   "Deeper, high-effort reasoning",
   "Longer, more thorough answers",
-  "2 drawn videos a day, up to 32 scenes",
+  "2 drawn videos a day, up to 8 minutes each",
   "Unlimited photo and video uploads",
   "Saved conversation history",
 ];

@@ -52,10 +52,9 @@ export function maxScenesFor(maxSeconds: number) {
   return Math.max(1, Math.floor(maxSeconds / SCENE_SECONDS));
 }
 
-/** How long a scene stays on screen when the narration is not read aloud. */
-export function sceneSeconds(narration: string) {
-  const words = narration.trim().split(/\s+/).filter(Boolean).length;
-  return Math.min(20, Math.max(5, words / 2.4 + 2.5));
+/** Fixed scene timing keeps playback and saved duration within the plan's minute limit. */
+export function sceneSeconds() {
+  return SCENE_SECONDS;
 }
 
 const SETTING_WORDS: [RegExp, Setting][] = [

@@ -38,6 +38,7 @@ use the editor.
 - The root page shows a guest chat workspace and opens a new private thread for signed-in users; never replace it with a marketing landing page.
 - Always render empty and populated transcripts inside ConversationContent so the AI Elements scrolling container stays mounted.
 - Videos are drawn in the browser (`animated-draw.ts`, `AnimatedPlayer`) from a script the person writes, saved as scenes in `videos.storyboard`; no AI video model or background job creates video, so making one costs nothing. Do not reintroduce paid video generation unless the user asks.
+- Use the shared scene duration for playback, saved duration, and studio estimates so scene-based plan limits also enforce the advertised minute limits.
 - Video rows are written only by server code with the admin client after plan checks; users have read/delete access only, so limits cannot be bypassed.
 - Owner and plan access is read in server code through `getAccess` (`src/lib/access.server.ts`) from `user_roles` and `subscriptions`; never decide the owner from an email or client state.
 - Chat uploads are reserved by `prepareUpload`, which records each file in `chat_uploads` (server-only table, private `chat-uploads` bucket) before returning a one-time upload link, so allowances are counted on the server by account, device cookie and hashed network.

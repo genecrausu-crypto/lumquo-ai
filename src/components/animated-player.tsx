@@ -5,8 +5,6 @@ import { sceneSeconds, type AnimatedScene } from "@/lib/animated-video";
 import { cn } from "@/lib/utils";
 
 const PLAY_EVENT = "lumquo-player-play";
-/** A scene never waits longer than this for the narration to finish. */
-const MAX_SCENE_SECONDS = 24;
 
 /** Plays a drawn story: the app draws every scene and the browser's voice reads it. */
 export function AnimatedPlayer({
@@ -21,7 +19,6 @@ export function AnimatedPlayer({
   const id = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
   const elapsed = useRef(0);
-  const spoken = useRef(true);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [voice, setVoice] = useState(true);
@@ -43,20 +40,11 @@ export function AnimatedPlayer({
     if (!playing) return;
     elapsed.current = 0;
     const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
-    if (!voice || !synth) {
-      spoken.current = true;
-      return;
-    }
-    spoken.current = false;
-    let alive = true;
+    if (!voice || !synth) return;
     const line = new SpeechSynthesisUtterance(narration);
-    line.onend = line.onerror = () => {
-      if (alive) spoken.current = true;
-    };
     synth.cancel();
     synth.speak(line);
     return () => {
-      alive = false;
       synth.cancel();
     };
   }, [playing, current, voice, narration]);
@@ -68,14 +56,13 @@ export function AnimatedPlayer({
       drawScene(ctx, scene, 3, style, current);
       return;
     }
-    const least = sceneSeconds(scene.narration);
+    const duration = sceneSeconds();
     let last = performance.now();
     let raf = requestAnimationFrame(function frame(now) {
       elapsed.current += Math.min(0.1, (now - last) / 1000);
       last = now;
       drawScene(ctx, scene, elapsed.current, style, current);
-      const done =
-        (elapsed.current >= least && spoken.current) || elapsed.current >= MAX_SCENE_SECONDS;
+      const done = elapsed.current >= duration;
       if (!done) raf = requestAnimationFrame(frame);
       else if (current < scenes.length - 1) setIndex(current + 1);
       else {

@@ -180,10 +180,7 @@ export const createVideo = createServerFn({ method: "POST" })
       return {
         ok: false,
         ...upgrade,
-        error:
-          dailyLimit === 1
-            ? "You’ve created today’s video. Your allowance refreshes tomorrow."
-            : `You’ve created today’s ${dailyLimit} videos. Your allowance refreshes tomorrow.`,
+        error: `You’ve created today’s ${dailyLimit} videos. Your allowance refreshes tomorrow.`,
       };
 
     const first = scenes[0];
@@ -196,9 +193,7 @@ export const createVideo = createServerFn({ method: "POST" })
       style: data.style,
       storyboard: scenes,
       status: "completed",
-      duration_seconds: Math.round(
-        scenes.reduce((total, scene) => total + sceneSeconds(scene.narration), 0),
-      ),
+      duration_seconds: scenes.length * sceneSeconds(),
       scene_count: scenes.length,
       scenes_done: scenes.length,
     });

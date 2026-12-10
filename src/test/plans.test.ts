@@ -30,9 +30,9 @@ describe("Lumquo plan rules", () => {
     expect(getPlanConfig("unexpected").id).toBe("standard");
   });
 
-  it("gives the owner unlimited videos while others keep 1 and 2 a day", () => {
+  it("gives the owner unlimited daily videos while Standard gets 5 and Premium gets 2", () => {
     expect(videoAllowance("standard", true).dailyLimit).toBeNull();
-    expect(videoAllowance("standard", false).dailyLimit).toBe(1);
+    expect(videoAllowance("standard", false).dailyLimit).toBe(5);
     expect(videoAllowance("premium", false).dailyLimit).toBe(2);
   });
 });
