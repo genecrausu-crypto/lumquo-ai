@@ -24,7 +24,7 @@ const premiumFeatures = [
   "500 messages each day",
   "Deeper, high-effort reasoning",
   "Longer, more thorough answers",
-  "2 drawn videos a day, up to 8 minutes each",
+  "10 drawn videos a day, up to 8 minutes each",
   "Unlimited photo and video uploads",
   "Saved conversation history",
 ];

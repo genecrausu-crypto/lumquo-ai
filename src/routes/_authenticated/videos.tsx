@@ -105,8 +105,7 @@ function VideoStudioPage() {
             Give an idea <em className="font-normal text-primary">motion.</em>
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-muted-foreground">
-            Write one sentence per scene. Lumquo draws each one and reads it aloud, right in your
-            browser — always as stylized animation, never imitation footage.
+            Your script, animated and narrated. No AI video credits.
           </p>
         </section>
 
@@ -135,20 +134,27 @@ function VideoStudioPage() {
             className="mt-2 min-h-36 resize-y border-border bg-background text-base"
           />
           <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            {sceneCount} scenes · {sceneCount * sceneSeconds()} seconds of video. Each line plays for
-            15 seconds: use 4 lines for 1 minute, or 32 for 8 minutes with Premium. Write the story,
-            not just its idea — Lumquo does not automatically expand a question. Keep narration short
-            enough to fit each scene.
+            {sceneCount * sceneSeconds()} seconds · More lines make a longer story.
+            Each line is 15 seconds: 4 lines = 1 minute; 32 lines = 8 minutes.
           </p>
+          {sceneCount === 1 && (
+            <p className="mt-2 text-xs leading-5 text-primary">
+              One line makes a 15-second scene, not a full story. Add more lines to continue it.
+            </p>
+          )}
           <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            Lumquo picks the setting and figures from your words. To choose them yourself, add them
-            after the sentence:{" "}
-            <span className="text-foreground">sentence | ocean | 🐋 | title</span>. Short on ideas?{" "}
             <Link to="/chat" className="text-primary hover:underline">
-              Ask Lumquo in chat for a video script
-            </Link>{" "}
-            and paste it here.
+              Need a script? Ask Lumquo in chat
+            </Link>
           </p>
+          <details className="mt-3 text-xs leading-5 text-muted-foreground">
+            <summary className="cursor-pointer">Script tips</summary>
+            <p className="mt-2">
+              Write the narration, not just a question. Keep each line short enough to read in
+              15 seconds. Lumquo chooses the setting and figures, or specify them:
+              <span className="text-foreground"> sentence | ocean | 🐋 | title</span>.
+            </p>
+          </details>
 
           <p className="mt-6 text-xs font-medium text-muted-foreground">Look</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

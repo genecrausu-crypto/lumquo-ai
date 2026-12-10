@@ -2,7 +2,7 @@
 
 - [x] Video studio page: idea, animation style, length, library of finished videos.
 - [x] Multi-scene stories: storyboard written from the idea, scenes created one after another, played as one video.
-- [x] Limits: Standard 5 videos/day up to 1 minute; Premium 2 videos/day up to 8 minutes; owner unlimited daily videos.
+- [x] Limits: Standard 5 videos/day up to 1 minute; Premium 10 videos/day up to 8 minutes; owner unlimited daily videos.
 - [x] Restrictions: stylized animation only, no realistic footage, no real people or harmful content.
 
 # Owner exception and chat uploads
@@ -25,3 +25,8 @@
 
 - [x] Allowance tests: 5 daily free videos, unchanged Premium count and owner exception; timing tests: 4 scenes = 1 minute, 32 scenes = 8 minutes.
 - [x] Browser: owner unlimited view, script duration on desktop/mobile, four-scene save, 15-second scene advance, and test video deletion.
+
+# Clearer essentials and Premium allowance
+
+- [x] Simplified main chat page and script guidance checked on desktop and mobile.
+- [x] Tests passed for Premium 10 daily videos, Standard 5, and owner unlimited.

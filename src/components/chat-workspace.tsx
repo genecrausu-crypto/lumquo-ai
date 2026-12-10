@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import type { User } from "@supabase/supabase-js";
 import type { ChatStatus, UIMessage } from "ai";
-import { Menu, ArrowUpRight, Lightbulb, PenLine, Compass, Code2 } from "lucide-react";
+import { Menu, ArrowUpRight, PenLine } from "lucide-react";
 import {
   Conversation,
   ConversationContent,
@@ -34,29 +34,6 @@ import { ProfileDialog } from "@/components/profile-dialog";
 import { getProfile, type Profile } from "@/lib/profiles";
 import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
 import { refreshSubscription } from "@/lib/billing.functions";
-
-const suggestions = [
-  {
-    icon: Lightbulb,
-    label: "Untangle an idea",
-    prompt: "Help me untangle an idea I keep circling around: ",
-  },
-  {
-    icon: PenLine,
-    label: "Write something honest",
-    prompt: "Help me write a thoughtful note about ",
-  },
-  {
-    icon: Compass,
-    label: "Make a decision",
-    prompt: "Help me think through a decision. The choice is between ",
-  },
-  {
-    icon: Code2,
-    label: "Build a small project",
-    prompt: "Help me plan and build a small project: ",
-  },
-];
 
 export function ChatWorkspace({ threadId, guest = false }: { threadId: string; guest?: boolean }) {
   const navigate = useNavigate();
@@ -290,18 +267,9 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
         >
           <PenLine className="size-4" /> New chat
         </Button>
-        <div className="mt-12 flex-1">
-          <p className="text-xs text-muted-foreground">YOUR SPACE</p>
-          <p className="mt-4 text-sm leading-6 text-muted-foreground">
-            Good conversations deserve
-            <br />a place to come back to.
-          </p>
-        </div>
+        <div className="flex-1" />
         <div className="rounded-2xl border border-sidebar-border p-4">
-          <p className="text-sm font-medium">Keep your thoughts together.</p>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            Sign in for private saved chats and your own Lumquo experience.
-          </p>
+          <p className="text-xs text-muted-foreground">Sign in to save your chats.</p>
           <Button asChild className="mt-4 w-full rounded-lg">
             <Link to="/auth">Sign in</Link>
           </Button>
@@ -353,7 +321,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
             <h1 className="truncate text-base font-medium">{empty ? "Lumquo" : activeTitle}</h1>
             <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className="size-1.5 rounded-full bg-primary" />
-              {planConfig.name} · Your space to think
+              {planConfig.name}
             </p>
           </div>
           {guest ? (
@@ -387,15 +355,9 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                 <div className="mb-7 grid size-16 place-items-center rounded-2xl border border-primary/20 bg-primary/5">
                   <LumquoMark className="size-10 text-primary" />
                 </div>
-                <p className="mb-4 text-[10px] font-medium uppercase tracking-[0.28em] text-primary">
-                  A fresh perspective starts here
-                </p>
                 <h2 className="font-display text-4xl leading-tight tracking-[-0.025em] sm:text-6xl">
                   What’s on your <em className="font-normal text-primary">mind?</em>
                 </h2>
-                <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                  Big ideas. Small questions. Whatever comes next.
-                </p>
                 <ChatComposer
                   status={status}
                   onSend={sendMessage}
@@ -406,24 +368,6 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                   onUploadsChanged={reloadUploadStatus}
                   centered
                 />
-                <div className="mt-5 flex flex-wrap justify-center gap-2">
-                  {suggestions.map(({ icon: Icon, label, prompt }) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => void sendMessage(prompt)}
-                      className="flex items-center gap-2 rounded-full border border-border px-3.5 py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-secondary hover:text-foreground"
-                    >
-                      <Icon className="size-3.5 text-primary/80" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {guest && (
-                  <p className="mt-6 text-[11px] text-muted-foreground">
-                    Sign in to send messages and save your conversations.
-                  </p>
-                )}
               </ConversationEmptyState>
             ) : (
               <>

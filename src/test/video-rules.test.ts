@@ -14,10 +14,10 @@ describe("video creation rules", () => {
     expect(sceneSeconds() * 4).toBe(60);
     expect(sceneSeconds() * 32).toBe(480);
   });
-  it("gives Premium 2 videos a day of up to 8 minutes (32 scenes)", () => {
-    expect(PLAN_CONFIG.premium.dailyVideoLimit).toBe(2);
-    expect(videosLeftToday("premium", 1)).toBe(1);
-    expect(videosLeftToday("premium", 5)).toBe(0);
+  it("gives Premium 10 videos a day of up to 8 minutes (32 scenes)", () => {
+    expect(PLAN_CONFIG.premium.dailyVideoLimit).toBe(10);
+    expect(videosLeftToday("premium", 9)).toBe(1);
+    expect(videosLeftToday("premium", 10)).toBe(0);
     expect(maxScenesFor(videoAllowance("premium", false).maxSeconds)).toBe(32);
   });
   it("turns each non-empty script line into one scene", () => {

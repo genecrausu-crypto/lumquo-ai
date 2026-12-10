@@ -19,7 +19,7 @@ export const PLAN_CONFIG = {
     id: "premium",
     name: "Premium",
     dailyMessageLimit: 500,
-    dailyVideoLimit: 2,
+    dailyVideoLimit: 10,
     maxVideoSeconds: 480,
     reasoningEffort: "high",
     maxOutputTokens: 5_000,
