@@ -15,7 +15,7 @@
 
 # Free editor and code-drawn videos
 
-- [ ] Free video editor in the browser: built and linked from the chat sidebar; check in a browser (trim, join, text, music, photos, saving).
+- [ ] Free video editor in the browser: built and linked from the chat sidebar; the page opens; trimming, joining, text, music and saving still need a try with real clips.
 - [x] AI video removed: every video is drawn in the browser from the person's script, so no video uses credits.
 - [x] People write the script themselves, one scene per line; the chat writes a ready-to-paste script on request.
-- [ ] Check the drawn-video flow in a browser.
+- [x] Drawn-video flow checked in a browser (scene limit, saving, playing, daily allowance, deleting).
