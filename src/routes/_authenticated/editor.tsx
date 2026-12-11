@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowDown,
   ArrowLeft,
@@ -24,12 +26,15 @@ import {
   clampTrim,
   clipLength,
   DEFAULT_PHOTO_SECONDS,
+  drawnClips,
+  editorContentProblem,
   formatTime,
   moveClip,
   totalLength,
   type EditorClip,
 } from "@/lib/editor-timeline";
 import { cn } from "@/lib/utils";
+import { listVideos, type VideoItem } from "@/lib/videos.functions";
 
 export const Route = createFileRoute("/_authenticated/editor")({
   head: () => ({
@@ -44,6 +49,8 @@ export const Route = createFileRoute("/_authenticated/editor")({
         property: "og:description",
         content: "A free video editor that works in your browser. Nothing is uploaded.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: EditorPage,
@@ -73,6 +80,8 @@ function videoDuration(url: string) {
 }
 
 function EditorPage() {
+  const loadVideos = useServerFn(listVideos);
+  const library = useQuery({ queryKey: ["videos"], queryFn: () => loadVideos() });
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<EditorPlayer | null>(null);
   const [clips, setClips] = useState<EditorClip[]>([]);
@@ -84,7 +93,9 @@ function EditorPage() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ blob: Blob; name: string } | null>(null);
   const total = totalLength(clips);
-  const canRecord = typeof window !== "undefined" && recordingType() !== null;
+  const [canRecord, setCanRecord] = useState(false);
+  const contentProblem = editorContentProblem(clips);
+  useEffect(() => setCanRecord(recordingType() !== null), []);
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -115,6 +126,14 @@ function EditorPage() {
   const update = (id: string, values: Partial<EditorClip>) =>
     change((current) => current.map((clip) => (clip.id === id ? { ...clip, ...values } : clip)));
 
+  function addLumquoVideo(video: VideoItem) {
+    const added = drawnClips(video.scenes, video.style);
+    const problem = editorContentProblem(added);
+    if (problem) return void toast.error(problem);
+    change((current) => [...current, ...added]);
+    toast.success(`Added ${added.length} scenes. Your original video stays unchanged.`);
+  }
+
   async function addFiles(files: FileList | null) {
     const added: EditorClip[] = [];
     for (const file of Array.from(files ?? [])) {
@@ -143,15 +162,21 @@ function EditorPage() {
 
   async function save() {
     if (!player.current) return;
+    if (contentProblem) return void toast.error(contentProblem);
     setSaving(true);
     setResult(null);
-    const blob = await player.current.record();
-    setSaving(false);
-    if (!blob) {
-      toast.error("Saving was stopped before the video finished.");
-      return;
+    try {
+      const blob = await player.current.record();
+      if (!blob) {
+        toast.error("Saving was stopped before the video finished.");
+        return;
+      }
+      setResult({ blob, name: `lumquo-edit.${blob.type.includes("mp4") ? "mp4" : "webm"}` });
+    } catch {
+      toast.error("This edit could not be saved by your browser.");
+    } finally {
+      setSaving(false);
     }
-    setResult({ blob, name: `lumquo-edit.${blob.type.includes("mp4") ? "mp4" : "webm"}` });
   }
 
   return (
@@ -184,6 +209,31 @@ function EditorPage() {
             Trim and join your clips, add photos, text and music. Everything happens on your device:
             nothing is uploaded and no AI is involved.
           </p>
+        </section>
+
+        <section className="mt-8 rounded-2xl border border-border bg-card p-5">
+          <h2 className="font-display text-2xl">Your Lumquo videos</h2>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            Add a saved story as editable scenes. Trim, reorder, change text, and add music.
+            Originals stay unchanged. Browser narration is not included in exported files; add music
+            or your own recorded narration as an audio file.
+          </p>
+          {library.isPending ? <p className="mt-4 text-sm text-muted-foreground">Loading your videos…</p> :
+            library.isError ? <p role="alert" className="mt-4 text-sm text-destructive">Your videos couldn’t be loaded.</p> :
+            !library.data?.videos.some((video) => video.scenes.length > 0) ?
+              <p className="mt-4 text-sm text-muted-foreground">Create a story in the Video studio to add it here.</p> :
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {library.data.videos.filter((video) => video.scenes.length > 0).map((video) => (
+                  <div key={video.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border p-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{video.title}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{video.scenes.length} scenes</p>
+                    </div>
+                    <Button variant="outline" size="sm" disabled={saving} aria-label={`Add ${video.title} to edit`} onClick={() => addLumquoVideo(video)}>Add to edit</Button>
+                  </div>
+                ))}
+              </div>
+          }
         </section>
 
         <section className="mt-8 overflow-hidden rounded-3xl border border-border bg-card shadow-xl">
@@ -270,7 +320,7 @@ function EditorPage() {
                 <li key={clip.id} className="rounded-2xl border border-border bg-card p-4">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                     <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                      {clip.kind === "video" ? (
+                      {clip.kind !== "photo" ? (
                         <Film className="size-4 shrink-0 text-primary" />
                       ) : (
                         <ImageIcon className="size-4 shrink-0 text-primary" />
@@ -310,7 +360,7 @@ function EditorPage() {
                         aria-label={`Remove ${clip.name}`}
                         disabled={saving}
                         onClick={() => {
-                          URL.revokeObjectURL(clip.url);
+                          if (clip.url) URL.revokeObjectURL(clip.url);
                           change((current) => current.filter((item) => item.id !== clip.id));
                         }}
                       >
@@ -321,7 +371,7 @@ function EditorPage() {
 
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <div>
-                      {clip.kind === "video" ? (
+                      {clip.kind !== "photo" ? (
                         <>
                           <p className="text-xs text-muted-foreground">
                             Keep from {formatTime(clip.start)} to {formatTime(clip.end)}
@@ -340,6 +390,16 @@ function EditorPage() {
                               update(clip.id, { start, end });
                             }}
                           />
+                          {clip.kind === "animated" && (
+                            <div className="mt-3 grid grid-cols-2 gap-2">
+                              <Input type="number" min={0} max={clip.duration} step={0.1}
+                                aria-label={`Start of ${clip.name}`} value={clip.start} disabled={saving}
+                                onChange={(event) => { const [start, end] = clampTrim(Number(event.target.value), clip.end, clip.duration); update(clip.id, { start, end }); }} />
+                              <Input type="number" min={0.3} max={clip.duration} step={0.1}
+                                aria-label={`End of ${clip.name}`} value={clip.end} disabled={saving}
+                                onChange={(event) => { const [start, end] = clampTrim(clip.start, Number(event.target.value), clip.duration); update(clip.id, { start, end }); }} />
+                            </div>
+                          )}
                         </>
                       ) : (
                         <>
@@ -471,7 +531,7 @@ function EditorPage() {
 
         <section className="mt-10 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
           <p className="min-w-0 text-xs leading-5 text-muted-foreground" role="status">
-            {!canRecord
+            {contentProblem ? contentProblem : !canRecord
               ? "This browser can’t save videos. Try Chrome, Edge, Firefox or a recent Safari."
               : saving
                 ? `Saving… ${formatTime(time)} of ${formatTime(total)}. The video plays through once — keep this tab open.`
@@ -493,7 +553,7 @@ function EditorPage() {
           ) : (
             <Button
               className="rounded-full px-6"
-              disabled={!clips.length || !canRecord}
+              disabled={!clips.length || !canRecord || Boolean(contentProblem)}
               onClick={() => void save()}
             >
               Save video

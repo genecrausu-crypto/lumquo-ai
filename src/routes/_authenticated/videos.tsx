@@ -105,7 +105,7 @@ function VideoStudioPage() {
             Give an idea <em className="font-normal text-primary">motion.</em>
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-muted-foreground">
-            Your script, animated and narrated. No AI video credits.
+            Your script, animated and narrated. No AI video credits. No adult or graphic content.
           </p>
         </section>
 

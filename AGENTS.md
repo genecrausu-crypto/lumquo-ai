@@ -44,3 +44,6 @@ use the editor.
 - Chat uploads are reserved by `prepareUpload`, which records each file in `chat_uploads` (server-only table, private `chat-uploads` bucket) before returning a one-time upload link, so allowances are counted on the server by account, device cookie and hashed network.
 - `/api/chat` only passes files it finds in `chat_uploads` for that user and thread, and reopens earlier files via `pickRevisitable` only while the allowance has room; never trust file parts in saved messages on their own.
 - Messages containing a video are answered by the video-capable Gemini chat model and re-emitted as `response.output_text.delta` events; all other chat stays on the existing Responses model.
+- Video links use exact approved hosts and canonical paths; fixed oEmbed endpoints never follow redirects. Only supported YouTube links become video input; other sites are explicitly metadata-only to avoid invented viewing claims.
+- Check raw scripts, headings and editor overlays with shared content rules before parsing or export so truncation does not bypass restrictions.
+- The editor imports owner-scoped saved storyboards as drawn clips, rendered with drawScene and exported locally; no AI generation or persistent edit replaces the original video.

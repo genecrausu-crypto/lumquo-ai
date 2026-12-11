@@ -1,7 +1,10 @@
-/** One item in the editor: a video with a kept range, or a photo shown for a while. */
+import { sceneSeconds, type AnimatedScene } from "@/lib/animated-video";
+import { videoContentProblem } from "@/lib/video-rules";
+
+/** An uploaded clip, photo, or editable scene from a saved Lumquo video. */
 export type EditorClip = {
   id: string;
-  kind: "video" | "photo";
+  kind: "video" | "photo" | "animated";
   name: string;
   url: string;
   /** Full length of the source video in seconds; 0 for photos. */
@@ -11,7 +14,21 @@ export type EditorClip = {
   photoSeconds: number;
   text: string;
   textPosition: "top" | "middle" | "bottom";
+  scene?: AnimatedScene;
+  style?: string;
 };
+
+export function drawnClips(scenes: AnimatedScene[], style: string): EditorClip[] {
+  return scenes.map((scene, index) => ({
+    id: crypto.randomUUID(), kind: "animated", name: `Scene ${index + 1}`, url: "",
+    duration: sceneSeconds(), start: 0, end: sceneSeconds(), photoSeconds: 0,
+    text: scene.narration, textPosition: "bottom", scene, style,
+  }));
+}
+
+export function editorContentProblem(clips: EditorClip[]) {
+  return videoContentProblem(clips.map((clip) => `${clip.text} ${clip.scene?.narration ?? ""} ${clip.scene?.heading ?? ""}`).join("\n"));
+}
 
 export const MIN_CLIP_SECONDS = 0.3;
 export const DEFAULT_PHOTO_SECONDS = 4;

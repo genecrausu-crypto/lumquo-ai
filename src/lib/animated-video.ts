@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SCENE_SECONDS, videoPromptProblem } from "@/lib/video-rules";
+import { SCENE_SECONDS, videoContentProblem, videoPromptProblem } from "@/lib/video-rules";
 
 /** New videos are always "animated" (drawn by the app); "ai" only marks clips made before AI video was removed. */
 export type VideoKind = "ai" | "animated";
@@ -198,6 +198,8 @@ export function parseScript(script: string): AnimatedScene[] {
 /** Returns why a script cannot become a video, or null when it is fine. */
 export function scriptProblem(script: string, maxScenes: number): string | null {
   if (script.length > MAX_SCRIPT_LENGTH) return "That script is too long. Shorten it a little.";
+  const contentProblem = videoContentProblem(script);
+  if (contentProblem) return contentProblem;
   const scenes = parseScript(script);
   if (!scenes.length) return "Write at least one scene: one sentence per line.";
   if (scenes.length > maxScenes)

@@ -30,3 +30,10 @@
 
 - [x] Simplified main chat page and script guidance checked on desktop and mobile.
 - [x] Tests passed for Premium 10 daily videos, Standard 5, and owner unlimited.
+
+# Safe video links and Lumquo editor panel
+
+- [ ] Trusted-site links: public YouTube video input; Vimeo/TikTok metadata only; block unknown/redirect sites and unsafe metadata. Broader direct video analysis depends on provider support.
+- [ ] Stronger video script and editor text restrictions.
+- [ ] Saved Lumquo videos panel with editable drawn scenes, trimming, ordering and export.
+- [ ] Tests and browser checks.

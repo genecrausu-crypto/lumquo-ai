@@ -1,4 +1,5 @@
-import { clipLength, locate, totalLength, type EditorClip } from "@/lib/editor-timeline";
+import { clipLength, editorContentProblem, locate, totalLength, type EditorClip } from "@/lib/editor-timeline";
+import { drawScene } from "@/lib/animated-draw";
 
 export const EDIT_W = 1280;
 export const EDIT_H = 720;
@@ -206,6 +207,10 @@ export class EditorPlayer {
     ctx.fillRect(0, 0, EDIT_W, EDIT_H);
     const clip = this.clips[this.index];
     if (!clip) return;
+    if (clip.kind === "animated" && clip.scene) {
+      const before = this.clips.slice(0, this.index).reduce((sum, item) => sum + clipLength(item), 0);
+      drawScene(ctx, clip.scene, clip.start + Math.max(0, this.time - before), clip.style ?? "illustrated", this.index);
+    }
     const video = this.videos.get(clip.id);
     const photo = this.photos.get(clip.id);
     const source = video && video.readyState >= 2 ? video : photo?.complete ? photo : null;
@@ -256,7 +261,7 @@ export class EditorPlayer {
   /** Plays the edit once from the start and returns it as one video file. */
   async record(): Promise<Blob | null> {
     const type = recordingType();
-    if (!type || !this.clips.length) return null;
+    if (!type || !this.clips.length || editorContentProblem(this.clips)) return null;
     const audio = this.mixer();
     const sound = audio.createMediaStreamDestination();
     this.master?.connect(sound);
