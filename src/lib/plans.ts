@@ -31,6 +31,11 @@ export function getPlanConfig(plan: string | null | undefined) {
   return plan === "premium" ? PLAN_CONFIG.premium : PLAN_CONFIG.standard;
 }
 
+/** Only the server-verified owner is exempt from daily chat quotas. */
+export function messageAllowance(plan: PlanId, isOwner: boolean): number | null {
+  return isOwner ? null : getPlanConfig(plan).dailyMessageLimit;
+}
+
 export function formatPremiumPrice() {
   return `$${PREMIUM_MONTHLY_PRICE.toFixed(2)}`;
 }

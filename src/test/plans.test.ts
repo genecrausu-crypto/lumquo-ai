@@ -2,12 +2,22 @@ import { describe, expect, it } from "vitest";
 import {
   formatPremiumPrice,
   getPlanConfig,
+  messageAllowance,
   PLAN_CONFIG,
   PREMIUM_MONTHLY_PRICE,
   videoAllowance,
 } from "@/lib/plans";
 
 describe("Lumquo plan rules", () => {
+  it("gives the verified owner unlimited daily messages on either plan", () => {
+    expect(messageAllowance("standard", true)).toBeNull();
+    expect(messageAllowance("premium", true)).toBeNull();
+  });
+
+  it("keeps daily message quotas for people without the owner role", () => {
+    expect(messageAllowance("standard", false)).toBe(20);
+    expect(messageAllowance("premium", false)).toBe(500);
+  });
   it("prices Premium at $11.99 per month", () => {
     expect(PREMIUM_MONTHLY_PRICE).toBe(11.99);
     expect(formatPremiumPrice()).toBe("$11.99");

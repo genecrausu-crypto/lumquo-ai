@@ -1,3 +1,10 @@
+# Current owner access request
+
+- [x] Confirm genecrausu@gmail.com has the server-controlled owner role.
+- [x] Remove the owner's daily chat quota; preserve other users' quotas and safety protections.
+- [x] Owner quota tests passed; package compatibility check passed.
+- [ ] Photo-date editing: awaiting the photo or a screenshot showing the date; chat currently analyses photos but cannot produce edited photo files.
+
 # Lumquo video studio
 
 - [x] Video studio page: idea, animation style, length, library of finished videos.
