@@ -34,6 +34,8 @@ import { ProfileDialog } from "@/components/profile-dialog";
 import { getProfile, type Profile } from "@/lib/profiles";
 import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
 import { refreshSubscription } from "@/lib/billing.functions";
+import { EDITED_PHOTO_PREFIX } from "@/lib/photo-edits";
+import { EditedPhoto } from "@/components/edited-photo";
 
 export function ChatWorkspace({ threadId, guest = false }: { threadId: string; guest?: boolean }) {
   const navigate = useNavigate();
@@ -44,6 +46,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
   const [profileOpen, setProfileOpen] = useState(false);
   const [plan, setPlan] = useState<PlanId>("standard");
   const [status, setStatus] = useState<ChatStatus>("ready");
+  const [editingPhoto, setEditingPhoto] = useState(false);
   const [loading, setLoading] = useState(!guest);
   const [error, setError] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -150,7 +153,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     );
   }
 
-  async function sendMessage(text: string, attachments: SentAttachment[] = []) {
+  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false) {
     if (guest) {
       void navigate({ to: "/auth" });
       return;
@@ -176,6 +179,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     ];
     setMessages((current) => [...current, ...optimistic]);
     setStatus("submitted");
+    setEditingPhoto(editPhoto);
     setError(null);
     const controller = new AbortController();
     abortRef.current = controller;
@@ -188,7 +192,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ threadId, text, attachments: attachments.map((file) => file.id) }),
+        body: JSON.stringify({ threadId, text, editPhoto, attachments: attachments.map((file) => file.id) }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -207,10 +211,16 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       let streamError: string | null = null;
       let completed = false;
 
-      const handleEvent = (event: { type?: string; delta?: unknown; message?: string }) => {
+      const handleEvent = (event: { type?: string; delta?: unknown; message?: string; messageId?: string }) => {
         if (event.type === "response.output_text.delta" && typeof event.delta === "string") {
           setStatus("streaming");
           updateAssistantText(localAssistantId, event.delta);
+        } else if (event.type === "lumquo.photo" && event.messageId) {
+          const savedId = event.messageId;
+          setMessages((current) => current.map((message) => message.id === localAssistantId ? {
+            ...message,
+            parts: [...message.parts, { type: "file" as const, mediaType: "image/png", filename: "lumquo-edited-photo.png", url: `${EDITED_PHOTO_PREFIX}${savedId}` }],
+          } : message));
         } else if (event.type === "vela.error") {
           streamError = event.message ?? "Lumquo couldn’t finish this answer.";
         } else if (event.type === "vela.completed") {
@@ -376,9 +386,13 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                     .filter((part) => part.type === "text")
                     .map((part) => part.text)
                     .join("");
-                  if (message.role === "assistant" && !text) return null;
+                  const editedPhotos = message.parts.flatMap((part) =>
+                    part.type === "file" && part.url.startsWith(EDITED_PHOTO_PREFIX)
+                      ? [part.url.slice(EDITED_PHOTO_PREFIX.length)] : []);
+                  if (message.role === "assistant" && !text && !editedPhotos.length) return null;
                   const files = message.parts.flatMap((part) => {
                     if (part.type !== "file") return [];
+                    if (part.url.startsWith(EDITED_PHOTO_PREFIX)) return [];
                     const url = part.url.startsWith(SAVED_FILE_PREFIX)
                       ? fileUrls[part.url.slice(SAVED_FILE_PREFIX.length)]
                       : part.url;
@@ -398,6 +412,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                           Lumquo
                         </div>
                       )}
+                      {editedPhotos.map((id) => <EditedPhoto key={id} messageId={id} threadId={threadId} />)}
                       {files.length > 0 && (
                         <div className="ml-auto flex flex-wrap justify-end gap-2">
                           {files.map((file, index) =>
@@ -444,7 +459,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                 {status === "submitted" && (
                   <div role="status" className="flex items-center gap-2 text-sm text-primary">
                     <LumquoMark className="size-5" />
-                    <Shimmer>Thinking with Lumquo…</Shimmer>
+                    <Shimmer>{editingPhoto ? "Editing your photo…" : "Thinking with Lumquo…"}</Shimmer>
                   </div>
                 )}
                 {loading && <Shimmer className="text-sm">Opening your conversation…</Shimmer>}

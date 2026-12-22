@@ -4,7 +4,7 @@ export function canSendMessage(loading: boolean, status: ChatStatus, inFlight: b
   return !loading && !inFlight && status !== "submitted" && status !== "streaming";
 }
 
-export type ChatStreamEvent = { type: string; delta?: string; message?: string };
+export type ChatStreamEvent = { type: string; delta?: string; message?: string; messageId?: string };
 
 export function parseChatChunk(buffer: string, done: boolean) {
   const blocks = buffer.split(/\r?\n\r?\n/);
@@ -28,6 +28,7 @@ export function parseChatChunk(buffer: string, done: boolean) {
       continue;
     events.push({
       type: value.type,
+      ...("messageId" in value && typeof value.messageId === "string" ? { messageId: value.messageId } : {}),
       ...("delta" in value && typeof value.delta === "string" ? { delta: value.delta } : {}),
       ...("message" in value && typeof value.message === "string"
         ? { message: value.message }

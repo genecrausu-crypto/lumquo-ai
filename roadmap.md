@@ -3,7 +3,14 @@
 - [x] Confirm genecrausu@gmail.com has the server-controlled owner role.
 - [x] Remove the owner's daily chat quota; preserve other users' quotas and safety protections.
 - [x] Owner quota tests passed; package compatibility check passed.
-- [ ] Photo-date editing: awaiting the photo or a screenshot showing the date; chat currently analyses photos but cannot produce edited photo files.
+- [ ] Photo-date editing is covered by the requested chat photo-editing feature; exact date accuracy needs checking on the user's real photo.
+
+# Chat photo editing
+
+- [ ] Add an Edit photo choice beside normal chat, using attached or available earlier photos.
+- [ ] Save edited results privately with the conversation and offer downloads, including after reload.
+- [ ] Preserve owner exemptions, upload allowances, normal chat, and content protections.
+- [ ] Run rule tests and browser checks for photo editing and downloading.
 
 # Lumquo video studio
 

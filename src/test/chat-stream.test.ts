@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
 
 describe("chat sending and replies", () => {
+  it("preserves the saved photo message id for preview and download", () => {
+    expect(parseChatChunk('data: {"type":"lumquo.photo","messageId":"saved-photo"}\n\n', true).events)
+      .toEqual([{ type: "lumquo.photo", messageId: "saved-photo" }]);
+  });
   it("does not allow sending while history is still loading", () => {
     expect(canSendMessage(true, "ready", false)).toBe(false);
     expect(canSendMessage(false, "ready", false)).toBe(true);

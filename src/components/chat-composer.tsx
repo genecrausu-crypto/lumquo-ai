@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import type { ChatStatus } from "ai";
-import { Film, Loader2, Paperclip, X } from "lucide-react";
+import { Film, ImagePlus, Loader2, Paperclip, X } from "lucide-react";
 import {
   PromptInput,
   PromptInputButton,
@@ -53,7 +53,7 @@ export function ChatComposer({
   onUploadsChanged,
 }: {
   status: ChatStatus;
-  onSend: (text: string, attachments: SentAttachment[]) => Promise<void>;
+  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean) => Promise<void>;
   onStop: () => void;
   centered?: boolean;
   disabled?: boolean;
@@ -65,6 +65,7 @@ export function ChatComposer({
   onUploadsChanged?: () => void;
 }) {
   const [input, setInput] = useState("");
+  const [editPhoto, setEditPhoto] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -182,7 +183,7 @@ export function ChatComposer({
           setInput("");
           setDrafts([]);
           setNotice(null);
-          void onSend(text, attachments);
+          void onSend(text, attachments, editPhoto);
         }}
       >
         {drafts.length > 0 && (
@@ -232,7 +233,7 @@ export function ChatComposer({
           aria-label="Message Lumquo"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="Ask anything. Make something. Think out loud."
+          placeholder={editPhoto ? "Describe your photo edit…" : "Ask anything. Make something. Think out loud."}
           className="min-h-20 px-5 py-5 text-base placeholder:text-muted-foreground/70"
         />
         <PromptInputFooter className="px-3 pb-3">
@@ -257,6 +258,15 @@ export function ChatComposer({
           >
             <Paperclip className="size-4" />
           </PromptInputButton>
+          <PromptInputButton
+            aria-label="Edit photo"
+            aria-pressed={editPhoto}
+            disabled={disabled || busy}
+            onClick={() => setEditPhoto((value) => !value)}
+            className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", editPhoto ? "bg-primary/10 text-primary" : "text-muted-foreground")}
+          >
+            <ImagePlus className="size-4" />Edit photo
+          </PromptInputButton>
           <p
             role={notice ? "alert" : undefined}
             className={cn(
@@ -274,6 +284,7 @@ export function ChatComposer({
           />
         </PromptInputFooter>
       </PromptInput>
+      {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}
     </div>
   );
 }

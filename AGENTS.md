@@ -47,3 +47,4 @@ use the editor.
 - Video links use exact approved hosts and canonical paths; fixed oEmbed endpoints never follow redirects. Only supported YouTube links become video input; other sites are explicitly metadata-only to avoid invented viewing claims.
 - Check raw scripts, headings and editor overlays with shared content rules before parsing or export so truncation does not bypass restrictions.
 - The editor imports owner-scoped saved storyboards as drawn clips, rendered with drawScene and exported locally; no AI generation or persistent edit replaces the original video.
+- Chat photo edits use the server-side image-edit Gateway surface; save outputs in private storage referenced by messages and verify ownership before signing downloads. Follow-up edits remain tied to the original upload allowance.

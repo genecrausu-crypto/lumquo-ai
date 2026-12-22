@@ -22,12 +22,14 @@ import {
 import { deriveThreadTitle } from "@/lib/thread-title";
 import { scamVideoProblem, videoLinksIn } from "@/lib/video-links";
 import { videoContentProblem } from "@/lib/video-rules";
+import { canEditSavedPhoto, editedPhotoParts, EDITED_PHOTO_BUCKET, isOwnedPhotoPath, photoEditProblem, type EditedPhotoPart } from "@/lib/photo-edits";
 
 const requestSchema = z
   .object({
     threadId: z.string().uuid(),
     text: z.string().trim().max(16_000),
     attachments: z.array(z.string().uuid()).max(MAX_ATTACHMENTS_PER_MESSAGE).default([]),
+    editPhoto: z.boolean().default(false),
   })
   .refine((value) => value.text.length > 0 || value.attachments.length > 0);
 
@@ -364,6 +366,27 @@ export const Route = createFileRoute("/api/chat")({
           mediaType: row.media_type,
         }));
 
+        let editSource: { sourceUploadId: string; sourcePath: string; sourceBucket: string } | null = null;
+        if (input.editPhoto) {
+          const newPhotos = attached.filter((row) => row.kind === "photo");
+          const oldPhoto = earlier.find((row) => row.kind === "photo" && reopened.has(row.id));
+          const problem = photoEditProblem(input.text, newPhotos.length || (oldPhoto ? 1 : 0));
+          if (problem || attached.some((row) => row.kind === "video"))
+            return Response.json({ error: problem ?? "Attach one photo, not a video, for photo editing." }, { status: 400 });
+          const unsafe = videoContentProblem(input.text) || scamVideoProblem(input.text);
+          if (unsafe) return Response.json({ error: unsafe }, { status: 400 });
+          const source = newPhotos[0] ?? oldPhoto;
+          if (source) editSource = { sourceUploadId: source.id, sourcePath: source.storage_path, sourceBucket: uploads.UPLOAD_BUCKET };
+          // Follow-up edits use the previous result only while its original upload remains allowed.
+          if (!newPhotos.length) {
+            const latest = [...ordered].reverse().filter((row) => row.role === "assistant")
+              .flatMap((row) => editedPhotoParts(row.parts))
+              .find((photo) => canEditSavedPhoto(photo.sourceUploadId, reopened)
+                && isOwnedPhotoPath(photo.path, userId, input.threadId));
+            if (latest) editSource = { sourceUploadId: latest.sourceUploadId, sourcePath: latest.path, sourceBucket: EDITED_PHOTO_BUCKET };
+          }
+        }
+
         const { error: saveUserError } = await supabase.from("messages").insert({
           thread_id: input.threadId,
           user_id: userId,
@@ -404,12 +427,18 @@ export const Route = createFileRoute("/api/chat")({
             const send = (event: unknown) =>
               controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
             let fullText = "";
+            let editedPhoto: EditedPhotoPart | null = null;
             try {
               const options = {
                 signal: request.signal,
                 metadata: { thread_id: input.threadId, plan },
               };
-              if (hasVideo) {
+              if (editSource) {
+                const { editChatPhoto } = await import("@/lib/photo-edits.server");
+                editedPhoto = await editChatPhoto({ userId, threadId: input.threadId, prompt: input.text, ...editSource });
+                fullText = "Here’s your edited photo. You can download it below. Check any changed text or dates before using it.";
+                send({ type: "response.output_text.delta", delta: fullText });
+              } else if (hasVideo) {
                 // Only the video-capable model can watch clips; it answers in the same event shape.
                 const chunks = await streamChatCompletion(
                   {
@@ -452,12 +481,13 @@ export const Route = createFileRoute("/api/chat")({
                   thread_id: input.threadId,
                   user_id: userId,
                   role: "assistant",
-                  parts: [{ type: "text", text: fullText }],
+                  parts: [{ type: "text", text: fullText }, ...(editedPhoto ? [editedPhoto] : [])],
                 })
                 .select("id")
                 .single();
               if (saveAssistantError || !assistant)
                 throw new Error("The answer could not be saved");
+              if (editedPhoto) send({ type: "lumquo.photo", messageId: assistant.id });
               await supabase
                 .from("threads")
                 .update({ updated_at: new Date().toISOString() })

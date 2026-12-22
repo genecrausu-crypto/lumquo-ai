@@ -4,6 +4,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { deriveThreadTitle } from "@/lib/thread-title";
 import type { PlanId } from "@/lib/plans";
 import { storedFileParts } from "@/lib/chat-attachments";
+import { editedPhotoParts, EDITED_PHOTO_PREFIX } from "@/lib/photo-edits";
 
 /** A saved file is referenced by id until its viewing link is fetched. */
 export const SAVED_FILE_PREFIX = "upload:";
@@ -54,6 +55,12 @@ export async function loadThreadMessages(threadId: string): Promise<UIMessage[]>
     id: message.id,
     role: message.role === "assistant" ? "assistant" : "user",
     parts: [
+      ...editedPhotoParts(message.parts).map((file) => ({
+        type: "file" as const,
+        mediaType: "image/png",
+        filename: file.name,
+        url: `${EDITED_PHOTO_PREFIX}${message.id}`,
+      })),
       ...storedFileParts(message.parts).map((file) => ({
         type: "file" as const,
         mediaType: file.mediaType,
