@@ -94,7 +94,9 @@ const FIGURE_WORDS: [RegExp, string][] = [
   [/\b(robot|robots|machine|ai)\b/i, "🤖"],
   [/\b(alien|aliens)\b/i, "👽"],
   [/\b(astronaut|astronauts)\b/i, "🧑‍🚀"],
-  [/\b(rocket|rockets|spaceship)\b/i, "🚀"],
+  [/\b(spacecraft|spaceship|rocket|rockets|shuttle)\b/i, "🚀"],
+  [/\b(satellite|space station)\b/i, "🛰️"],
+  [/\b(comet|meteor|asteroid)\w*/i, "☄️"],
   [/\b(earth|world|globe|planet)\b/i, "🌍"],
   [/\bmoon\b/i, "🌙"],
   [/\b(sun|sunlight|solar)\b/i, "☀️"],
@@ -139,17 +141,17 @@ function pickSetting(text: string): Setting {
 function pickEffect(text: string, setting: Setting): AnimatedScene["effect"] {
   const found = EFFECT_WORDS.find(([pattern]) => pattern.test(text))?.[1];
   if (found) return found;
-  if (setting === "underwater" || /\\b(bubble|bubbles)\\b/i.test(text)) return "bubbles";
+  if (setting === "underwater" || /\b(bubble|bubbles)\b/i.test(text)) return "bubbles";
   if (setting === "space" || setting === "night") return "stars";
   return "none";
 }
 
 function pickHeading(narration: string, supplied: string) {
-  if (supplied) return supplied.replace(/\\s+/g, " ").slice(0, 48);
+  if (supplied) return supplied.replace(/\s+/g, " ").slice(0, 48);
   const words = narration
-    .replace(/^(a|an|the)\\s+/i, "")
+    .replace(/^(a|an|the)\s+/i, "")
     .replace(/[.!?].*$/, "")
-    .split(/\\s+/)
+    .split(/\s+/)
     .filter(Boolean)
     .slice(0, 4);
   const heading = words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
@@ -157,12 +159,12 @@ function pickHeading(narration: string, supplied: string) {
 }
 
 function pickMotion(text: string, position: number, index: number): typeof MOTIONS[number] {
-  if (/\\b(launch|board|enter|approach|arrive|rush|fly into)\\w*/i.test(text)) return "enter-right";
-  if (/\\b(rise|rising|ascend|launch|climb|emerge|sunrise)\\w*/i.test(text)) return "rise";
-  if (/\\b(fall|falling|descend|drop|sink)\\w*/i.test(text)) return "fall";
-  if (/\\b(orbit|rotate|spin|circle|twirl)\\w*/i.test(text)) return "spin";
-  if (/\\b(float|drift|glide|hover|fly|flying|soar)\\w*/i.test(text)) return "float";
-  if (/\\b(glow|pulse|shine|brighten|twinkle)\\w*/i.test(text)) return "pulse";
+  if (/\b(launch|board|enter|approach|arrive|rush|fly into)\w*/i.test(text)) return "enter-right";
+  if (/\b(rise|rising|ascend|launch|climb|emerge|sunrise)\w*/i.test(text)) return "rise";
+  if (/\b(fall|falling|descend|drop|sink)\w*/i.test(text)) return "fall";
+  if (/\b(orbit|rotate|spin|circle|twirl)\w*/i.test(text)) return "spin";
+  if (/\b(float|drift|glide|hover|fly|flying|soar)\w*/i.test(text)) return "float";
+  if (/\b(glow|pulse|shine|brighten|twinkle)\w*/i.test(text)) return "pulse";
   return MOTIONS[(position + index * 2) % MOTIONS.length]!;
 }
 
@@ -197,7 +199,7 @@ export function parseSceneLine(line: string, position: number): AnimatedScene | 
 
   return {
     narration,
-    heading: heading.replace(/\s+/g, " ").slice(0, 48),
+    heading: pickHeading(narration, heading),
     setting,
     effect: pickEffect(narration, setting),
     figures: [...new Set(figures)].slice(0, MAX_FIGURES).map((figure, index) => ({
