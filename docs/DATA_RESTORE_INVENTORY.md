@@ -17,13 +17,13 @@ This inventory is based on the owner-provided export archive. It contains counts
 | Videos | 2 | 2 | 0 |
 | Video scenes | 0 in the supplied export | 0 | 0 |
 
-The CSVs are later than the earlier 2026-12-10 migration test baseline. The baseline document listed 8 threads, 30 messages, 1 video and 2 uploads; the later CSV export has more rows. The later export also contains rows in several tables whose user IDs are not present in the one-row Auth user export. Those rows must not be assigned to the owner account or imported blindly.
+The Library also contains a complete JSON data export with the same table families and one Auth user plus one Google identity metadata record. It confirms the owner-matching counts above and provides the complete public application row payloads for a fallback data import. It still omits password hashes and full Supabase Auth identity internals, so it is not sufficient by itself for a faithful Auth restore. A local, owner-only SQL seed has been prepared from this JSON export, but it has not been executed or committed because it contains private conversation contents. The CSVs are later than the earlier 2026-12-10 migration test baseline. The baseline document listed 8 threads, 30 messages, 1 video and 2 uploads; the later CSV export has more rows. The later export also contains rows in several tables whose user IDs are not present in the one-row Auth user export. Those rows must not be assigned to the owner account or imported blindly.
 
 ## Authentication limitations
 
 - The Auth user CSV is a metadata export; it does not include an encrypted password hash or the complete set of Supabase Auth columns.
 - The identity CSV is also a partial export and does not provide the full identity record required for a faithful Auth restore.
-- The custom-format PostgreSQL backup is therefore the preferred source for restoring Auth data and preserving the original user UUID and Google identity.
+- The custom-format PostgreSQL backup is therefore still the preferred source for restoring Auth data and preserving the original user UUID and Google identity. The backup file is available in the user's Library and has been materialized in the working environment; the current execution container does not include `pg_restore`, so its archive TOC remains unread.
 - Do not create a replacement Auth user and silently attach the old rows to it. If the backup cannot restore Auth safely, pause and choose an explicit UUID-mapping and Google-login recovery plan.
 
 ## Storage file discrepancy
