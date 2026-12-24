@@ -71,7 +71,7 @@ async function errorFromResponse(response: Response) {
   const code: OpenRouterErrorCode =
     response.status === 429
       ? "rate_limited"
-      : response.status === 402 || response.status === 403
+      : response.status === 402
         ? "payment_required"
         : "provider_error";
   return new OpenRouterError(message, code, response.status);
@@ -101,18 +101,25 @@ export async function* streamOpenRouterChat(input: {
   reasoningEffort: "low" | "medium" | "high";
   signal: AbortSignal;
 }): AsyncGenerator<string> {
-  const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: requestHeaders(),
-    signal: input.signal,
-    body: JSON.stringify({
-      model: input.model,
-      messages: input.messages,
-      stream: true,
-      max_tokens: input.maxOutputTokens,
-      reasoning: { effort: input.reasoningEffort },
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: requestHeaders(),
+      signal: input.signal,
+      body: JSON.stringify({
+        model: input.model,
+        messages: input.messages,
+        stream: true,
+        max_tokens: input.maxOutputTokens,
+        reasoning: { effort: input.reasoningEffort },
+      }),
+    });
+  } catch (error) {
+    if (input.signal.aborted)
+      throw new OpenRouterError("Generation stopped.", "cancelled");
+    throw error;
+  }
   if (!response.ok) throw await errorFromResponse(response);
   if (!response.body) {
     throw new OpenRouterError("OpenRouter returned an empty stream.", "provider_error");
