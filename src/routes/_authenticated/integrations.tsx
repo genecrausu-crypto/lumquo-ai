@@ -185,9 +185,7 @@ function IntegrationsPage() {
     });
     const result = (await response.json()) as Record<string, unknown>;
     if (!response.ok) {
-      throw new Error(
-        typeof result.error === "string" ? result.error : "YouTube request failed.",
-      );
+      throw new Error(typeof result.error === "string" ? result.error : "YouTube request failed.");
     }
     return result;
   }
@@ -201,9 +199,7 @@ function IntegrationsPage() {
     setYoutubeError("");
     try {
       const result = await youtubeData({ action: "search", q: youtubeQuery.trim() });
-      setYoutubeResults(
-        Array.isArray(result.items) ? (result.items as YouTubeSearchItem[]) : [],
-      );
+      setYoutubeResults(Array.isArray(result.items) ? (result.items as YouTubeSearchItem[]) : []);
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "YouTube search failed.");
     } finally {
@@ -215,9 +211,7 @@ function IntegrationsPage() {
     setYoutubeLoading(true);
     setYoutubeError("");
     try {
-      setYoutubeChannel(
-        (await youtubeData({ action: "channel" })) as unknown as YouTubeChannel,
-      );
+      setYoutubeChannel((await youtubeData({ action: "channel" })) as unknown as YouTubeChannel);
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "Could not load your channel.");
     } finally {
@@ -531,12 +525,12 @@ function IntegrationsPage() {
                                 <div>
                                   <p className="text-sm font-semibold tabular-nums">
                                     {youtubeChannel.statistics.subscribers
-                                      ? Number(youtubeChannel.statistics.subscribers).toLocaleString()
+                                      ? Number(
+                                          youtubeChannel.statistics.subscribers,
+                                        ).toLocaleString()
                                       : "Hidden"}
                                   </p>
-                                  <p className="text-[10px] text-muted-foreground">
-                                    Subscribers
-                                  </p>
+                                  <p className="text-[10px] text-muted-foreground">Subscribers</p>
                                 </div>
                                 <div>
                                   <p className="text-sm font-semibold tabular-nums">
