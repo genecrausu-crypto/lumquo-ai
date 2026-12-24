@@ -40,7 +40,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added `.env.example` and removed the tracked `.env` from this branch.
 - Configured six Vercel environment variables for Production, Preview, and Development: Supabase URL/publishable key for server and browser, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden. Stripe and OpenRouter credentials are not configured.
 - Added reproducible Supabase SQL migrations under `supabase/migrations/`.
-- CI run for commit `7860150cdfdd99d1d50d01d4665ce9bee67ce8ab`: overall workflow passed; production build and unit tests passed. The lint job still reports Prettier formatting violations but is explicitly non-blocking.
+- Latest verified CI run for commit `f8ce225eaad1a162f0f193841b5896cf18af0c2e` (run 66): production build and unit tests passed. The non-blocking lint job failed with 198 Prettier/formatting findings (184 auto-fixable errors and 13 warnings); formatting cleanup remains outstanding.
 
 ## Independent Supabase database status
 
@@ -52,7 +52,7 @@ The independent Supabase project now has the application schema applied and veri
 - RLS policies were tuned to avoid per-row re-evaluation of `auth.uid()`.
 - Execute privileges on the SECURITY DEFINER helper functions were restricted to `service_role`.
 - Supabase security advisor now reports only the informational `chat_uploads` finding: it intentionally has no client-facing RLS policy because uploads and reads are mediated by server-side service-role operations. The buckets are private.
-- The eight applied migration versions are recorded in Supabase and mirrored in the repository under `supabase/migrations/`.
+- Nine applied migration versions are recorded in Supabase and mirrored in the repository under `supabase/migrations/`.
 
 The schema is still empty of user data. No database rows, Auth users, identities, or Storage objects have been restored. The verified export inventory is documented in `docs/DATA_RESTORE_INVENTORY.md`: the latest CSVs contain 5 owner threads and 26 owner messages, plus records with unmatched user IDs that must not be assigned to the owner. The two owner PNG objects have metadata but their bytes are missing from the supplied storage archive.
 
