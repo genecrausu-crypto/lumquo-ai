@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { OpenRouterError, streamOpenRouterChat, type OpenRouterMessage } from "@/lib/openrouter.server";
 import { z } from "zod";
 import type { Database, Json } from "@/integrations/supabase/types";
-import { getPlanConfig, messageAllowance } from "@/lib/plans";
+import { getPlanConfig } from "@/lib/plans";
 import { pickRevisitable, storedFileParts, type StoredFilePart } from "@/lib/chat-attachments";
 import {
   FREE_UPLOADS_PER_WINDOW,
@@ -165,32 +165,6 @@ export const Route = createFileRoute("/api/chat")({
           );
         if (linked.links.length && scamVideoProblem(input.text))
           return Response.json({ error: scamVideoProblem(input.text) }, { status: 400 });
-
-        const dailyMessageLimit = messageAllowance(plan, access.isOwner);
-        if (dailyMessageLimit !== null) {
-          const startOfDay = new Date();
-          startOfDay.setUTCHours(0, 0, 0, 0);
-          const { count, error: countError } = await supabase
-            .from("messages")
-            .select("id", { count: "exact", head: true })
-            .eq("user_id", userId)
-            .eq("role", "user")
-            .gte("created_at", startOfDay.toISOString());
-          if (countError)
-            return Response.json(
-              { error: "Usage could not be checked. Please try again." },
-              { status: 500 },
-            );
-          if ((count ?? 0) >= dailyMessageLimit) {
-            return Response.json(
-              {
-                error: `You’ve reached the ${planConfig.name} daily limit of ${dailyMessageLimit} messages.`,
-                code: "daily_limit",
-              },
-              { status: 429 },
-            );
-          }
-        }
 
         const { data: historyRows, error: historyError } = await supabase
           .from("messages")
