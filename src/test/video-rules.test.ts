@@ -15,7 +15,7 @@ describe("video creation rules", () => {
     expect(sceneSeconds() * 32).toBe(480);
   });
   it("gives Pro 20 videos a day of up to 8 minutes (32 scenes)", () => {
-    expect(PLAN_CONFIG.premium.dailyVideoLimit).toBe(10);
+    expect(PLAN_CONFIG.premium.dailyVideoLimit).toBe(20);
     expect(videosLeftToday("premium", 19)).toBe(1);
     expect(videosLeftToday("premium", 20)).toBe(0);
     expect(maxScenesFor(videoAllowance("premium", false).maxSeconds)).toBe(32);
