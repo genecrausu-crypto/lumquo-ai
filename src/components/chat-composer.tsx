@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import type { ChatStatus } from "ai";
-import { Film, ImagePlus, Loader2, Paperclip, X } from "lucide-react";
+import { Film, ImagePlus, Loader2, Paperclip, Sparkles, X } from "lucide-react";
 import {
   PromptInput,
   PromptInputButton,
@@ -54,7 +54,7 @@ export function ChatComposer({
   onUploadsChanged,
 }: {
   status: ChatStatus;
-  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean) => Promise<void>;
+  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean, createImage?: boolean) => Promise<void>;
   onStop: () => void;
   centered?: boolean;
   disabled?: boolean;
@@ -69,6 +69,7 @@ export function ChatComposer({
 }) {
   const [input, setInput] = useState("");
   const [editPhoto, setEditPhoto] = useState(false);
+  const [createImage, setCreateImage] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -186,7 +187,7 @@ export function ChatComposer({
           setInput("");
           setDrafts([]);
           setNotice(null);
-          void onSend(text, attachments, editPhoto);
+          void onSend(text, attachments, editPhoto, createImage);
         }}
       >
         {drafts.length > 0 && (
@@ -236,7 +237,7 @@ export function ChatComposer({
           aria-label="Message Lumquo"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder={editPhoto ? "Describe your photo edit…" : "Ask anything. Make something. Think out loud."}
+          placeholder={editPhoto ? "Describe your photo edit…" : createImage ? "Describe the image you want to create…" : "Ask anything. Make something. Think out loud."}
           className="min-h-20 px-5 py-5 text-base placeholder:text-muted-foreground/70"
         />
         <PromptInputFooter className="px-3 pb-3">
@@ -270,6 +271,18 @@ export function ChatComposer({
           >
             <ImagePlus className="size-4" />Edit photo
           </PromptInputButton>
+          <PromptInputButton
+            aria-label="Generate image"
+            aria-pressed={createImage}
+            disabled={disabled || busy}
+            onClick={() => {
+              setCreateImage((value) => !value);
+              setEditPhoto(false);
+            }}
+            className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", createImage ? "bg-primary/10 text-primary" : "text-muted-foreground")}
+          >
+            <Sparkles className="size-4" />Create image
+          </PromptInputButton>
           <p
             role={notice ? "alert" : undefined}
             className={cn(
@@ -287,7 +300,7 @@ export function ChatComposer({
           />
         </PromptInputFooter>
       </PromptInput>
-      {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}
+      {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Cloudflare AI. Each generation uses one photo allowance.</p>}
     </div>
   );
 }
