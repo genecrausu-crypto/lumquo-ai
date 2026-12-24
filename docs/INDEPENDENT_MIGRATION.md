@@ -136,3 +136,12 @@ No AI provider or API key has been selected for the independent deployment yet. 
 - Before implementation is enabled, verify the chosen model's supported input modalities, endpoint parameters, streaming behavior, and current price.
 - Preserve the existing chat SSE contract and all auth, quota, attachment, and persistence checks.
 - Do not provision a key, run paid inference, or enable public model calls until the owner has configured credentials and approved spending limits.
+
+
+### OpenRouter implementation notes
+
+- The unified provider choice is now documented with modality-specific endpoint boundaries.
+- Text/image understanding and video understanding are separate model-capability decisions.
+- Photo edits should use the dedicated Image API with reference inputs, not assume a chat-completions model can edit images.
+- AI video generation is asynchronous and must be designed as a job workflow.
+- Current model slugs, provider endpoints, supported parameters, and prices must be checked at implementation/enablement time; no fixed model slug has been approved.
