@@ -23,7 +23,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Vercel project ID: `prj_Kb7qZUGSOMqK2JTHR0QlnPBXXiwd`
 - Vercel production branch: `migration/independent-platform`
 - Vercel Functions default region: `fra1` (Frankfurt), aligned with the independent Supabase region.
-- The latest protected preview deployment for commit `dbd3ea30f258a6b0fb76fccbf0b75273f7a926c4` is READY in `fra1` at `https://lumquo-gaqfrf9ft-genecrausu-3414.vercel.app`; it includes `/api/health`, which checks connectivity to the independent Supabase database without exposing errors or secrets. The deployment remains SSO-protected and has not been runtime smoke-tested.
+- The latest protected preview deployment for commit `a70a65bbef1334080c85d00c04ff96d64174d8e4` is READY in `fra1` at `https://lumquo-ai-git-migration-independent-platform-genecrausu-3414.vercel.app`; it includes `/api/health`. It remains SSO-protected. The health endpoint could not be independently reached through the available external browser check, so do not claim a fresh runtime smoke test.
 - A Vercel deployment exists with `target: production` from the earlier migration commit `9893f7a2d142e126f0eca8d676220deb32181424`; newer migration commits are generating preview deployments. The project currently reports `live: false`.
 - Vercel SSO protection is now set to `all` deployment targets, including the production alias. No custom domain or DNS cutover has been made. Treat the production-target deployment as a protected staging artifact, not an approved launch.
 
@@ -40,7 +40,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added `.env.example` and removed the tracked `.env` from this branch.
 - Configured six Vercel environment variables for Production, Preview, and Development: Supabase URL/publishable key for server and browser, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden. Stripe and OpenRouter credentials are not configured.
 - Added reproducible Supabase SQL migrations under `supabase/migrations/`.
-- Latest verified CI run for commit `adb22db627313fa365367f9245ac53ecbfd656bc` (run 79): production build and unit tests passed; the explicitly non-blocking lint job failed with 198 Prettier findings (185 errors, 13 warnings; 184 errors are reported as auto-fixable). Formatting cleanup remains outstanding. The subsequent documentation-only commit `84c84e56fdf0a0bd1d37d22561335ec372c5ec16` is building as a protected preview; its CI run had not appeared at the time of this update.
+- Latest verified CI run 81 for commit `a70a65bbef1334080c85d00c04ff96d64174d8e4`: production build and unit tests passed. The explicitly non-blocking lint job failed; formatting cleanup remains outstanding. Build and tests are the required blocking checks.
 
 ## Independent Supabase database status
 
@@ -59,10 +59,11 @@ The schema is still empty of user data. No database rows, Auth users, identities
 ## Database backup and data migration
 
 - The custom-format backup `lumquo-ai_261210.backup` has been located inside the uploaded archive and extracted for inspection in the working environment.
-- Its PostgreSQL custom-format signature and file size are known, but its archive table of contents has **not** yet been read with `pg_restore --list`.
-- No data restore has been performed. Do not blindly restore Supabase-managed `auth` or `storage` internals.
-- Auth identities and Storage objects must be reconciled separately; a public-schema database dump alone is not a complete migration.
-- The owner has PostgreSQL 19 command-line tools installed on Windows, but the backup path on the owner's PC has not been located. The uploaded archive copy is available in the working environment, but this runtime does not have `pg_restore`; a read-only TOC inspection is still required.
+- The owner successfully ran `pg_restore --list` locally and confirmed the archive contains `TABLE DATA auth.users` and `TABLE DATA auth.identities`.
+- A local, read-only extraction of only those two tables produced a 3,064-byte SQL file. The owner verified that the original email is present, its user row is email-confirmed, and exactly one Google identity row matches that same user ID.
+- This confirms the backup contains the original user and linked Google identity records. It does not yet prove every field needed for a safe import or guarantee that importing the raw Auth rows into a different Supabase Auth version is supported.
+- No data restore has been performed. Do not blindly restore Supabase-managed `auth` or `storage` internals, sessions, refresh tokens, or audit logs.
+- Preferred next step is a controlled Auth Admin/API-based reconstruction preserving the original user UUID, followed by Google OAuth sign-in and verification of the linked provider identity. Only then restore owner-matching public application rows. The new project was checked and remains empty (zero Auth users, identities, or application rows).
 
 ## AI provider status
 
@@ -76,9 +77,9 @@ The schema is still empty of user data. No database rows, Auth users, identities
 
 ## Remaining work, in order
 
-1. Inspect and validate the PostgreSQL backup archive; prepare a safe Auth + owner-data restore plan.
-2. Restore and verify owner-matching application data in the independent Supabase project, preserving row ownership and references; exclude unmatched records unless their real owners are recovered.
-3. Reconcile Supabase Auth users/identities and configure the owner-controlled Google OAuth client.
+1. Configure the owner-controlled Google OAuth client in Google Cloud and the independent Supabase Auth provider; keep the client secret inside the dashboard only.
+2. Reconstruct the original Auth user through the supported Auth Admin API with the original UUID, then sign in through Google OAuth and verify the resulting identity provider ID matches the backup.
+3. Restore and verify owner-matching application data in the independent Supabase project, preserving row ownership and references; exclude unmatched records unless their real owners are recovered.
 4. Recover the two owner PNG object bytes missing from the supplied archive, then restore only verified private Storage objects and reconcile metadata paths and access policies.
 5. Audit required runtime environment variables and Stripe configuration; keep billing in test mode until explicitly approved.
 6. Configure OpenRouter only after explicit approval of the provider key and spending limit.
