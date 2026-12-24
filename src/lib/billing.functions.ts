@@ -60,6 +60,12 @@ export const refreshSubscription = createServerFn({ method: "POST" })
     const email = userData.user?.email;
     if (userError || !email) throw new Error("Your account could not be verified.");
 
+    // Billing stays disabled in the migration preview until the owner approves and configures Stripe.
+    // Avoid polling a missing secret every minute and never overwrite a restored plan row.
+    if (!process.env["STRIPE_SECRET_KEY"]) {
+      return { plan: "standard", status: "not_configured", subscriptionEnd: null };
+    }
+
     let snapshot: SubscriptionSnapshot = {
       plan: "standard",
       status: "active",
