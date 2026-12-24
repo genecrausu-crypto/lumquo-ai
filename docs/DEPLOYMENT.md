@@ -19,6 +19,7 @@ A free Vercel hostname can be used for a staging deployment. Before using a free
 
 - The app currently reads server secrets from `process.env`, which aligns with a Node.js server runtime.
 - The current custom server entry exposes a Fetch-style handler. It must be verified with the Vercel/Nitro output; do not assume the adapter is correct just because the project builds.
+- Vercel Functions are configured to run in Frankfurt (`fra1`) to keep server-side requests close to the independent Supabase project in `eu-central-1`.
 - Streaming responses must remain unbuffered and must be tested with a real deployed function.
 - Supabase remains a separate service. Its free-tier inactivity behavior and database/storage quotas must be considered before promising uninterrupted production availability.
 - Long-running AI video generation will need a durable job/worker service and cannot be implemented safely as a long synchronous request.
@@ -46,7 +47,7 @@ Configure these in the hosting dashboard, not in Git:
 
 ## Deployment safeguards
 
-- Use an isolated Supabase project for preview deployments.
+- Use an isolated Supabase project for preview deployments. The current Vercel preview deployments are SSO-protected; no production deployment is live.
 - Never point an unverified preview deployment at the live Lovable database.
 - Do not connect a production domain or change DNS during initial testing.
 - Keep production and preview secrets separate.
