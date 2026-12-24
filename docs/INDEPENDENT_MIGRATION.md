@@ -23,7 +23,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Vercel project ID: `prj_Kb7qZUGSOMqK2JTHR0QlnPBXXiwd`
 - Vercel production branch: `migration/independent-platform`
 - Vercel Functions default region: `fra1` (Frankfurt), aligned with the independent Supabase region.
-- The preview deployment containing `/api/health` is READY in `fra1`; the endpoint checks connectivity to the independent Supabase database without exposing errors or secrets.
+- The current protected preview deployment is READY in `fra1`; it includes `/api/health`, which checks connectivity to the independent Supabase database without exposing errors or secrets.
 - A Vercel deployment exists with `target: production` from the earlier migration commit `9893f7a2d142e126f0eca8d676220deb32181424`; newer migration commits are generating preview deployments. The project currently reports `live: false`.
 - Vercel SSO protection is now set to `all` deployment targets, including the production alias. No custom domain or DNS cutover has been made. Treat the production-target deployment as a protected staging artifact, not an approved launch.
 
@@ -40,7 +40,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added `.env.example` and removed the tracked `.env` from this branch.
 - Configured six Vercel environment variables for Production, Preview, and Development: Supabase URL/publishable key for server and browser, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden. Stripe and OpenRouter credentials are not configured.
 - Added reproducible Supabase SQL migrations under `supabase/migrations/`.
-- CI run for the health-endpoint commit `83738e1a386e145ecb36942685f24009f0d045a1`: production build and unit tests passed; lint failed on Prettier formatting issues. Lint remains non-blocking during migration.
+- CI run for commit `7860150cdfdd99d1d50d01d4665ce9bee67ce8ab`: overall workflow passed; production build and unit tests passed. The lint job still reports Prettier formatting violations but is explicitly non-blocking.
 
 ## Independent Supabase database status
 
