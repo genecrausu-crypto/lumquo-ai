@@ -34,7 +34,7 @@ function AuthPage() {
     void supabase.auth.getUser().then(({ data }) => {
       if (data.user) window.location.assign(safeTarget);
     });
-  }, [navigate]);
+  }, []);
 
   return (
     <main className="grid min-h-screen bg-background lg:grid-cols-[1.05fr_0.95fr]">
