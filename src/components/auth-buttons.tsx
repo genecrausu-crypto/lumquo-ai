@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
-import { lovable } from "@/integrations/lovable";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
 
 function GoogleLogo() {
   return (
@@ -27,21 +26,24 @@ function GoogleLogo() {
 }
 
 export function AuthButtons() {
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function signIn(provider: "google" | "lovable") {
-    setPending(provider);
+  async function signIn() {
+    setPending(true);
     setError(null);
-    const result = await lovable.auth.signInWithOAuth(provider, {
-      redirect_uri: window.location.origin,
-    });
-    if (result.error) {
+    try {
+      const { error: authError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/`,
+        },
+      });
+      if (authError) throw authError;
+    } catch {
       setError("Sign-in didn’t complete. Please try again.");
-      setPending(null);
-      return;
+      setPending(false);
     }
-    if (!result.redirected) window.location.assign("/chat");
   }
 
   return (
@@ -49,21 +51,11 @@ export function AuthButtons() {
       <Button
         type="button"
         className="h-12 w-full border-[#747775] bg-white text-sm font-medium text-[#1F1F1F] shadow-none hover:bg-[#F2F2F2]"
-        disabled={pending !== null}
-        onClick={() => void signIn("google")}
+        disabled={pending}
+        onClick={() => void signIn()}
       >
         <GoogleLogo />
-        {pending === "google" ? "Connecting…" : "Continue with Google"}
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        className="h-12 w-full"
-        disabled={pending !== null}
-        onClick={() => void signIn("lovable")}
-      >
-        <LovableMark className="size-[18px]" />
-        {pending === "lovable" ? "Connecting…" : "Continue with Lovable"}
+        {pending ? "Connecting…" : "Continue with Google"}
       </Button>
       {error && <p className="text-center text-sm text-destructive">{error}</p>}
     </div>
