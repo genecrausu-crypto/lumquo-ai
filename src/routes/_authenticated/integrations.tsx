@@ -105,7 +105,11 @@ const connectors: Connector[] = [
 ];
 const categories: Category[] = ["All", "Web apps", "Desktop apps", "Developer tools"];
 
-type YouTubeSearchItem = { id: string; title: string; description: string; channelTitle: string; publishedAt: string | null; thumbnail: string | null; url: string };\ntype YouTubeVideoDetails = { title: string; description: string; channelTitle: string; duration: string | null; statistics: { views: string | null; likes: string | null; comments: string | null }; url: string };\ntype YouTubeChannel = { title: string; description: string; thumbnail: string | null; url: string; statistics: { views: string; subscribers: string | null; videos: string } };\n\nfunction IntegrationsPage() {
+type YouTubeSearchItem = { id: string; title: string; description: string; channelTitle: string; publishedAt: string | null; thumbnail: string | null; url: string };
+type YouTubeVideoDetails = { title: string; description: string; channelTitle: string; duration: string | null; statistics: { views: string | null; likes: string | null; comments: string | null }; url: string };
+type YouTubeChannel = { title: string; description: string; thumbnail: string | null; url: string; statistics: { views: string; subscribers: string | null; videos: string } };
+
+function IntegrationsPage() {
   const [category, setCategory] = useState<Category>("All");
   const [search, setSearch] = useState("");
   const [youtubeConnection, setYoutubeConnection] = useState<{
@@ -113,7 +117,12 @@ type YouTubeSearchItem = { id: string; title: string; description: string; chann
     account_label: string | null;
   } | null>(null);
   const [youtubeBusy, setYoutubeBusy] = useState(false);
-  const [youtubeError, setYoutubeError] = useState("");\n  const [youtubeQuery, setYoutubeQuery] = useState("");\n  const [youtubeResults, setYoutubeResults] = useState<YouTubeSearchItem[]>([]);\n  const [youtubeChannel, setYoutubeChannel] = useState<YouTubeChannel | null>(null);\n  const [youtubeDetails, setYoutubeDetails] = useState<Record<string, YouTubeVideoDetails>>({});\n  const [youtubeLoading, setYoutubeLoading] = useState(false);
+  const [youtubeError, setYoutubeError] = useState("");
+  const [youtubeQuery, setYoutubeQuery] = useState("");
+  const [youtubeResults, setYoutubeResults] = useState<YouTubeSearchItem[]>([]);
+  const [youtubeChannel, setYoutubeChannel] = useState<YouTubeChannel | null>(null);
+  const [youtubeDetails, setYoutubeDetails] = useState<Record<string, YouTubeVideoDetails>>({});
+  const [youtubeLoading, setYoutubeLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
