@@ -14,7 +14,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 
 - GitHub repository: `genecrausu-crypto/lumquo-ai`
 - Migration branch: `migration/independent-platform`
-- Latest verified branch commit before this documentation update: `2a861b31a7cef826449c63603869a418ca98925a`
+- Latest migration commit: `f52a384dccad4e9fb7ef67102b064b8093118f92`
 - Supabase project: `lumquo-ai-independent`
 - Supabase project ref: `kmpiqiofyqbdstzonpce`
 - Supabase region: `eu-central-1` (Frankfurt)
@@ -22,13 +22,13 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Vercel project: `lumquo-ai`
 - Vercel project ID: `prj_Kb7qZUGSOMqK2JTHR0QlnPBXXiwd`
 - Vercel production branch: `migration/independent-platform`
-- No Vercel deployment exists yet. This is intentional until the database and runtime configuration are ready.
+- No Vercel deployment exists yet. This is intentional until data, authentication, storage, and runtime configuration are ready.
 
 ## Completed on the migration branch
 
 - Replaced the Lovable Vite preset with explicit TanStack Start, Nitro, React, Tailwind, and TypeScript path plugin configuration.
 - Added Vercel framework configuration and deployment documentation.
-- Added GitHub Actions CI for lint, tests, and production build. Lint is non-blocking while existing formatting violations are tracked; tests and build are blocking.
+- Added GitHub Actions CI for lint, tests, and production build. Lint is non-blocking while formatting violations are tracked; tests and build are blocking.
 - Replaced the Lovable OAuth wrapper with direct Supabase Google OAuth. The provider and redirect URLs still need owner-controlled configuration and live testing.
 - Removed Lovable preview auth storage, auth adapter, and client-only Lovable error telemetry.
 - Removed Lovable-only auth, Vite, and AI gateway packages and their runtime call sites.
@@ -36,16 +36,30 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added tests for OpenRouter streaming, missing-key configuration, and rate-limit classification.
 - Added `.env.example` and removed the tracked `.env` from this branch.
 - Configured Vercel environment variables for Production, Preview, and Development: Supabase URL, publishable key, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden.
-- Verified the recorded CI run for commit `2a861b31a7cef826449c63603869a418ca98925a` completed successfully.
+- Added reproducible Supabase SQL migrations under `supabase/migrations/`.
+- Latest CI run for commit `a4815c08adcec5ab138707977e02662a58954618`: production build passed, unit tests passed, and lint reported existing Prettier formatting errors. Lint remains non-blocking.
 
-## Database and backup status
+## Independent Supabase database status
 
-- The independent Supabase project is healthy, but its `public` schema currently has no tables.
-- The owner has installed PostgreSQL 19 command-line tools on Windows; `pg_restore --version` reports 19.0.
-- The custom-format backup `lumquo-ai_261210.backup` has been located inside the extracted database export archive.
-- The backup contents have **not** yet been inspected with `pg_restore --list`, and no restore has been performed.
-- Next database step: obtain the backup's full local path and run a read-only archive listing. Then review schema objects and plan a safe restore. Do not blindly restore Supabase-managed `auth` or `storage` internals.
-- Auth identities and Storage objects must be reconciled separately; a public-schema dump alone is not a complete migration.
+The independent Supabase project now has the application schema applied and verified:
+
+- Eight public tables: `threads`, `messages`, `subscriptions`, `profiles`, `videos`, `video_scenes`, `user_roles`, and `chat_uploads`.
+- Row-level security is enabled on all eight tables.
+- Private Storage buckets created: `chat-uploads` (50 MB max; accepted image/video MIME types), `videos` (private), and `edited-photos` (20 MB max; PNG only).
+- RLS policies were tuned to avoid per-row re-evaluation of `auth.uid()`.
+- Execute privileges on the SECURITY DEFINER helper functions were restricted to `service_role`.
+- Supabase security advisor now reports only the informational `chat_uploads` finding: it intentionally has no client-facing RLS policy because uploads and reads are mediated by server-side service-role operations. The buckets are private.
+- The eight applied migration versions are recorded in Supabase and mirrored in the repository under `supabase/migrations/`.
+
+The schema is empty of user data. No database rows, Auth users, or Storage objects have been restored yet.
+
+## Database backup and data migration
+
+- The custom-format backup `lumquo-ai_261210.backup` has been located inside the uploaded archive and extracted for inspection in the working environment.
+- Its PostgreSQL custom-format signature and file size are known, but its archive table of contents has **not** yet been read with `pg_restore --list`.
+- No data restore has been performed. Do not blindly restore Supabase-managed `auth` or `storage` internals.
+- Auth identities and Storage objects must be reconciled separately; a public-schema database dump alone is not a complete migration.
+- The owner has PostgreSQL 19 command-line tools installed on Windows, but the backup path on the owner's PC has not been located. The uploaded archive copy is available for further inspection with a compatible PostgreSQL restore utility.
 
 ## AI provider status
 
@@ -57,10 +71,10 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 
 ## Remaining work, in order
 
-1. Inspect and validate the PostgreSQL backup archive; prepare a safe restore plan.
-2. Restore and verify the required application schema/data in the independent Supabase project.
+1. Inspect and validate the PostgreSQL backup archive; prepare a safe data-only restore plan.
+2. Restore and verify application data in the independent Supabase project, preserving row ownership and references.
 3. Reconcile Supabase Auth users/identities and configure the owner-controlled Google OAuth client.
-4. Restore private Storage buckets and objects, checking metadata paths and access policies.
+4. Restore existing private Storage objects and reconcile their metadata paths and access policies.
 5. Audit required runtime environment variables and Stripe configuration; keep billing in test mode until explicitly approved.
 6. Configure OpenRouter only after explicit approval of the provider key and spending limit.
 7. Deploy a protected Vercel preview and test authentication, SSR, chat streaming, uploads, photo editing, quotas, and billing test flows.
