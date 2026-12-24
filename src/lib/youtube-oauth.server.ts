@@ -100,8 +100,10 @@ export function encryptCredentials(credentials: YouTubeCredentials): string {
   return "\\x" + Buffer.concat([Buffer.from([1]), iv, cipher.getAuthTag(), encrypted]).toString("hex");
 }
 
-export function decryptCredentials(value: Uint8Array): YouTubeCredentials {
-  const payload = Buffer.from(value);
+export function decryptCredentials(value: string | Uint8Array): YouTubeCredentials {
+  const payload = typeof value === "string"
+    ? Buffer.from(value.startsWith("\\x") ? value.slice(2) : value, "hex")
+    : Buffer.from(value);
   if (payload.length < 30 || payload[0] !== 1) throw new Error("Stored YouTube credentials are invalid.");
   const decipher = createDecipheriv("aes-256-gcm", keyBytes(), payload.subarray(1, 13));
   decipher.setAuthTag(payload.subarray(13, 29));
