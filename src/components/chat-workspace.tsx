@@ -317,7 +317,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
         </div>
       )}
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-20 shrink-0 items-center gap-3 px-5 sm:px-8">
+        <header className="relative z-10 flex h-20 shrink-0 items-center gap-3 border-b border-border/50 bg-background/80 px-5 backdrop-blur-xl sm:px-8">
           <Button
             variant="ghost"
             size="icon"
@@ -362,7 +362,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
           >
             {empty ? (
               <ConversationEmptyState className="mx-auto h-auto max-w-3xl gap-0 p-0">
-                <div className="mb-7 grid size-16 place-items-center rounded-2xl border border-primary/20 bg-primary/5">
+                <div className="lumquo-hero-mark mb-7 grid size-16 place-items-center rounded-[1.35rem] border border-primary/25 bg-primary/10 shadow-[0_0_48px_-16px_var(--primary)]">
                   <LumquoMark className="size-10 text-primary" />
                 </div>
                 <h2 className="font-display text-4xl leading-tight tracking-[-0.025em] sm:text-6xl">
@@ -404,7 +404,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                     <Message
                       key={message.id}
                       from={message.role}
-                      className={message.role === "assistant" ? "max-w-full" : "max-w-[88%]"}
+                      className={message.role === "assistant" ? "max-w-full chat-message-enter" : "max-w-[88%] chat-message-enter chat-message-user"}
                     >
                       {message.role === "assistant" && (
                         <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
@@ -457,9 +457,10 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                   );
                 })}
                 {status === "submitted" && (
-                  <div role="status" className="flex items-center gap-2 text-sm text-primary">
-                    <LumquoMark className="size-5" />
-                    <Shimmer>{editingPhoto ? "Editing your photo…" : "Thinking with Lumquo…"}</Shimmer>
+                  <div role="status" aria-live="polite" className="lumquo-thinking my-2 flex w-fit items-center gap-3 rounded-2xl border border-primary/15 bg-primary/[0.06] px-4 py-3 text-sm text-foreground/85">
+                    <span className="lumquo-thinking-mark"><LumquoMark className="size-5 text-primary" /></span>
+                    <span className="font-medium">{editingPhoto ? "Working on your image" : "Thinking"}</span>
+                    <span className="lumquo-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                   </div>
                 )}
                 {loading && <Shimmer className="text-sm">Opening your conversation…</Shimmer>}
@@ -477,7 +478,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
           <ConversationScrollButton aria-label="Scroll to latest message" />
         </Conversation>
         {!empty && (
-          <div className="shrink-0 bg-background px-4 pb-4 pt-2 sm:px-6 sm:pb-6">
+          <div className="shrink-0 bg-gradient-to-t from-background via-background to-background/80 px-4 pb-4 pt-3 sm:px-6 sm:pb-6">
             <ChatComposer
               key={threadId}
               status={status}
