@@ -1,0 +1,53 @@
+# Lumquo data restore inventory
+
+This inventory is based on the owner-provided export archive. It contains counts and migration caveats only; it deliberately excludes personal chat contents, email addresses, auth identifiers, tokens, and secrets.
+
+## Application data in the latest CSV exports
+
+| Dataset | Exported rows | Rows matching the one exported Auth user | Rows with no matching exported Auth user |
+|---|---:|---:|---:|
+| Auth users | 1 | 1 | 0 |
+| Auth identities | 1 | 1 | 0 |
+| Profiles | 1 | 1 | 0 |
+| Threads | 9 | 5 | 4 |
+| Messages | 38 | 26 | 12 |
+| Subscriptions | 5 | 1 | 4 |
+| User roles | 1 | 1 owner role | 0 |
+| Chat uploads | 4 | 2 | 2 |
+| Videos | 2 | 2 | 0 |
+| Video scenes | 0 in the supplied export | 0 | 0 |
+
+The CSVs are later than the earlier 2026-12-10 migration test baseline. The baseline document listed 8 threads, 30 messages, 1 video and 2 uploads; the later CSV export has more rows. The later export also contains rows in several tables whose user IDs are not present in the one-row Auth user export. Those rows must not be assigned to the owner account or imported blindly.
+
+## Authentication limitations
+
+- The Auth user CSV is a metadata export; it does not include an encrypted password hash or the complete set of Supabase Auth columns.
+- The identity CSV is also a partial export and does not provide the full identity record required for a faithful Auth restore.
+- The custom-format PostgreSQL backup is therefore the preferred source for restoring Auth data and preserving the original user UUID and Google identity.
+- Do not create a replacement Auth user and silently attach the old rows to it. If the backup cannot restore Auth safely, pause and choose an explicit UUID-mapping and Google-login recovery plan.
+
+## Storage file discrepancy
+
+The metadata inventory contains four chat-uploads objects:
+
+- Two small objects (2,405 bytes and 5,510 bytes) belong to a user ID that is not present in the exported Auth users. Their file bytes are present in bucket-chat-uploads-files.zip.
+- Two 239,074-byte PNG objects belong to the exported Auth user. Their metadata is present, but their file bytes are not present in the supplied storage ZIP or source-code ZIP.
+
+Do not upload the two unmatched files to the owner's account. The two owner PNGs must be re-exported from the original Lovable/Supabase Storage bucket if they are still needed. Their metadata should be restored only if the corresponding object bytes are available, or handled explicitly as missing files.
+
+The separate videos bucket inventory is private and has no stored objects. The app's drawn videos are stored in videos.storyboard JSON rows, not as video files.
+
+## Current destination status
+
+The independent Supabase project has the application schema, RLS policies, helper functions, and private buckets. All application tables are still empty. No Auth users, identities, application rows, or Storage objects have been imported.
+
+## Safe import order
+
+1. Inspect the custom-format backup TOC with PostgreSQL pg_restore --list.
+2. Restore Auth users and identities into the independent Supabase project using a Supabase-compatible procedure, preserving UUIDs. Do not restore Supabase-managed internal schemas wholesale.
+3. Import owner-matching application rows, preserving UUIDs, timestamps, JSON values, and foreign-key order.
+4. Exclude unmatched rows unless their real owners can be recovered and explicitly migrated.
+5. Restore the owner's two PNG objects from the original bucket if available, at the exact recorded paths; otherwise keep their rows marked for manual reconciliation and never claim the files are available.
+6. Verify counts, ownership, message/thread links, owner role, video storyboards, and private signed-URL access before deploying.
+
+The original Lovable project and database must remain untouched until the independent migration has been tested and approved.
