@@ -1,0 +1,299 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import {
+  Box,
+  CheckCircle2,
+  Code2,
+  Gamepad2,
+  Github,
+  Plug,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Workflow,
+  Youtube,
+} from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { LumquoLogo } from "@/components/lumquo-logo";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/integrations")({
+  head: () => ({
+    meta: [
+      { title: "Integrations — Lumquo" },
+      { name: "description", content: "Connect the apps and tools you use to Lumquo." },
+    ],
+  }),
+  component: IntegrationsPage,
+});
+
+type Category = "All" | "Web apps" | "Desktop apps" | "Developer tools";
+type Connector = {
+  id: string;
+  name: string;
+  description: string;
+  category: Exclude<Category, "All">;
+  status: "In development" | "Planned";
+  icon: typeof Youtube;
+  accent: string;
+  detail: string;
+};
+
+const connectors: Connector[] = [
+  {
+    id: "youtube",
+    name: "YouTube",
+    description: "Research videos, summarize channels and work with your own uploads.",
+    category: "Web apps",
+    status: "In development",
+    icon: Youtube,
+    accent: "text-red-500",
+    detail: "Secure Google OAuth, channel permissions and video metadata tools.",
+  },
+  {
+    id: "blender",
+    name: "Blender",
+    description: "Create and modify scenes, materials, animations and render jobs.",
+    category: "Desktop apps",
+    status: "In development",
+    icon: Box,
+    accent: "text-orange-400",
+    detail: "A local Blender add-on will securely receive approved actions from Lumquo.",
+  },
+  {
+    id: "roblox",
+    name: "Roblox Studio",
+    description: "Build game systems, inspect projects and iterate on Luau scripts.",
+    category: "Desktop apps",
+    status: "In development",
+    icon: Gamepad2,
+    accent: "text-foreground",
+    detail: "A Studio plugin and local bridge will keep project access under your control.",
+  },
+  {
+    id: "github",
+    name: "GitHub",
+    description: "Understand repositories, edit code, review changes and manage issues.",
+    category: "Developer tools",
+    status: "Planned",
+    icon: Github,
+    accent: "text-foreground",
+    detail: "Repository-scoped access with explicit permissions before any write action.",
+  },
+  {
+    id: "mcp",
+    name: "MCP servers",
+    description: "Extend Lumquo with tools exposed by compatible Model Context Protocol servers.",
+    category: "Developer tools",
+    status: "Planned",
+    icon: Plug,
+    accent: "text-primary",
+    detail:
+      "Remote MCP connections will use per-server approvals and tool-level permission prompts.",
+  },
+  {
+    id: "drive",
+    name: "Google Drive",
+    description: "Find, read and organize files you choose to share with Lumquo.",
+    category: "Web apps",
+    status: "Planned",
+    icon: Workflow,
+    accent: "text-emerald-500",
+    detail: "Google OAuth with limited scopes and file-level access where supported.",
+  },
+];
+const categories: Category[] = ["All", "Web apps", "Desktop apps", "Developer tools"];
+
+function IntegrationsPage() {
+  const [category, setCategory] = useState<Category>("All");
+  const [search, setSearch] = useState("");
+  const visible = useMemo(
+    () =>
+      connectors.filter(
+        (item) =>
+          (category === "All" || item.category === category) &&
+          `${item.name} ${item.description}`.toLowerCase().includes(search.trim().toLowerCase()),
+      ),
+    [category, search],
+  );
+
+  return (
+    <div className="min-h-dvh bg-background">
+      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-4 px-5">
+          <Link to="/" aria-label="Lumquo home">
+            <LumquoLogo />
+          </Link>
+          <nav className="flex items-center gap-1">
+            <Link
+              to="/chat"
+              className="hidden rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:block"
+            >
+              Chat
+            </Link>
+            <Link
+              to="/videos"
+              className="rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              Studio
+            </Link>
+            <Link
+              to="/editor"
+              className="hidden rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:block"
+            >
+              Editor
+            </Link>
+            <span
+              aria-current="page"
+              className="rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary"
+            >
+              Integrations
+            </span>
+          </nav>
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-5 py-10 sm:py-14">
+        <div className="max-w-3xl">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary">
+            <Plug className="size-3.5" /> Lumquo ecosystem
+          </div>
+          <h1 className="font-display text-4xl font-normal tracking-tight sm:text-5xl">
+            Your tools, working together.
+          </h1>
+          <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
+            Connect the services you use and let Lumquo help across your projects. Every connection
+            will be permission-based, revocable and scoped to the access it actually needs.
+          </p>
+        </div>
+
+        <div className="mt-9 grid gap-3 rounded-2xl border border-border bg-card/60 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 rounded-xl bg-primary/10 p-2.5 text-primary">
+              <ShieldCheck className="size-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold">Your access stays in your hands</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Connections will require explicit authorization. Lumquo will ask before sensitive
+                actions such as publishing, deleting or changing a project.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <CheckCircle2 className="size-4 text-primary" /> Permission-first design
+          </div>
+        </div>
+
+        <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Explore integrations</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              The first connectors are being built now.
+            </p>
+          </div>
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search integrations"
+              className="pl-9"
+            />
+          </div>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2">
+          {categories.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setCategory(item)}
+              className={cn(
+                "rounded-full border px-3.5 py-2 text-xs font-medium transition-colors",
+                category === item
+                  ? "border-primary/30 bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {visible.map((item) => {
+            const Icon = item.icon;
+            return (
+              <article
+                key={item.id}
+                className="group flex min-h-[248px] flex-col rounded-2xl border border-border bg-card p-5 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-background">
+                    <Icon className={cn("size-5", item.accent)} />
+                  </div>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-[10px] font-semibold",
+                      item.status === "In development"
+                        ? "bg-primary/10 text-primary"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {item.status}
+                  </span>
+                </div>
+                <div className="mt-4 flex items-center gap-2">
+                  <h3 className="text-base font-semibold">{item.name}</h3>
+                  <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                    {item.category}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm leading-5 text-muted-foreground">{item.description}</p>
+                <div className="mt-auto border-t border-border/70 pt-4">
+                  <p className="text-xs leading-5 text-muted-foreground">{item.detail}</p>
+                  <div className="mt-3 flex items-center justify-between">
+                    <span className="text-[11px] text-muted-foreground">Not connectable yet</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                      <Sparkles className="size-3.5 text-primary" /> Coming soon
+                    </span>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        {visible.length === 0 && (
+          <div className="mt-5 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
+            <p className="text-sm font-medium">No integrations found</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Try a different search or category.
+            </p>
+          </div>
+        )}
+
+        <section className="mt-12 rounded-2xl border border-border bg-gradient-to-br from-primary/[0.08] via-card to-card p-6 sm:p-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-2xl">
+              <div className="flex items-center gap-2 text-primary">
+                <Code2 className="size-4" />
+                <span className="text-xs font-semibold uppercase tracking-wider">
+                  Developer platform
+                </span>
+              </div>
+              <h2 className="mt-3 text-xl font-semibold tracking-tight">
+                Build your own Lumquo tools
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                The long-term plugin system will support custom tools and compatible MCP servers,
+                with clear permission boundaries, isolated execution and per-tool approvals.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-background/70 px-4 py-3 text-xs text-muted-foreground">
+              <Plug className="size-4 text-primary" /> Plugin SDK planned
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
