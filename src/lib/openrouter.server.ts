@@ -245,3 +245,54 @@ export async function editImageWithOpenRouter(input: {
   }
   return new Uint8Array(bytes);
 }
+
+
+/** Generates one original PNG using the configured OpenRouter image model. */
+export async function generateImageWithOpenRouter(input: {
+  prompt: string;
+  signal?: AbortSignal;
+}): Promise<Uint8Array> {
+  const model = requiredEnv("OPENROUTER_IMAGE_MODEL");
+  let response: Response;
+  try {
+    response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
+      method: "POST",
+      headers: requestHeaders(),
+      signal: input.signal,
+      body: JSON.stringify({
+        model,
+        prompt: input.prompt,
+        output_format: "png",
+        response_format: "b64_json",
+        n: 1,
+      }),
+    });
+  } catch (error) {
+    if (input.signal?.aborted)
+      throw new OpenRouterError("Generation stopped.", "cancelled");
+    throw error;
+  }
+  if (!response.ok) throw await errorFromResponse(response);
+  const result: unknown = await response.json();
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("data" in result) ||
+    !Array.isArray(result.data)
+  ) {
+    throw new OpenRouterError("OpenRouter returned no generated image.", "provider_error");
+  }
+  const image = result.data[0];
+  if (
+    typeof image !== "object" ||
+    image === null ||
+    !("b64_json" in image) ||
+    typeof image.b64_json !== "string"
+  ) {
+    throw new OpenRouterError("OpenRouter returned no generated image bytes.", "provider_error");
+  }
+  const bytes = Buffer.from(image.b64_json, "base64");
+  if (!bytes.length || bytes.length > 20 * 1024 * 1024)
+    throw new OpenRouterError("The generated image is empty or too large to save.", "provider_error");
+  return new Uint8Array(bytes);
+}
