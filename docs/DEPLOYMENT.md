@@ -2,16 +2,16 @@
 
 ## Candidate: Vercel + Supabase
 
-The current application is TanStack Start and already uses Nitro through the Lovable Vite preset. TanStack Start is officially supported on Vercel through Nitro, so a separate frontend rewrite is not required.
+The current application is TanStack Start with an explicit Vite configuration using the TanStack Start, Nitro, React, Tailwind, and TypeScript path plugins. The Lovable-specific Vite preset has been removed. TanStack Start is deployed through Nitro; a separate frontend rewrite is not required.
 
 The planned deployment path is:
 
-1. Replace the Lovable-specific Vite preset with the standard TanStack Start + Nitro + React + Tailwind + tsconfig-paths plugin configuration.
-2. Confirm the custom server entry (`src/server.ts`) works in Vercel's Node.js function runtime.
-3. Build and test locally/through CI with dummy public Supabase configuration.
-4. Import this repository into a separate Vercel project, setting its production branch to `migration/independent-platform` during testing.
-5. Configure isolated test Supabase credentials in Vercel Preview/Development environments.
-6. Verify SSR, server functions, streaming chat, file uploads, auth redirects, and Stripe return URLs before any production cutover.
+1. Confirm the existing custom server entry and Nitro output work in Vercel's Node.js function runtime.
+2. Keep the GitHub Actions production build and unit tests passing with dummy public Supabase configuration.
+3. Use the separate Vercel project with `migration/independent-platform` as its production branch during staging.
+4. Keep Preview/Development credentials pointed only at the independent Supabase project.
+5. Deploy a protected preview only after Auth/data restoration and required runtime configuration are ready.
+6. Verify SSR, server functions, streaming chat, file uploads, auth redirects, and Stripe test flows before any production cutover.
 
 A free Vercel hostname can be used for a staging deployment. Before using a free plan for a public commercial service, verify the provider's current plan terms and usage limits. Do not upgrade or add paid services without the owner's approval.
 
@@ -40,9 +40,9 @@ Configure these in the hosting dashboard, not in Git:
 | `OPENROUTER_CHAT_MODEL` | Server model slug for text and image understanding |
 | `OPENROUTER_VIDEO_MODEL` | Server model slug explicitly supporting video input |
 | `OPENROUTER_IMAGE_MODEL` | Server model slug supporting reference-image editing |
-| `PREMIUM_PRICE_ID` | Server configuration |
+| `PREMIUM_PRICE_ID` | Optional server override; otherwise the existing price ID in `src/lib/plans.ts` is used |
 
-The Google OAuth client secret and all AI provider keys must also be stored as server-side encrypted secrets once those integrations are configured.
+`SUPABASE_DB_URL` is optional and should be used only for local Drizzle/database tooling; never expose it to the browser. The Google OAuth client secret and all AI provider keys must be stored as server-side encrypted secrets once those integrations are configured. The current Stripe product/price identifiers still need to be verified against an owner-controlled Stripe account before billing is enabled.
 
 ## Deployment safeguards
 
