@@ -93,7 +93,9 @@ export const refreshSubscription = createServerFn({ method: "POST" })
 
     const key = process.env["STRIPE_SECRET_KEY"]?.trim();
     if (!key) return { plan: "standard", status: "not_configured", subscriptionEnd: null };
-    if (!key.startsWith("sk_test_")) throw new Error("Only Stripe test mode is enabled on this deployment.");
+    if (!key.startsWith("sk_test_")) {
+      throw new Error("Only Stripe test mode is enabled on this deployment.");
+    }
 
     const stripe = await stripeClient();
     const priceId = premiumPriceId();
