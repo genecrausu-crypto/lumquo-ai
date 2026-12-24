@@ -8,6 +8,7 @@ import {
   X,
   ArrowUpRight,
   Settings2,
+  Search,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { useState } from "react";
@@ -43,6 +44,8 @@ export function ThreadSidebar({
 }) {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const visibleThreads = threads.filter((thread) => thread.title.toLowerCase().includes(search.trim().toLowerCase()));
 
   function newChat() {
     onClose?.();
@@ -67,8 +70,8 @@ export function ThreadSidebar({
   }
 
   return (
-    <div className="flex h-full w-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex h-20 items-center justify-between px-5">
+    <div className="flex h-full w-full flex-col border-r border-sidebar-border/70 bg-sidebar text-sidebar-foreground">
+      <div className="flex h-[76px] items-center justify-between border-b border-sidebar-border/60 px-5">
         <Link to="/" aria-label="Lumquo home">
           <LumquoLogo />
         </Link>
@@ -85,7 +88,7 @@ export function ThreadSidebar({
       </div>
       <div className="px-3">
         <Button
-          className="h-11 w-full justify-start gap-3 rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-none hover:bg-sidebar-primary/90"
+          className="h-10 w-full justify-start gap-3 rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-sm shadow-primary/10 transition-all hover:-translate-y-px hover:bg-sidebar-primary/90"
           onClick={newChat}
         >
           <Plus className="size-4" /> New chat
@@ -93,14 +96,14 @@ export function ThreadSidebar({
         <Link
           to="/videos"
           onClick={onClose}
-          className="mt-2 flex h-11 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          className="mt-1 flex h-10 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
           <Clapperboard className="size-4 text-sidebar-primary" /> Video studio
         </Link>
         <Link
           to="/editor"
           onClick={onClose}
-          className="flex h-11 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          className="flex h-10 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
           <Scissors className="size-4 text-sidebar-primary" /> Video editor
         </Link>
@@ -123,15 +126,15 @@ export function ThreadSidebar({
               <div
                 key={thread.id}
                 className={cn(
-                  "group flex items-center rounded-lg transition-colors hover:bg-sidebar-accent",
-                  activeThreadId === thread.id && "bg-sidebar-accent",
+                  "group flex items-center rounded-lg border border-transparent transition-all hover:bg-sidebar-accent/70",
+                  activeThreadId === thread.id && "border-sidebar-border/60 bg-sidebar-accent shadow-sm",
                 )}
               >
                 <Link
                   to="/chat/$threadId"
                   params={{ threadId: thread.id }}
                   onClick={onClose}
-                  className="min-w-0 flex-1 truncate px-3 py-2.5 text-sm text-sidebar-foreground/75 group-hover:text-sidebar-accent-foreground"
+                  className="min-w-0 flex-1 truncate px-3 py-2.5 text-[13px] text-sidebar-foreground/70 transition-colors group-hover:text-sidebar-accent-foreground"
                 >
                   {thread.title}
                 </Link>
@@ -149,12 +152,12 @@ export function ThreadSidebar({
           </div>
         )}
       </div>
-      <div className="p-3">
+      <div className="border-t border-sidebar-border/60 p-3 pt-4">
         {plan === "standard" && (
           <button
             type="button"
             onClick={onUpgrade}
-            className="mb-3 w-full rounded-2xl bg-sidebar-accent p-4 text-left transition-colors hover:bg-sidebar-accent/80"
+            className="mb-3 w-full rounded-xl border border-sidebar-border/70 bg-gradient-to-br from-sidebar-accent to-sidebar-accent/40 p-4 text-left transition-all hover:border-sidebar-primary/30 hover:bg-sidebar-accent/80"
           >
             <span className="flex items-center justify-between text-sm font-semibold">
               Think further with Premium <ArrowUpRight className="size-4 text-sidebar-primary" />
@@ -165,7 +168,7 @@ export function ThreadSidebar({
             </span>
           </button>
         )}
-        <div className="flex items-center gap-3 rounded-xl px-2 py-2">
+        <div className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-sidebar-accent/40">
           <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sidebar-primary font-display text-lg text-sidebar-primary-foreground">
             {profile?.avatar_url ? (
               <img src={profile.avatar_url} alt="" className="size-full object-cover" />
