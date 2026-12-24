@@ -2,7 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import type Stripe from "stripe";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { PREMIUM_PRICE_ID, type PlanId } from "@/lib/plans";
+import { PREMIUM_PRICE_ID as DEFAULT_PREMIUM_PRICE_ID, type PlanId } from "@/lib/plans";
+
+function premiumPriceId() {
+  return process.env["PREMIUM_PRICE_ID"]?.trim() || DEFAULT_PREMIUM_PRICE_ID;
+}
 
 async function stripeClient() {
   const { default: Stripe } = await import("stripe");
@@ -39,7 +43,7 @@ export const createPremiumCheckout = createServerFn({ method: "POST" })
       mode: "subscription",
       ...(customer ? { customer: customer.id } : { customer_email: email }),
       client_reference_id: context.userId,
-      line_items: [{ price: PREMIUM_PRICE_ID, quantity: 1 }],
+      line_items: [{ price: premiumPriceId(), quantity: 1 }],
       success_url: `${origin}/chat?checkout=success`,
       cancel_url: `${origin}/chat?checkout=canceled`,
       metadata: { user_id: context.userId },
@@ -74,7 +78,7 @@ export const refreshSubscription = createServerFn({ method: "POST" })
           limit: 10,
         });
         const subscription = subscriptions.data.find((item) =>
-          item.items.data.some((line) => line.price.id === PREMIUM_PRICE_ID),
+          item.items.data.some((line) => line.price.id === premiumPriceId()),
         );
         const premiumItem = subscription?.items.data.find(
           (line) => line.price.id === PREMIUM_PRICE_ID,
