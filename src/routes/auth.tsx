@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AuthButtons } from "@/components/auth-buttons";
@@ -27,8 +27,6 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
-  const navigate = useNavigate();
-
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("redirectTo");
     const safeTarget =
