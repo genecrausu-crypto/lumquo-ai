@@ -98,13 +98,13 @@ OpenRouter is configured through the server-only environment variables above. Se
 
 ## Initial model defaults
 
-The current cost-conscious starting choices are:
+The current starting choices are:
 
-| Capability | Model | Published OpenRouter pricing |
+| Capability | Model | Intended use |
 | --- | --- | --- |
-| Standard chat and video understanding | `meta/muse-glimmer-1.5` | $0.30/M input tokens; $1.20/M output tokens |
-| Photo editing | `meta/muse-image-2` | $0.01 per image |
+| Standard chat and video understanding | `meta/muse-glimmer-1.5` | Text chat plus image/video input understanding |
+| Photo editing | `meta/muse-image-2` | Reference-image editing through the Images API |
 
-Muse Glimmer 1.5 accepts text, image, and video input. Muse Image 2 accepts reference images for image editing. These are starting defaults, not permanent commitments: re-check model availability, quality, provider reliability, and pricing before production launch. Premium currently uses the same chat model with the app's higher reasoning effort and output-token allowance; a more expensive premium-only model should be added only after the subscription economics and usage caps are reviewed.
+Muse Glimmer 1.5 accepts text, image, and video input. Muse Image 2 accepts reference images for image editing. These are starting defaults, not permanent commitments: re-check model availability, quality, provider reliability, supported regions, endpoint compatibility, and live pricing before production launch. Do not treat prices copied into project documentation as authoritative; verify the current model and modality-specific rates in the OpenRouter catalog and usage dashboard. Premium currently uses the same chat model with the app's higher reasoning effort and output-token allowance; a more expensive premium-only model should be added only after the subscription economics and usage caps are reviewed.
 
-Do not infer that a model's listed price is a user's total cost: image/video input can have separate modality charges, and rates can change. Keep an account-level and per-key spending cap in OpenRouter, then verify actual request costs in usage records.
+Frankfurt hosting for Vercel and Supabase does not guarantee that AI requests are processed in the EU. The current Muse Image 2 listing was not available through OpenRouter's EU in-region routing when checked; verify routing and data-residency requirements again before sending private user images or conversations to a provider. Keep an account-level and per-key spending cap in OpenRouter, then verify actual request costs in usage records.
