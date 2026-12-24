@@ -47,3 +47,20 @@ The Google OAuth client secret and all AI provider keys must also be stored as s
 - Do not connect a production domain or change DNS during initial testing.
 - Keep production and preview secrets separate.
 - Keep the Lovable deployment intact until the owner approves cutover.
+
+## Supabase Google sign-in setup
+
+The migration branch now calls Supabase Auth directly for Google sign-in; it no longer uses Lovable's OAuth broker or editor preview session storage.
+
+When the independent Supabase project is ready:
+
+1. In Supabase, open Authentication → Providers → Google and enable Google.
+2. Create or select an owner-controlled Google OAuth client in Google Cloud.
+3. Copy the Supabase project's OAuth callback URL shown by the Google provider settings into the Google OAuth client's Authorized redirect URIs. This is the Supabase Auth callback endpoint, not the Lumquo site URL.
+4. In Supabase Authentication → URL Configuration, set the Site URL to the independent deployment's base URL.
+5. Add the exact Lumquo deployment URL (including the root path) to the Redirect URLs allowlist. Add any preview URLs only if they are needed for testing.
+6. Keep the Google client secret in Supabase's provider settings; do not put it in Git or a VITE_ variable.
+
+The app currently uses the browser Supabase client with the standard browser OAuth redirect flow and persistent browser session storage. The existing server-function middleware attaches the user's access token to protected requests; server middleware validates it with Supabase before exposing the user ID and claims.
+
+This migration does not copy existing Supabase Auth users or Google identities. Auth-user continuity must be verified separately during the database migration; do not assume that a public-schema database restore preserves Auth identities or existing browser sessions.
