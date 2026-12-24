@@ -71,6 +71,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const id = crypto.randomUUID();
         const useCloudflare = Boolean(process.env["CLOUDFLARE_ACCOUNT_ID"]?.trim() && process.env["CLOUDFLARE_API_TOKEN"]?.trim());
+        if (input.threadId && !useCloudflare) return json({ error: "Cloudflare image generation is not configured yet. No paid fallback was used." }, 503);
         const extension = useCloudflare ? "jpg" : "png";
         const mediaType = useCloudflare ? "image/jpeg" : "image/png";
         const fileName = `lumquo-generated-image.${extension}`;
