@@ -20,6 +20,7 @@ A free Vercel hostname can be used for a staging deployment. Before using a free
 - The app currently reads server secrets from `process.env`, which aligns with a Node.js server runtime.
 - The current custom server entry exposes a Fetch-style handler. It must be verified with the Vercel/Nitro output; do not assume the adapter is correct just because the project builds.
 - Vercel Functions are configured to run in Frankfurt (`fra1`) to keep server-side requests close to the independent Supabase project in `eu-central-1`.
+- Use the protected `/api/health` endpoint to confirm the deployed server can reach the independent Supabase database; it returns only a generic status and never exposes provider errors or secrets.
 - Streaming responses must remain unbuffered and must be tested with a real deployed function.
 - Supabase remains a separate service. Its free-tier inactivity behavior and database/storage quotas must be considered before promising uninterrupted production availability.
 - Long-running AI video generation will need a durable job/worker service and cannot be implemented safely as a long synchronous request.
