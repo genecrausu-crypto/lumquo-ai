@@ -40,7 +40,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added `.env.example` and removed the tracked `.env` from this branch.
 - Configured six Vercel environment variables for Production, Preview, and Development: Supabase URL/publishable key for server and browser, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden. Stripe and OpenRouter credentials are not configured.
 - Added reproducible Supabase SQL migrations under `supabase/migrations/`.
-- Latest full CI run for commit `dbd3ea30f258a6b0fb76fccbf0b75273f7a926c4` (run 76): the workflow completed successfully; production build and unit tests passed, while the explicitly non-blocking lint job failed with 198 Prettier findings (185 errors, 13 warnings; 184 errors are reported as auto-fixable). Formatting cleanup remains outstanding; lint is explicitly non-blocking in this migration workflow.
+- Latest verified CI run for commit `adb22db627313fa365367f9245ac53ecbfd656bc` (run 79): production build and unit tests passed; the explicitly non-blocking lint job failed with 198 Prettier findings (185 errors, 13 warnings; 184 errors are reported as auto-fixable). Formatting cleanup remains outstanding. The subsequent documentation-only commit `84c84e56fdf0a0bd1d37d22561335ec372c5ec16` is building as a protected preview; its CI run had not appeared at the time of this update.
 
 ## Independent Supabase database status
 
