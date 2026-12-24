@@ -296,3 +296,65 @@ export async function generateImageWithOpenRouter(input: {
     throw new OpenRouterError("The generated image is empty or too large to save.", "provider_error");
   return new Uint8Array(bytes);
 }
+
+
+/** Generates one JPEG with Cloudflare Workers AI FLUX.1 schnell. */
+export async function generateImageWithCloudflare(input: {
+  prompt: string;
+  signal?: AbortSignal;
+}): Promise<Uint8Array> {
+  const accountId = requiredEnv("CLOUDFLARE_ACCOUNT_ID");
+  const token = requiredEnv("CLOUDFLARE_API_TOKEN");
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        signal: input.signal,
+        body: JSON.stringify({ prompt: input.prompt, steps: 4 }),
+      },
+    );
+  } catch (error) {
+    if (input.signal?.aborted)
+      throw new OpenRouterError("Generation stopped.", "cancelled");
+    throw error;
+  }
+
+  let result: unknown;
+  try {
+    result = await response.json();
+  } catch {
+    throw new OpenRouterError("Cloudflare returned an unreadable image response.", "provider_error", response.status);
+  }
+  if (!response.ok) {
+    let message = `Cloudflare Workers AI request failed (HTTP ${response.status}).`;
+    if (typeof result === "object" && result !== null && "errors" in result && Array.isArray(result.errors)) {
+      const first = result.errors[0];
+      if (typeof first === "object" && first !== null && "message" in first && typeof first.message === "string")
+        message = first.message;
+    }
+    const code = response.status === 429 ? "rate_limited" : "provider_error";
+    throw new OpenRouterError(message, code, response.status);
+  }
+
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("result" in result) ||
+    typeof result.result !== "object" ||
+    result.result === null ||
+    !("image" in result.result) ||
+    typeof result.result.image !== "string"
+  ) {
+    throw new OpenRouterError("Cloudflare returned no generated image.", "provider_error");
+  }
+  const bytes = Buffer.from(result.result.image, "base64");
+  if (!bytes.length || bytes.length > 20 * 1024 * 1024)
+    throw new OpenRouterError("The generated image is empty or too large to save.", "provider_error");
+  return new Uint8Array(bytes);
+}
