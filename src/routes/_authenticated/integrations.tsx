@@ -108,7 +108,10 @@ const categories: Category[] = ["All", "Web apps", "Desktop apps", "Developer to
 function IntegrationsPage() {
   const [category, setCategory] = useState<Category>("All");
   const [search, setSearch] = useState("");
-  const [youtubeConnection, setYoutubeConnection] = useState<{ id: string; account_label: string | null } | null>(null);
+  const [youtubeConnection, setYoutubeConnection] = useState<{
+    id: string;
+    account_label: string | null;
+  } | null>(null);
   const [youtubeBusy, setYoutubeBusy] = useState(false);
   const [youtubeError, setYoutubeError] = useState("");
 
@@ -119,24 +122,34 @@ function IntegrationsPage() {
       const accessToken = data.session?.access_token;
       if (!accessToken) return;
       const response = await fetch("/api/integrations/youtube/status", {
-        headers: { Authorization: "Bearer " + accessToken }, cache: "no-store",
+        headers: { Authorization: "Bearer " + accessToken },
+        cache: "no-store",
       });
       if (!response.ok) return;
-      const result = await response.json() as { connections?: Array<{ id: string; account_label: string | null }> };
+      const result = (await response.json()) as {
+        connections?: Array<{ id: string; account_label: string | null }>;
+      };
       if (!cancelled) setYoutubeConnection(result.connections?.[0] ?? null);
     })().catch(() => undefined);
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function connectYoutube() {
-    setYoutubeBusy(true); setYoutubeError("");
+    setYoutubeBusy(true);
+    setYoutubeError("");
     try {
       const { data } = await supabase.auth.getSession();
       const accessToken = data.session?.access_token;
       if (!accessToken) throw new Error("Please sign in again.");
-      const response = await fetch("/api/integrations/youtube/start", { method: "POST", headers: { Authorization: "Bearer " + accessToken } });
-      const result = await response.json() as { url?: string; error?: string };
-      if (!response.ok || !result.url) throw new Error(result.error ?? "Could not start YouTube connection.");
+      const response = await fetch("/api/integrations/youtube/start", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + accessToken },
+      });
+      const result = (await response.json()) as { url?: string; error?: string };
+      if (!response.ok || !result.url)
+        throw new Error(result.error ?? "Could not start YouTube connection.");
       window.location.assign(result.url);
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "YouTube connection failed.");
@@ -145,18 +158,24 @@ function IntegrationsPage() {
   }
 
   async function disconnectYoutube() {
-    setYoutubeBusy(true); setYoutubeError("");
+    setYoutubeBusy(true);
+    setYoutubeError("");
     try {
       const { data } = await supabase.auth.getSession();
       const accessToken = data.session?.access_token;
       if (!accessToken) throw new Error("Please sign in again.");
-      const response = await fetch("/api/integrations/youtube/disconnect", { method: "POST", headers: { Authorization: "Bearer " + accessToken } });
-      const result = await response.json() as { error?: string };
+      const response = await fetch("/api/integrations/youtube/disconnect", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + accessToken },
+      });
+      const result = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(result.error ?? "Could not disconnect YouTube.");
       setYoutubeConnection(null);
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "YouTube disconnect failed.");
-    } finally { setYoutubeBusy(false); }
+    } finally {
+      setYoutubeBusy(false);
+    }
   }
   const visible = useMemo(
     () =>
@@ -308,17 +327,39 @@ function IntegrationsPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
                             <CheckCircle2 className="size-3.5" /> Connected
-                            {youtubeConnection.account_label ? " · " + youtubeConnection.account_label : ""}
+                            {youtubeConnection.account_label
+                              ? " · " + youtubeConnection.account_label
+                              : ""}
                           </span>
-                          <button type="button" disabled={youtubeBusy} onClick={() => void disconnectYoutube()} className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent disabled:opacity-50">Disconnect</button>
+                          <button
+                            type="button"
+                            disabled={youtubeBusy}
+                            onClick={() => void disconnectYoutube()}
+                            className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                          >
+                            Disconnect
+                          </button>
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] text-muted-foreground">Read-only channel access</span>
-                          <button type="button" disabled={youtubeBusy} onClick={() => void connectYoutube()} className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50">{youtubeBusy ? "Connecting…" : "Connect YouTube"}</button>
+                          <span className="text-[11px] text-muted-foreground">
+                            Read-only channel access
+                          </span>
+                          <button
+                            type="button"
+                            disabled={youtubeBusy}
+                            onClick={() => void connectYoutube()}
+                            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                          >
+                            {youtubeBusy ? "Connecting…" : "Connect YouTube"}
+                          </button>
                         </div>
                       )}
-                      {youtubeError && <p role="alert" className="text-xs text-destructive">{youtubeError}</p>}
+                      {youtubeError && (
+                        <p role="alert" className="text-xs text-destructive">
+                          {youtubeError}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <div className="mt-3 flex items-center justify-between">
