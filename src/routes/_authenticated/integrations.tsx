@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Box,
+  Bot,
   CheckCircle2,
   Code2,
   Gamepad2,
@@ -50,6 +51,17 @@ const connectors: Connector[] = [
     icon: Youtube,
     accent: "text-red-500",
     detail: "Read-only YouTube search, channel insights and video metadata.",
+  },
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    description: "Connect ChatGPT to your Lumquo account through a secure remote MCP server.",
+    category: "Web apps",
+    status: "In development",
+    icon: Bot,
+    accent: "text-primary",
+    detail:
+      "Lumquo's read-only MCP tools and hosted consent flow are deployed. OAuth setup and end-to-end connection testing are next.",
   },
   {
     id: "blender",
