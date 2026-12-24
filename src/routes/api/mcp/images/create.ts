@@ -15,7 +15,7 @@ const requestSchema = z.object({
 function createUserClient(request: Request) {
   const url = process.env["SUPABASE_URL"];
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!url || !key || !token || token.split(".").length !== 3) return null;
   const supabase = createClient<Database>(url, key, {
     global: {
@@ -37,7 +37,7 @@ function json(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-const BLOCKED_IMAGE_PROMPT = /\\b(nud(?:e|ity)|naked|nsfw|porn\\w*|sex(?:ual\\w*|ting)?|erotic\\w*|xxx|fetish\\w*|hentai|deepfake|nonconsensual|revenge porn|gore|beheading|dismember\\w*|torture|suicide|self-harm|fake (?:id|passport|license|bank statement)|forged? (?:document|signature)|phishing|scam)\\b/i;
+const BLOCKED_IMAGE_PROMPT = /\b(nud(?:e|ity)|naked|nsfw|porn\w*|sex(?:ual\w*|ting)?|erotic\w*|xxx|fetish\w*|hentai|deepfake|nonconsensual|revenge porn|gore|beheading|dismember\w*|torture|suicide|self-harm|fake (?:id|passport|license|bank statement)|forged? (?:document|signature)|phishing|scam)\b/i;
 
 export const Route = createFileRoute("/api/mcp/images/create")({
   server: {
