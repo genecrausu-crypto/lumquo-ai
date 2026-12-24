@@ -1,48 +1,43 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatPremiumPrice,
-  getPlanConfig,
-  messageAllowance,
-  PLAN_CONFIG,
-  PREMIUM_MONTHLY_PRICE,
-  videoAllowance,
-} from "@/lib/plans";
+import { formatPlanPrice, getPlanConfig, messageAllowance, PLAN_CONFIG, PLAN_FEATURES, resolvePlan, videoAllowance } from "@/lib/plans";
 
 describe("Lumquo plan rules", () => {
-  it("gives the verified owner unlimited daily messages on either plan", () => {
-    expect(messageAllowance("standard", true)).toBeNull();
+  it("does not impose a visible daily chat-message quota on any plan", () => {
+    expect(messageAllowance("standard", false)).toBeNull();
+    expect(messageAllowance("plus", false)).toBeNull();
+    expect(messageAllowance("premium", false)).toBeNull();
     expect(messageAllowance("premium", true)).toBeNull();
   });
-
-  it("keeps daily message quotas for people without the owner role", () => {
-    expect(messageAllowance("standard", false)).toBe(20);
-    expect(messageAllowance("premium", false)).toBe(500);
+  it("defines Free, Plus and Pro at the intended monthly prices", () => {
+    expect(PLAN_CONFIG.standard.monthlyPrice).toBe(0);
+    expect(PLAN_CONFIG.plus.monthlyPrice).toBe(4.99);
+    expect(PLAN_CONFIG.premium.monthlyPrice).toBe(14.99);
+    expect(formatPlanPrice("standard")).toBe("Free");
+    expect(formatPlanPrice("plus")).toBe("$4.99");
+    expect(formatPlanPrice("premium")).toBe("$14.99");
   });
-  it("prices Premium at $11.99 per month", () => {
-    expect(PREMIUM_MONTHLY_PRICE).toBe(11.99);
-    expect(formatPremiumPrice()).toBe("$11.99");
-  });
-
-  it("limits Standard to 20 messages per day", () => {
-    expect(PLAN_CONFIG.standard.dailyMessageLimit).toBe(20);
-  });
-
-  it("limits Premium to 500 messages per day", () => {
-    expect(PLAN_CONFIG.premium.dailyMessageLimit).toBe(500);
-  });
-
-  it("uses deeper reasoning for Premium than Standard", () => {
-    expect(PLAN_CONFIG.standard.reasoningEffort).toBe("low");
+  it("makes Pro strictly more capable than Plus and Free", () => {
+    expect(PLAN_CONFIG.premium.dailyVideoLimit).toBeGreaterThan(PLAN_CONFIG.plus.dailyVideoLimit);
+    expect(PLAN_CONFIG.plus.dailyVideoLimit).toBeGreaterThan(PLAN_CONFIG.standard.dailyVideoLimit);
+    expect(PLAN_CONFIG.premium.maxVideoSeconds).toBeGreaterThan(PLAN_CONFIG.plus.maxVideoSeconds);
+    expect(PLAN_CONFIG.plus.maxVideoSeconds).toBeGreaterThan(PLAN_CONFIG.standard.maxVideoSeconds);
     expect(PLAN_CONFIG.premium.reasoningEffort).toBe("high");
+    expect(PLAN_FEATURES.premium.length).toBeGreaterThan(PLAN_FEATURES.plus.length);
   });
-
-  it("never treats an unknown plan as Premium", () => {
+  it("never treats an unknown plan as paid", () => {
     expect(getPlanConfig("unexpected").id).toBe("standard");
+    expect(resolvePlan({ plan: "unexpected", status: "active", current_period_end: null })).toBe("standard");
   });
-
-  it("gives the owner unlimited daily videos while Standard gets 5 and Premium gets 10", () => {
+  it("only resolves an active, unexpired Plus or Pro subscription", () => {
+    expect(resolvePlan({ plan: "plus", status: "active", current_period_end: null })).toBe("plus");
+    expect(resolvePlan({ plan: "premium", status: "active", current_period_end: null })).toBe("premium");
+    expect(resolvePlan({ plan: "premium", status: "canceled", current_period_end: null })).toBe("standard");
+    expect(resolvePlan(null)).toBe("standard");
+  });
+  it("keeps distinct video allowances across all three plans", () => {
+    expect(videoAllowance("standard", false)).toEqual({ dailyLimit: 5, maxSeconds: 60 });
+    expect(videoAllowance("plus", false)).toEqual({ dailyLimit: 10, maxSeconds: 180 });
+    expect(videoAllowance("premium", false)).toEqual({ dailyLimit: 20, maxSeconds: 480 });
     expect(videoAllowance("standard", true).dailyLimit).toBeNull();
-    expect(videoAllowance("standard", false).dailyLimit).toBe(5);
-    expect(videoAllowance("premium", false).dailyLimit).toBe(10);
   });
 });
