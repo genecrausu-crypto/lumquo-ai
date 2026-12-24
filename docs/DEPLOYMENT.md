@@ -36,6 +36,10 @@ Configure these in the hosting dashboard, not in Git:
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only; privileged |
 | `UPLOAD_HASH_SECRET` | Server only |
 | `STRIPE_SECRET_KEY` | Server only; only when billing is enabled |
+| `OPENROUTER_API_KEY` | Server only; never expose to the browser |
+| `OPENROUTER_CHAT_MODEL` | Server model slug for text and image understanding |
+| `OPENROUTER_VIDEO_MODEL` | Server model slug explicitly supporting video input |
+| `OPENROUTER_IMAGE_MODEL` | Server model slug supporting reference-image editing |
 | `PREMIUM_PRICE_ID` | Server configuration |
 
 The Google OAuth client secret and all AI provider keys must also be stored as server-side encrypted secrets once those integrations are configured.
@@ -85,3 +89,6 @@ Use the OpenRouter base URL `https://openrouter.ai/api/v1` with the server-only 
 - AI video generation: when implemented, use the asynchronous `/videos` job API and a durable job/worker design rather than a long synchronous chat request.
 
 Before enabling each route, discover the current model catalog and supported parameters, compare actual endpoint prices, and set hard provider-side spending limits. A model slug in this document is not a permanent guarantee of capability or price.
+
+
+OpenRouter is configured through the server-only environment variables above. Select model slugs from the live OpenRouter catalog and confirm each model's supported input/output modalities, endpoint compatibility, and price before enabling it. Set an OpenRouter API-key spending limit in the OpenRouter dashboard. Never use a browser-visible `VITE_OPENROUTER_*` variable.
