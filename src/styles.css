@@ -184,3 +184,39 @@
     transform: none !important;
   }
 }
+
+
+/* Shared interaction language across chat and creative workspaces. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+::selection {
+  background: color-mix(in oklch, var(--primary) 32%, transparent);
+  color: var(--foreground);
+}
+a, button, input, textarea, select {
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled), a {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+button:active:not(:disabled) {
+  transform: scale(.985);
+}
+input, textarea {
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+input:focus-visible, textarea:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 16%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  button, a, input, textarea, select {
+    transition-duration: 0.01ms !important;
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
