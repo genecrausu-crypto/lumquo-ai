@@ -266,7 +266,7 @@ export function ChatComposer({
             aria-label="Edit photo"
             aria-pressed={editPhoto}
             disabled={disabled || busy}
-            onClick={() => setEditPhoto((value) => !value)}
+            onClick={() => { setEditPhoto((value) => !value); setCreateImage(false); }}
             className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", editPhoto ? "bg-primary/10 text-primary" : "text-muted-foreground")}
           >
             <ImagePlus className="size-4" />Edit photo
