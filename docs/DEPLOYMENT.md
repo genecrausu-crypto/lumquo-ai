@@ -48,7 +48,7 @@ Configure these in the hosting dashboard, not in Git:
 
 ## Deployment safeguards
 
-- Use an isolated Supabase project for preview deployments. The current Vercel preview deployments are SSO-protected; no production deployment is live.
+- Use the independent Supabase project for all migration deployments. Vercel SSO protection currently covers all deployment targets, including the production alias; the project reports `live: false` and no custom domain or DNS cutover has occurred. Treat any production-target deployment as protected staging until the owner approves launch.
 - Never point an unverified preview deployment at the live Lovable database.
 - Do not connect a production domain or change DNS during initial testing.
 - Keep production and preview secrets separate.
