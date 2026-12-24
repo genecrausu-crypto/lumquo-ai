@@ -22,7 +22,8 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Vercel project: `lumquo-ai`
 - Vercel project ID: `prj_Kb7qZUGSOMqK2JTHR0QlnPBXXiwd`
 - Vercel production branch: `migration/independent-platform`
-- No Vercel deployment exists yet. This is intentional until data, authentication, storage, and runtime configuration are ready.
+- Vercel Functions default region: `fra1` (Frankfurt), aligned with the independent Supabase region.
+- Git-connected preview deployments are being created automatically and are READY; they are SSO-protected. The project still has no live production deployment (`live: false`, deployment target is preview).
 
 ## Completed on the migration branch
 
@@ -35,9 +36,9 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added a server-only OpenRouter adapter for streamed chat and image editing, preserving the existing chat SSE contract, auth checks, quotas, persistence, and private storage behavior.
 - Added tests for OpenRouter streaming, missing-key configuration, and rate-limit classification.
 - Added `.env.example` and removed the tracked `.env` from this branch.
-- Configured Vercel environment variables for Production, Preview, and Development: Supabase URL, publishable key, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden.
+- Configured six Vercel environment variables for Production, Preview, and Development: Supabase URL/publishable key for server and browser, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden. Stripe and OpenRouter credentials are not configured.
 - Added reproducible Supabase SQL migrations under `supabase/migrations/`.
-- CI run for commit `7d44c7f4389afc42645ad9727f47bb7b50401b19`: production build and unit tests passed; lint failed on Prettier formatting issues. Lint remains non-blocking during migration.
+- CI run for commit `6224baa53538b2f3a939df2337e6e74afcf526e0`: production build and unit tests passed; lint failed on Prettier formatting issues. Lint remains non-blocking during migration.
 
 ## Independent Supabase database status
 
@@ -73,7 +74,7 @@ The schema is still empty of user data. No database rows, Auth users, identities
 
 ## Remaining work, in order
 
-1. Inspect and validate the PostgreSQL backup archive; prepare a safe data-only restore plan.
+1. Inspect and validate the PostgreSQL backup archive; prepare a safe Auth + owner-data restore plan.
 2. Restore and verify owner-matching application data in the independent Supabase project, preserving row ownership and references; exclude unmatched records unless their real owners are recovered.
 3. Reconcile Supabase Auth users/identities and configure the owner-controlled Google OAuth client.
 4. Recover the two owner PNG object bytes missing from the supplied archive, then restore only verified private Storage objects and reconcile metadata paths and access policies.
