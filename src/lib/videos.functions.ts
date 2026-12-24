@@ -148,7 +148,7 @@ export type CreateVideoResult = { ok: true } | { ok: false; error: string; upgra
 /** Saves a video drawn in the browser from the person's own script: no AI, nothing to wait for. */
 export const createVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         script: z.string().trim().min(1).max(MAX_SCRIPT_LENGTH),
@@ -202,7 +202,7 @@ export const createVideo = createServerFn({ method: "POST" })
 
 export const deleteVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ context, data }): Promise<{ ok: boolean }> => {
     const { supabase, userId } = context;
     const { data: scenes } = await supabase
