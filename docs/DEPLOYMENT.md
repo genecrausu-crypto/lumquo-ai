@@ -60,12 +60,13 @@ The migration branch now calls Supabase Auth directly for Google sign-in; it no 
 
 When the independent Supabase project is ready:
 
-1. In Supabase, open Authentication → Providers → Google and enable Google.
-2. Create or select an owner-controlled Google OAuth client in Google Cloud.
-3. Copy the Supabase project's OAuth callback URL shown by the Google provider settings into the Google OAuth client's Authorized redirect URIs. This is the Supabase Auth callback endpoint, not the Lumquo site URL.
-4. In Supabase Authentication → URL Configuration, set the Site URL to the independent deployment's base URL.
-5. Add the exact Lumquo deployment URL (including the root path) to the Redirect URLs allowlist. Add any preview URLs only if they are needed for testing.
-6. Keep the Google client secret in Supabase's provider settings; do not put it in Git or a VITE_ variable.
+1. In Google Cloud Console → Google Auth Platform → Clients, create an OAuth client of type **Web application** under an account you control.
+2. Add the current stable Vercel branch URL `https://lumquo-ai-git-migration-independent-platform-genecrausu-3414.vercel.app` under **Authorized JavaScript origins**. Add `http://localhost:3000` only if you will test locally; remove it from the production client if it is not needed.
+3. Add this exact URL under **Authorized redirect URIs**: `https://kmpiqiofyqbdstzonpce.supabase.co/auth/v1/callback`. This is the Supabase Auth callback, not the Lumquo site URL.
+4. Copy the Google **Client ID** and **Client secret**. In Supabase → Authentication → Providers → Google, enable Google and enter both values. Keep the secret in Supabase only; never put it in Git, a `VITE_` variable, or chat.
+5. In Supabase → Authentication → URL Configuration, set the **Site URL** to `https://lumquo-ai-git-migration-independent-platform-genecrausu-3414.vercel.app`.
+6. Add `https://lumquo-ai-git-migration-independent-platform-genecrausu-3414.vercel.app/` to the **Redirect URLs** allowlist. The app uses `window.location.origin + "/"` as its OAuth `redirectTo`, so add other preview origins only when testing those exact URLs. Before launch, replace the Site URL and allowlist entry with the approved custom domain.
+7. Do not configure production OAuth against the old Lovable site. The Google client and Supabase provider must both belong to the owner's accounts.
 
 The app currently uses the browser Supabase client with the standard browser OAuth redirect flow and persistent browser session storage. The existing server-function middleware attaches the user's access token to protected requests; server middleware validates it with Supabase before exposing the user ID and claims.
 
