@@ -126,3 +126,13 @@ Current gateway usage is limited to:
 The existing client expects a small SSE event contract (`response.output_text.delta`, `lumquo.photo`, `vela.error`, and `vela.completed`). Preserve that contract while replacing the server-side gateway implementation. The replacement must explicitly handle image input, video input, aborts, rate limits, provider errors, and photo-edit outputs. Do not silently downgrade video analysis or claim a video was viewed if the chosen provider cannot process it.
 
 No AI provider or API key has been selected for the independent deployment yet. Do not enable billable model calls until the owner selects a provider and configures its server-side key.
+
+
+
+### AI gateway decision — 24 December 2026
+
+- Selected OpenRouter as the initial server-side AI gateway.
+- Keep the provider adapter modular so specialist direct-provider integrations can be added when required.
+- Before implementation is enabled, verify the chosen model's supported input modalities, endpoint parameters, streaming behavior, and current price.
+- Preserve the existing chat SSE contract and all auth, quota, attachment, and persistence checks.
+- Do not provision a key, run paid inference, or enable public model calls until the owner has configured credentials and approved spending limits.
