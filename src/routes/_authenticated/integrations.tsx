@@ -34,7 +34,7 @@ type Connector = {
   name: string;
   description: string;
   category: Exclude<Category, "All">;
-  status: "In development" | "Planned";
+  status: "Available" | "In development" | "Planned";
   icon: typeof Youtube;
   accent: string;
   detail: string;
@@ -44,12 +44,12 @@ const connectors: Connector[] = [
   {
     id: "youtube",
     name: "YouTube",
-    description: "Research videos, summarize channels and work with your own uploads.",
+    description: "Search videos, explore your channel and inspect public video details.",
     category: "Web apps",
-    status: "In development",
+    status: "Available",
     icon: Youtube,
     accent: "text-red-500",
-    detail: "Secure Google OAuth, channel permissions and video metadata tools.",
+    detail: "Read-only YouTube search, channel insights and video metadata.",
   },
   {
     id: "blender",
@@ -105,7 +105,7 @@ const connectors: Connector[] = [
 ];
 const categories: Category[] = ["All", "Web apps", "Desktop apps", "Developer tools"];
 
-function IntegrationsPage() {
+type YouTubeSearchItem = { id: string; title: string; description: string; channelTitle: string; publishedAt: string | null; thumbnail: string | null; url: string };\ntype YouTubeVideoDetails = { title: string; description: string; channelTitle: string; duration: string | null; statistics: { views: string | null; likes: string | null; comments: string | null }; url: string };\ntype YouTubeChannel = { title: string; description: string; thumbnail: string | null; url: string; statistics: { views: string; subscribers: string | null; videos: string } };\n\nfunction IntegrationsPage() {
   const [category, setCategory] = useState<Category>("All");
   const [search, setSearch] = useState("");
   const [youtubeConnection, setYoutubeConnection] = useState<{
@@ -113,7 +113,7 @@ function IntegrationsPage() {
     account_label: string | null;
   } | null>(null);
   const [youtubeBusy, setYoutubeBusy] = useState(false);
-  const [youtubeError, setYoutubeError] = useState("");
+  const [youtubeError, setYoutubeError] = useState("");\n  const [youtubeQuery, setYoutubeQuery] = useState("");\n  const [youtubeResults, setYoutubeResults] = useState<YouTubeSearchItem[]>([]);\n  const [youtubeChannel, setYoutubeChannel] = useState<YouTubeChannel | null>(null);\n  const [youtubeDetails, setYoutubeDetails] = useState<Record<string, YouTubeVideoDetails>>({});\n  const [youtubeLoading, setYoutubeLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,6 +135,62 @@ function IntegrationsPage() {
       cancelled = true;
     };
   }, []);
+
+  async function youtubeData(params: Record<string, string>) {
+    const { data } = await supabase.auth.getSession();
+    const accessToken = data.session?.access_token;
+    if (!accessToken) throw new Error("Please sign in again.");
+    const query = new URLSearchParams(params);
+    const response = await fetch("/api/integrations/youtube/data?" + query.toString(), {
+      headers: { Authorization: "Bearer " + accessToken },
+      cache: "no-store",
+    });
+    const result = await response.json() as Record<string, unknown>;
+    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "YouTube request failed.");
+    return result;
+  }
+
+  async function searchYoutube() {
+    if (youtubeQuery.trim().length < 2) {
+      setYoutubeError("Enter at least 2 characters to search.");
+      return;
+    }
+    setYoutubeLoading(true);
+    setYoutubeError("");
+    try {
+      const result = await youtubeData({ action: "search", q: youtubeQuery.trim() });
+      setYoutubeResults(Array.isArray(result.items) ? result.items as YouTubeSearchItem[] : []);
+    } catch (error) {
+      setYoutubeError(error instanceof Error ? error.message : "YouTube search failed.");
+    } finally {
+      setYoutubeLoading(false);
+    }
+  }
+
+  async function loadYoutubeChannel() {
+    setYoutubeLoading(true);
+    setYoutubeError("");
+    try {
+      setYoutubeChannel(await youtubeData({ action: "channel" }) as unknown as YouTubeChannel);
+    } catch (error) {
+      setYoutubeError(error instanceof Error ? error.message : "Could not load your channel.");
+    } finally {
+      setYoutubeLoading(false);
+    }
+  }
+
+  async function loadYoutubeVideo(id: string) {
+    setYoutubeLoading(true);
+    setYoutubeError("");
+    try {
+      const detail = await youtubeData({ action: "video", id }) as unknown as YouTubeVideoDetails;
+      setYoutubeDetails((current) => ({ ...current, [id]: detail }));
+    } catch (error) {
+      setYoutubeError(error instanceof Error ? error.message : "Could not load video details.");
+    } finally {
+      setYoutubeLoading(false);
+    }
+  }
 
   async function connectYoutube() {
     setYoutubeBusy(true);
@@ -359,6 +415,82 @@ function IntegrationsPage() {
                         <p role="alert" className="text-xs text-destructive">
                           {youtubeError}
                         </p>
+                      )}
+                      {youtubeConnection && (
+                        <div className="mt-4 space-y-3 border-t border-border/70 pt-4">
+                          <form
+                            className="flex gap-2"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              void searchYoutube();
+                            }}
+                          >
+                            <Input
+                              value={youtubeQuery}
+                              onChange={(event) => setYoutubeQuery(event.target.value)}
+                              placeholder="Search YouTube videos…"
+                              aria-label="Search YouTube videos"
+                              className="min-w-0 text-xs"
+                            />
+                            <button
+                              type="submit"
+                              disabled={youtubeLoading || youtubeQuery.trim().length < 2}
+                              className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+                            >
+                              {youtubeLoading ? "Loading…" : "Search"}
+                            </button>
+                          </form>
+                          <button
+                            type="button"
+                            onClick={() => void loadYoutubeChannel()}
+                            disabled={youtubeLoading}
+                            className="w-full rounded-lg border border-border px-3 py-2 text-xs font-medium transition-colors hover:bg-accent disabled:opacity-50"
+                          >
+                            View my channel insights
+                          </button>
+                          {youtubeChannel && (
+                            <div className="rounded-xl border border-border bg-background/70 p-3">
+                              <div className="flex items-center gap-3">
+                                {youtubeChannel.thumbnail && <img src={youtubeChannel.thumbnail} alt="" className="size-10 rounded-full object-cover" />}
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold">{youtubeChannel.title}</p>
+                                  <a href={youtubeChannel.url} target="_blank" rel="noreferrer" className="text-[11px] text-primary hover:underline">Open channel ↗</a>
+                                </div>
+                              </div>
+                              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                                <div><p className="text-sm font-semibold tabular-nums">{Number(youtubeChannel.statistics.views).toLocaleString()}</p><p className="text-[10px] text-muted-foreground">Views</p></div>
+                                <div><p className="text-sm font-semibold tabular-nums">{youtubeChannel.statistics.subscribers ? Number(youtubeChannel.statistics.subscribers).toLocaleString() : "Hidden"}</p><p className="text-[10px] text-muted-foreground">Subscribers</p></div>
+                                <div><p className="text-sm font-semibold tabular-nums">{Number(youtubeChannel.statistics.videos).toLocaleString()}</p><p className="text-[10px] text-muted-foreground">Videos</p></div>
+                              </div>
+                            </div>
+                          )}
+                          {youtubeResults.length > 0 && (
+                            <div className="space-y-3">
+                              <p className="text-[11px] font-semibold text-muted-foreground">{youtubeResults.length} search results</p>
+                              {youtubeResults.map((video) => (
+                                <div key={video.id} className="rounded-xl border border-border bg-background/70 p-2.5">
+                                  <div className="flex gap-3">
+                                    {video.thumbnail && <img src={video.thumbnail} alt="" className="h-16 w-28 shrink-0 rounded-lg object-cover" />}
+                                    <div className="min-w-0 flex-1">
+                                      <a href={video.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-xs font-semibold hover:text-primary">{video.title}</a>
+                                      <p className="mt-1 truncate text-[10px] text-muted-foreground">{video.channelTitle}</p>
+                                      <button type="button" onClick={() => void loadYoutubeVideo(video.id)} disabled={youtubeLoading} className="mt-2 text-[10px] font-semibold text-primary hover:underline">View details</button>
+                                    </div>
+                                  </div>
+                                  {youtubeDetails[video.id] && (
+                                    <div className="mt-3 border-t border-border/70 pt-2 text-[11px] leading-5 text-muted-foreground">
+                                      <p>{youtubeDetails[video.id].duration ? "Duration: " + youtubeDetails[video.id].duration + " · " : ""}{youtubeDetails[video.id].statistics.views ? Number(youtubeDetails[video.id].statistics.views).toLocaleString() + " views" : "View count unavailable"}</p>
+                                      <p className="mt-1 line-clamp-4 whitespace-pre-wrap">{youtubeDetails[video.id].description}</p>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {!youtubeResults.length && youtubeQuery.trim().length >= 2 && (
+                            <p className="text-[11px] text-muted-foreground">Search for a topic to see matching videos here.</p>
+                          )}
+                        </div>
                       )}
                     </div>
                   ) : (
