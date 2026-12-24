@@ -64,3 +64,12 @@ When the independent Supabase project is ready:
 The app currently uses the browser Supabase client with the standard browser OAuth redirect flow and persistent browser session storage. The existing server-function middleware attaches the user's access token to protected requests; server middleware validates it with Supabase before exposing the user ID and claims.
 
 This migration does not copy existing Supabase Auth users or Google identities. Auth-user continuity must be verified separately during the database migration; do not assume that a public-schema database restore preserves Auth identities or existing browser sessions.
+
+
+## AI provider decision
+
+OpenRouter is the selected initial AI gateway for Lumquo. It provides one server-side API key and a common API surface for text, multimodal inputs, image generation/editing, and video generation. This keeps the first integration manageable while allowing provider/model selection to evolve by capability.
+
+The integration must remain modular: video understanding, image editing, and long-running video generation may use different model slugs or dedicated provider adapters when compatibility or reliability requires it. Do not assume every model supports every modality; check model capabilities and endpoint-specific parameters before enabling a feature.
+
+No OpenRouter key or model has been provisioned yet. Do not make live model calls or incur inference charges until the owner configures the key and approves the model choices and spend limits. Free model availability is not a guarantee of stable capacity or free image/video generation.
