@@ -9,6 +9,16 @@ import { AnimatedPlayer } from "@/components/animated-player";
 import { ScenePlayer } from "@/components/scene-player";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { MAX_SCRIPT_LENGTH, parseScript, sceneSeconds, scriptProblem } from "@/lib/animated-video";
@@ -44,6 +54,7 @@ function VideoStudioPage() {
   const [style, setStyle] = useState<VideoStyleId>(VIDEO_STYLES[0].id);
   const [formError, setFormError] = useState<string | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [videoToDelete, setVideoToDelete] = useState<VideoItem | null>(null);
 
   const studio = useQuery({ queryKey: ["videos"], queryFn: () => load() });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["videos"] });
@@ -65,7 +76,12 @@ function VideoStudioPage() {
   });
   const deleteMutation = useMutation({
     mutationFn: (id: string) => remove({ data: { id } }),
-    onSuccess: () => void refresh(),
+    onSuccess: () => {
+      setVideoToDelete(null);
+      void refresh();
+      toast.success("Video deleted.");
+    },
+    onError: () => toast.error("The video couldn’t be deleted. Please try again."),
   });
 
   const data = studio.data;
@@ -229,13 +245,37 @@ function VideoStudioPage() {
                   key={video.id}
                   video={video}
                   deleting={deleteMutation.isPending && deleteMutation.variables === video.id}
-                  onDelete={() => deleteMutation.mutate(video.id)}
+                  onDelete={() => setVideoToDelete(video)}
                 />
               ))}
             </div>
           )}
         </section>
       </div>
+      <AlertDialog open={videoToDelete !== null} onOpenChange={(open) => {
+        if (!open && !deleteMutation.isPending) setVideoToDelete(null);
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this video?</AlertDialogTitle>
+            <AlertDialogDescription>
+              “{videoToDelete?.title}” will be permanently deleted. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (videoToDelete) deleteMutation.mutate(videoToDelete.id);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteMutation.isPending ? "Deleting…" : "Delete video"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <UpgradeDialog open={upgradeOpen} onOpenChange={setUpgradeOpen} plan={plan} />
     </main>
   );
