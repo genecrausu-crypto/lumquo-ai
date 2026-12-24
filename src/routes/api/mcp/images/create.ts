@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { getAccess } from "@/lib/access.server";
-import { generateImageWithOpenRouter, OpenRouterError } from "@/lib/openrouter.server";
+import { generateImageWithCloudflare, generateImageWithOpenRouter, OpenRouterError } from "@/lib/openrouter.server";
 import { uploadAllowance, UPLOAD_WINDOW_DAYS } from "@/lib/upload-rules";
 import { fingerprintFromHeaders, freeUploadsUsed, UPLOAD_BUCKET } from "@/lib/uploads.server";
 
@@ -64,7 +64,11 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         const fingerprint = await fingerprintFromHeaders((name) => request.headers.get(name));
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const id = crypto.randomUUID();
-        const path = `${userId}/${id}.png`;
+        const useCloudflare = Boolean(process.env["CLOUDFLARE_ACCOUNT_ID"]?.trim() && process.env["CLOUDFLARE_API_TOKEN"]?.trim());
+        const extension = useCloudflare ? "jpg" : "png";
+        const mediaType = useCloudflare ? "image/jpeg" : "image/png";
+        const fileName = `lumquo-generated-image.${extension}`;
+        const path = `${userId}/${id}.${extension}`;
         const plan = access.isOwner ? "owner" : access.plan;
 
         // Reserve an image slot before calling the provider to prevent parallel requests
@@ -73,8 +77,8 @@ export const Route = createFileRoute("/api/mcp/images/create")({
           id,
           user_id: userId,
           kind: "photo",
-          name: "lumquo-generated-image.png",
-          media_type: "image/png",
+          name: fileName,
+          media_type: mediaType,
           size_bytes: 0,
           storage_path: path,
           plan,
@@ -118,12 +122,13 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         }
 
         try {
-          const bytes = await generateImageWithOpenRouter({
+          const generateImage = useCloudflare ? generateImageWithCloudflare : generateImageWithOpenRouter;
+          const bytes = await generateImage({
             prompt: `Create one original, high-quality image from this user prompt. Make the composition clear, visually coherent, and polished. Do not add captions, watermarks, logos, or signatures unless the user specifically asks for text as part of the artwork. Prompt: ${input.prompt}. Follow applicable safety rules; do not create sexual or exploitative content, non-consensual intimate imagery, graphic violence, fraudulent documents, or deceptive impersonations.`,
             signal: request.signal,
           });
           const { error: uploadError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
-            .upload(path, bytes, { contentType: "image/png", upsert: false });
+            .upload(path, bytes, { contentType: mediaType, upsert: false });
           if (uploadError) throw new Error("The generated image could not be saved.");
           const { error: updateError } = await supabaseAdmin.from("chat_uploads")
             .update({ size_bytes: bytes.byteLength })
@@ -136,14 +141,15 @@ export const Route = createFileRoute("/api/mcp/images/create")({
             success: true,
             image: {
               id,
-              name: "lumquo-generated-image.png",
-              media_type: "image/png",
+              name: fileName,
+              media_type: mediaType,
               size_bytes: bytes.byteLength,
               url: signed.signedUrl,
               expires_in_seconds: 7200,
             },
             plan: access.plan,
             allowance: allowance === null ? "unlimited" : allowance,
+            provider: useCloudflare ? "cloudflare-workers-ai-flux-schnell" : "openrouter",
             message: "The image was generated and saved to the authenticated Lumquo account. It used the normal photo allowance.",
           }, 201);
         } catch (error) {
