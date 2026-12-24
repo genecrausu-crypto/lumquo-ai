@@ -52,24 +52,22 @@ export const Route = createFileRoute("/api/integrations/youtube/callback")({
           }
 
           const admin = createIntegrationAdmin();
-          const { error } = await admin
-            .from("integration_connections")
-            .upsert(
-              {
-                user_id: userId,
-                provider: "youtube",
-                status: "connected",
-                account_label: channel.snippet?.title ?? "YouTube channel",
-                external_account_id: channel.id,
-                scopes: credentials.scope.split(" "),
-                encrypted_credentials: encryptCredentials(credentials),
-                credential_key_version: 1,
-                metadata: { channel_id: channel.id },
-                connected_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              },
-              { onConflict: "user_id,provider,external_account_id" },
-            );
+          const { error } = await admin.from("integration_connections").upsert(
+            {
+              user_id: userId,
+              provider: "youtube",
+              status: "connected",
+              account_label: channel.snippet?.title ?? "YouTube channel",
+              external_account_id: channel.id,
+              scopes: credentials.scope.split(" "),
+              encrypted_credentials: encryptCredentials(credentials),
+              credential_key_version: 1,
+              metadata: { channel_id: channel.id },
+              connected_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id,provider,external_account_id" },
+          );
           if (error) throw error;
           return finish(origin, "connected");
         } catch (error) {
