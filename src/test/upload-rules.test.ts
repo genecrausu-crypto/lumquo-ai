@@ -9,14 +9,15 @@ import {
 } from "@/lib/upload-rules";
 
 describe("chat upload rules", () => {
-  it("gives the free plan 8 photos and 8 videos every 3 days", () => {
+  it("gives Free 8 and Plus 24 photos and videos every 3 days", () => {
     expect(FREE_UPLOADS_PER_WINDOW).toBe(8);
     expect(UPLOAD_WINDOW_DAYS).toBe(3);
     expect(uploadAllowance("standard", false)).toBe(8);
+    expect(uploadAllowance("plus", false)).toBe(24);
     expect(uploadsLeft(8, 3)).toBe(5);
     expect(uploadsLeft(8, 11)).toBe(0);
   });
-  it("gives Premium and the owner unlimited uploads", () => {
+  it("gives Pro and the owner unlimited uploads", () => {
     expect(uploadAllowance("premium", false)).toBeNull();
     expect(uploadAllowance("standard", true)).toBeNull();
     expect(uploadsLeft(null, 500)).toBeNull();
