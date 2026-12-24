@@ -61,7 +61,10 @@ export async function getYouTubeChatContext(request: Request, prompt: string) {
     );
   const searchMatch =
     prompt.match(
-      /\b(?:search|find|look up|show me)\s+(?:for\s+)?(?:on\s+)?youtube\s+(?:for\s+)?(.+)/i,
+      /\b(?:search|find|look up|show me|recommend)(?:\s+me)?\s+(?:some\s+)?(?:videos?\s+)?(?:on\s+)?youtube\s+(?:for|about)?\s*(.+)/i,
+    ) ??
+    prompt.match(
+      /\b(?:search|find|look up|show me|recommend)(?:\s+me)?\s+(?:some\s+)?(?:videos?|tutorials?)\s+(?:about|for)\s+(.+?)(?:\s+on\s+youtube)?[?.!]*$/i,
     ) ??
     prompt.match(/\b(?:youtube|youtube videos?)\s+(?:search|search for|about)\s+(.+)/i);
 
