@@ -147,10 +147,9 @@ export function decryptCredentials(value: string | Uint8Array): YouTubeCredentia
   }
   const decipher = createDecipheriv("aes-256-gcm", keyBytes(), payload.subarray(1, 13));
   decipher.setAuthTag(payload.subarray(13, 29));
-  const json = Buffer.concat([
-    decipher.update(payload.subarray(29)),
-    decipher.final(),
-  ]).toString("utf8");
+  const json = Buffer.concat([decipher.update(payload.subarray(29)), decipher.final()]).toString(
+    "utf8",
+  );
   return JSON.parse(json) as YouTubeCredentials;
 }
 
