@@ -4,7 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowDown,
-  ArrowLeft,
+  MessageSquare,
+  Clapperboard,
+  Scissors,
   ArrowUp,
   Download,
   Film,
@@ -181,37 +183,38 @@ function EditorPage() {
 
   return (
     <main className="min-h-dvh bg-background">
-      <header className="mx-auto flex h-20 max-w-5xl items-center justify-between gap-4 px-5 sm:px-8">
+      <header className="sticky top-0 z-30 mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-4 border-b border-border/60 bg-background/85 px-5 backdrop-blur-xl sm:px-8">
         <Link to="/" aria-label="Lumquo home">
           <LumquoLogo />
         </Link>
-        <div className="flex gap-2">
-          <Button asChild variant="ghost" size="sm" className="rounded-full">
-            <Link to="/videos">Video studio</Link>
-          </Button>
-          <Button asChild variant="outline" size="sm" className="rounded-full">
-            <Link to="/chat">
-              <ArrowLeft className="size-3.5" /> Back to chat
-            </Link>
-          </Button>
-        </div>
+        <nav aria-label="Workspace navigation" className="flex items-center gap-1 rounded-xl border border-border/70 bg-card/70 p-1">
+          <Link to="/chat" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+            <MessageSquare className="size-3.5" /><span className="hidden sm:inline">Chat</span>
+          </Link>
+          <Link to="/videos" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+            <Clapperboard className="size-3.5" /><span className="hidden sm:inline">Studio</span>
+          </Link>
+          <Link to="/editor" aria-current="page" className="flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary">
+            <Scissors className="size-3.5" /><span className="hidden sm:inline">Editor</span>
+          </Link>
+        </nav>
       </header>
 
-      <div className="mx-auto max-w-5xl px-5 pb-24 sm:px-8">
-        <section className="pt-6 text-center sm:pt-10">
+      <div className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
+        <section className="pt-9 sm:pt-12">
           <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-primary">
             Video editor · free
           </p>
           <h1 className="mt-4 font-display text-4xl tracking-[-0.025em] sm:text-5xl">
             Cut it <em className="font-normal text-primary">your way.</em>
           </h1>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-muted-foreground">
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
             Trim and join your clips, add photos, text and music. Everything happens on your device:
             nothing is uploaded and no AI is involved.
           </p>
         </section>
 
-        <section className="mt-8 rounded-2xl border border-border bg-card p-5">
+        <section className="mt-8 rounded-2xl border border-border/80 bg-card/90 p-5 shadow-xl shadow-black/10">
           <h2 className="font-display text-2xl">Your Lumquo videos</h2>
           <p className="mt-2 text-xs leading-5 text-muted-foreground">
             Add a saved story as editable scenes. Trim, reorder, change text, and add music.
@@ -236,7 +239,7 @@ function EditorPage() {
           }
         </section>
 
-        <section className="mt-8 overflow-hidden rounded-3xl border border-border bg-card shadow-xl">
+        <section className="mt-8 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xl shadow-black/10">
           <div className="relative">
             <canvas
               ref={canvas}
