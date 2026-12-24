@@ -23,7 +23,7 @@ The Library also contains a complete JSON data export with the same table famili
 
 - The Auth user CSV is a metadata export; it does not include an encrypted password hash or the complete set of Supabase Auth columns.
 - The identity CSV is also a partial export and does not provide the full identity record required for a faithful Auth restore.
-- The custom-format PostgreSQL backup is therefore still the preferred source for restoring Auth data and preserving the original user UUID and Google identity. The backup file is available in the user's Library and has been materialized in the working environment; the current execution container does not include `pg_restore`, so its archive TOC remains unread.
+- The custom-format PostgreSQL backup is therefore still the preferred source for inspecting whether the original Auth user and Google identity can be recovered. The backup file is available in the user's Library and has been materialized in the working environment. A printable-string inspection identifies archive entries for `auth.users`, `auth.identities`, and the public application tables, but this is not a formal `pg_restore --list` inspection and does not prove which rows are present. The archive reports PostgreSQL 18.7 as its source server, while the independent destination currently runs PostgreSQL 17.12.0.012; this major-version difference is an additional reason not to restore managed Auth tables blindly. The current execution container does not include `pg_restore`, so the archive TOC and data payloads remain unread.
 - Do not create a replacement Auth user and silently attach the old rows to it. If the backup cannot restore Auth safely, pause and choose an explicit UUID-mapping and Google-login recovery plan.
 
 ## Storage file discrepancy
