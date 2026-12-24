@@ -22,6 +22,7 @@ export function AnimatedPlayer({
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [voice, setVoice] = useState(true);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const current = Math.min(index, scenes.length - 1);
   const scene = scenes[current];
   const narration = scene?.narration ?? "";
@@ -35,19 +36,40 @@ export function AnimatedPlayer({
     return () => window.removeEventListener(PLAY_EVENT, stop);
   }, [id]);
 
-  // Narration: each scene starts from its beginning whenever its narration starts.
+  // Load installed browser voices; prefer a natural/online voice in the browser language.
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    const synth = window.speechSynthesis;
+    const refresh = () => setAvailableVoices(synth.getVoices());
+    refresh();
+    synth.addEventListener("voiceschanged", refresh);
+    return () => synth.removeEventListener("voiceschanged", refresh);
+  }, []);
+
+  // Narration: use the best installed voice available on this device.
   useEffect(() => {
     if (!playing) return;
     elapsed.current = 0;
     const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
     if (!voice || !synth) return;
     const line = new SpeechSynthesisUtterance(narration);
+    const language = navigator.language.split("-")[0]?.toLowerCase();
+    const ranked = [...availableVoices].sort((left, right) => {
+      const score = (item: SpeechSynthesisVoice) =>
+        (/(natural|neural|online|enhanced|premium)/i.test(item.name) ? 4 : 0) +
+        (language && item.lang.toLowerCase().startsWith(language) ? 2 : 0) +
+        (item.default ? 1 : 0);
+      return score(right) - score(left);
+    });
+    if (ranked[0]) line.voice = ranked[0];
+    line.rate = 0.96;
+    line.pitch = 1.02;
     synth.cancel();
     synth.speak(line);
     return () => {
       synth.cancel();
     };
-  }, [playing, current, voice, narration]);
+  }, [playing, current, voice, narration, availableVoices]);
 
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d");
