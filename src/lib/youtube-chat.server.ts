@@ -3,35 +3,68 @@ import { getYouTubeConnection, youtubeApi } from "@/lib/youtube-api.server";
 type SearchResponse = {
   items?: Array<{
     id?: { videoId?: string };
-    snippet?: { title?: string; description?: string; channelTitle?: string; publishedAt?: string };
+    snippet?: {
+      title?: string;
+      description?: string;
+      channelTitle?: string;
+      publishedAt?: string;
+    };
   }>;
 };
+
 type ChannelResponse = {
   items?: Array<{
     id?: string;
-    snippet?: { title?: string; description?: string; customUrl?: string };
-    statistics?: { viewCount?: string; subscriberCount?: string; videoCount?: string; hiddenSubscriberCount?: boolean };
+    snippet?: {
+      title?: string;
+      description?: string;
+      customUrl?: string;
+    };
+    statistics?: {
+      viewCount?: string;
+      subscriberCount?: string;
+      videoCount?: string;
+      hiddenSubscriberCount?: boolean;
+    };
   }>;
 };
+
 type VideoResponse = {
   items?: Array<{
     id?: string;
-    snippet?: { title?: string; description?: string; channelTitle?: string; publishedAt?: string };
+    snippet?: {
+      title?: string;
+      description?: string;
+      channelTitle?: string;
+      publishedAt?: string;
+    };
     contentDetails?: { duration?: string };
-    statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
+    statistics?: {
+      viewCount?: string;
+      likeCount?: string;
+      commentCount?: string;
+    };
   }>;
 };
 
 function safeText(value: string | undefined, max = 900) {
-  return (value ?? "").replace(/[\u0000-\u001f]/g, " ").slice(0, max);
+  return (value ?? "").replace(/\s+/g, " ").slice(0, max);
 }
 
 export async function getYouTubeChatContext(request: Request, prompt: string) {
-  const videoId = prompt.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/)?.[1];
-  const channelIntent = /\b(my|our)\s+(youtube\s+)?channel\b|\b(channel|subscriber|views?)\s+(stats|statistics|insights)\b/i.test(prompt);
+  const videoId = prompt.match(
+    /(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/,
+  )?.[1];
+  const channelIntent =
+    /\b(my|our)\s+(youtube\s+)?channel\b|\b(channel|subscriber|views?)\s+(stats|statistics|insights)\b/i.test(
+      prompt,
+    );
   const searchMatch =
-    prompt.match(/\b(?:search|find|look up|show me)\s+(?:for\s+)?(?:on\s+)?youtube\s+(?:for\s+)?(.+)/i) ??
+    prompt.match(
+      /\b(?:search|find|look up|show me)\s+(?:for\s+)?(?:on\s+)?youtube\s+(?:for\s+)?(.+)/i,
+    ) ??
     prompt.match(/\b(?:youtube|youtube videos?)\s+(?:search|search for|about)\s+(.+)/i);
+
   if (!videoId && !channelIntent && !searchMatch) return null;
 
   let connection;
@@ -39,7 +72,7 @@ export async function getYouTubeChatContext(request: Request, prompt: string) {
     connection = await getYouTubeConnection(request);
   } catch (error) {
     if (error instanceof Response && error.status === 409) {
-      return "YouTube isn't connected to this Lumquo account yet. The user should connect it from Integrations first.";
+      return "YouTube isn't connected to this Lumquo account yet. Connect it from Integrations first.";
     }
     throw error;
   }
@@ -51,8 +84,9 @@ export async function getYouTubeChatContext(request: Request, prompt: string) {
     });
     const video = result.items?.[0];
     if (!video) return "YouTube lookup: no public video was found for that URL.";
+
     return [
-      "YouTube API result for the user's requested video (metadata only; not a transcript or a watch of the video):",
+      "YouTube API result for the requested video (metadata only; not a transcript or a watch of the video):",
       JSON.stringify({
         id: video.id,
         title: safeText(video.snippet?.title),
@@ -75,7 +109,10 @@ export async function getYouTubeChatContext(request: Request, prompt: string) {
       mine: "true",
     });
     const channel = result.items?.[0];
-    if (!channel?.id) return "The connected Google account does not currently have a YouTube channel.";
+    if (!channel?.id) {
+      return "The connected Google account does not currently have a YouTube channel.";
+    }
+
     return [
       "YouTube API result for the user's connected channel:",
       JSON.stringify({
@@ -83,7 +120,9 @@ export async function getYouTubeChatContext(request: Request, prompt: string) {
         description: safeText(channel.snippet?.description, 1200),
         customUrl: channel.snippet?.customUrl,
         views: channel.statistics?.viewCount,
-        subscribers: channel.statistics?.hiddenSubscriberCount ? "hidden" : channel.statistics?.subscriberCount,
+        subscribers: channel.statistics?.hiddenSubscriberCount
+          ? "hidden"
+          : channel.statistics?.subscriberCount,
         videos: channel.statistics?.videoCount,
         url: `https://www.youtube.com/channel/${channel.id}`,
       }),
@@ -93,6 +132,7 @@ export async function getYouTubeChatContext(request: Request, prompt: string) {
 
   const query = searchMatch?.[1]?.trim().replace(/[?.!]+$/, "").slice(0, 120);
   if (!query || query.length < 2) return null;
+
   const result = await youtubeApi<SearchResponse>(connection.credentials, "search", {
     part: "snippet",
     type: "video",
@@ -104,15 +144,18 @@ export async function getYouTubeChatContext(request: Request, prompt: string) {
     const id = item.id?.videoId;
     const snippet = item.snippet;
     return id && snippet
-      ? [{
-          title: safeText(snippet.title),
-          description: safeText(snippet.description, 500),
-          channel: safeText(snippet.channelTitle),
-          publishedAt: snippet.publishedAt,
-          url: `https://www.youtube.com/watch?v=${id}`,
-        }]
+      ? [
+          {
+            title: safeText(snippet.title),
+            description: safeText(snippet.description, 500),
+            channel: safeText(snippet.channelTitle),
+            publishedAt: snippet.publishedAt,
+            url: `https://www.youtube.com/watch?v=${id}`,
+          },
+        ]
       : [];
   });
+
   return [
     `YouTube search results for: ${query}`,
     JSON.stringify(items),
