@@ -15,7 +15,7 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Lumquo — Your space to think" },
       {
         property: "og:description",
-        content: "Thoughtful AI conversations, private saved chats, and deeper Premium reasoning.",
+        content: "Thoughtful AI conversations, private saved chats, and deeper Pro reasoning.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
