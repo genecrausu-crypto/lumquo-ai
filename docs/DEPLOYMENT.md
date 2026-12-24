@@ -92,3 +92,17 @@ Before enabling each route, discover the current model catalog and supported par
 
 
 OpenRouter is configured through the server-only environment variables above. Select model slugs from the live OpenRouter catalog and confirm each model's supported input/output modalities, endpoint compatibility, and price before enabling it. Set an OpenRouter API-key spending limit in the OpenRouter dashboard. Never use a browser-visible `VITE_OPENROUTER_*` variable.
+
+
+## Initial model defaults
+
+The current cost-conscious starting choices are:
+
+| Capability | Model | Published OpenRouter pricing |
+| --- | --- | --- |
+| Standard chat and video understanding | `meta/muse-glimmer-1.5` | $0.30/M input tokens; $1.20/M output tokens |
+| Photo editing | `meta/muse-image-2` | $0.01 per image |
+
+Muse Glimmer 1.5 accepts text, image, and video input. Muse Image 2 accepts reference images for image editing. These are starting defaults, not permanent commitments: re-check model availability, quality, provider reliability, and pricing before production launch. Premium currently uses the same chat model with the app's higher reasoning effort and output-token allowance; a more expensive premium-only model should be added only after the subscription economics and usage caps are reviewed.
+
+Do not infer that a model's listed price is a user's total cost: image/video input can have separate modality charges, and rates can change. Keep an account-level and per-key spending cap in OpenRouter, then verify actual request costs in usage records.
