@@ -52,6 +52,7 @@ function requestHeaders() {
 
 async function errorFromResponse(response: Response) {
   let message = `OpenRouter request failed (HTTP ${response.status}).`;
+  let keyLimitReached = false;
   try {
     const body: unknown = await response.json();
     if (
@@ -59,11 +60,17 @@ async function errorFromResponse(response: Response) {
       body !== null &&
       "error" in body &&
       typeof body.error === "object" &&
-      body.error !== null &&
-      "message" in body.error &&
-      typeof body.error.message === "string"
+      body.error !== null
     ) {
-      message = body.error.message;
+      if ("message" in body.error && typeof body.error.message === "string")
+        message = body.error.message;
+      if (
+        "metadata" in body.error &&
+        typeof body.error.metadata === "object" &&
+        body.error.metadata !== null &&
+        "limit_source" in body.error.metadata &&
+        body.error.metadata.limit_source === "openrouter_key_limit"
+      ) keyLimitReached = true;
     }
   } catch {
     // Keep the safe status-based message when the provider response is not JSON.
@@ -71,7 +78,7 @@ async function errorFromResponse(response: Response) {
   const code: OpenRouterErrorCode =
     response.status === 429
       ? "rate_limited"
-      : response.status === 402
+      : response.status === 402 || keyLimitReached
         ? "payment_required"
         : "provider_error";
   return new OpenRouterError(message, code, response.status);
@@ -193,21 +200,26 @@ export async function editImageWithOpenRouter(input: {
   }
   const sourceBytes = new Uint8Array(await input.image.arrayBuffer());
   const reference = `data:${mimeType};base64,${Buffer.from(sourceBytes).toString("base64")}`;
-  const response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
-    method: "POST",
-    headers: requestHeaders(),
-    signal: input.signal,
-    body: JSON.stringify({
-      model,
-      prompt: input.prompt,
-      input_references: [
-        { type: "image_url", image_url: { url: reference } },
-      ],
-      output_format: "png",
-      response_format: "b64_json",
-      n: 1,
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
+      method: "POST",
+      headers: requestHeaders(),
+      signal: input.signal,
+      body: JSON.stringify({
+        model,
+        prompt: input.prompt,
+        input_references: [{ type: "image_url", image_url: { url: reference } }],
+        output_format: "png",
+        response_format: "b64_json",
+        n: 1,
+      }),
+    });
+  } catch (error) {
+    if (input.signal?.aborted)
+      throw new OpenRouterError("Generation stopped.", "cancelled");
+    throw error;
+  }
   if (!response.ok) throw await errorFromResponse(response);
   const result: unknown = await response.json();
   if (
