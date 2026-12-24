@@ -1,12 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
-import {
-  GatewayError,
-  streamChatCompletion,
-  streamResponse,
-  type GeminiChatMessage,
-  type ResponsesInputItem,
-} from "@lovable.dev/ai-gateway";
+import { OpenRouterError, streamOpenRouterChat, type OpenRouterMessage } from "@/lib/openrouter.server";
 import { z } from "zod";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { getPlanConfig, messageAllowance } from "@/lib/plans";
@@ -36,29 +30,10 @@ const requestSchema = z
 type Media = { kind: UploadKind; url: string };
 type Turn = { role: "user" | "assistant"; text: string; media: Media[] };
 
-function toResponsesInput(turns: Turn[]): ResponsesInputItem[] {
-  return turns.map((turn) => {
-    if (turn.role === "assistant")
-      return { role: "assistant", content: [{ type: "output_text", text: turn.text }] };
-    if (!turn.media.length) return { role: "user", content: turn.text };
-    return {
-      role: "user",
-      content: [
-        ...(turn.text ? [{ type: "input_text" as const, text: turn.text }] : []),
-        ...turn.media.map((item) => ({
-          type: "input_image" as const,
-          image_url: item.url,
-          detail: "auto" as const,
-        })),
-      ],
-    };
-  });
-}
-
-function toGeminiMessages(instructions: string, turns: Turn[]): GeminiChatMessage[] {
+function toOpenRouterMessages(instructions: string, turns: Turn[]): OpenRouterMessage[] {
   return [
     { role: "system", content: instructions },
-    ...turns.map((turn): GeminiChatMessage => {
+    ...turns.map((turn): OpenRouterMessage => {
       if (turn.role === "assistant") return { role: "assistant", content: turn.text };
       if (!turn.media.length) return { role: "user", content: turn.text };
       return {
@@ -68,7 +43,7 @@ function toGeminiMessages(instructions: string, turns: Turn[]): GeminiChatMessag
           ...turn.media.map((item) =>
             item.kind === "video"
               ? { type: "video_url" as const, video_url: { url: item.url } }
-              : { type: "image_url" as const, image_url: { url: item.url } },
+              : { type: "image_url" as const, image_url: { url: item.url, detail: "auto" as const } },
           ),
         ],
       };
@@ -116,13 +91,14 @@ function messageText(parts: Json): string {
 }
 
 function safeStreamError(error: unknown) {
-  if (error instanceof GatewayError) {
+  if (error instanceof OpenRouterError) {
     if (error.code === "rate_limited")
       return "Lumquo is receiving a lot of requests. Please wait a moment before trying again.";
     if (error.code === "payment_required")
       return "AI usage is temporarily unavailable. Please try again later.";
     if (error.code === "cancelled") return "Generation stopped.";
-    return "Lumquo couldn’t finish this answer. Your message is saved; please try again when you’re ready.";
+    if (error.code === "configuration")
+      return "Lumquo’s AI service is not configured yet. Please try again later.";
   }
   return "Something interrupted the answer. Your message is saved; please try again.";
 }
@@ -429,48 +405,38 @@ export const Route = createFileRoute("/api/chat")({
             let fullText = "";
             let editedPhoto: EditedPhotoPart | null = null;
             try {
-              const options = {
-                signal: request.signal,
-                metadata: { thread_id: input.threadId, plan },
-              };
               if (editSource) {
                 const { editChatPhoto } = await import("@/lib/photo-edits.server");
-                editedPhoto = await editChatPhoto({ userId, threadId: input.threadId, prompt: input.text, ...editSource });
+                editedPhoto = await editChatPhoto({
+                  userId,
+                  threadId: input.threadId,
+                  prompt: input.text,
+                  signal: request.signal,
+                  ...editSource,
+                });
                 fullText = "Here’s your edited photo. You can download it below. Check any changed text or dates before using it.";
                 send({ type: "response.output_text.delta", delta: fullText });
-              } else if (hasVideo) {
-                // Only the video-capable model can watch clips; it answers in the same event shape.
-                const chunks = await streamChatCompletion(
-                  {
-                    model: "google/gemini-3.8-flash",
-                    messages: toGeminiMessages(instructions, turns),
-                  },
-                  options,
-                );
-                for await (const chunk of chunks) {
-                  const delta = chunk.choices?.[0]?.delta?.content;
-                  if (typeof delta !== "string" || !delta) continue;
+              } else {
+                const model = hasVideo
+                  ? process.env["OPENROUTER_VIDEO_MODEL"]
+                  : process.env["OPENROUTER_CHAT_MODEL"];
+                if (!model?.trim()) {
+                  throw new OpenRouterError(
+                    hasVideo
+                      ? "OPENROUTER_VIDEO_MODEL is not configured."
+                      : "OPENROUTER_CHAT_MODEL is not configured.",
+                    "configuration",
+                  );
+                }
+                for await (const delta of streamOpenRouterChat({
+                  model,
+                  messages: toOpenRouterMessages(instructions, turns),
+                  maxOutputTokens: planConfig.maxOutputTokens,
+                  reasoningEffort: planConfig.reasoningEffort,
+                  signal: request.signal,
+                })) {
                   fullText += delta;
                   send({ type: "response.output_text.delta", delta });
-                }
-              } else {
-                const events = await streamResponse(
-                  {
-                    model: "openai/gpt-6-astra",
-                    instructions,
-                    input: toResponsesInput(turns),
-                    reasoning: { effort: planConfig.reasoningEffort },
-                    max_output_tokens: planConfig.maxOutputTokens,
-                  },
-                  options,
-                );
-                for await (const event of events) {
-                  if (
-                    event.type === "response.output_text.delta" &&
-                    typeof event.delta === "string"
-                  )
-                    fullText += event.delta;
-                  send(event);
                 }
               }
 
@@ -495,10 +461,7 @@ export const Route = createFileRoute("/api/chat")({
                 .eq("user_id", userId);
               send({ type: "vela.completed", messageId: assistant.id, plan });
             } catch (error) {
-              console.error(
-                "Lumquo stream failed",
-                error instanceof GatewayError ? error.toJSON() : error,
-              );
+              console.error("Lumquo stream failed", error);
               send({ type: "vela.error", message: safeStreamError(error) });
             } finally {
               controller.close();
