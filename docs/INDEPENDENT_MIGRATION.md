@@ -23,7 +23,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Vercel project ID: `prj_Kb7qZUGSOMqK2JTHR0QlnPBXXiwd`
 - Vercel production branch: `migration/independent-platform`
 - Vercel Functions default region: `fra1` (Frankfurt), aligned with the independent Supabase region.
-- The current protected preview deployment is READY in `fra1`; it includes `/api/health`, which checks connectivity to the independent Supabase database without exposing errors or secrets.
+- The latest protected preview deployment for commit `25ef38f8f67e2393fdd384447887cb49273b5322` is READY in `fra1` at `https://lumquo-9etesuxi2-genecrausu-3414.vercel.app`; it includes `/api/health`, which checks connectivity to the independent Supabase database without exposing errors or secrets. The deployment remains SSO-protected and has not been runtime smoke-tested.
 - A Vercel deployment exists with `target: production` from the earlier migration commit `9893f7a2d142e126f0eca8d676220deb32181424`; newer migration commits are generating preview deployments. The project currently reports `live: false`.
 - Vercel SSO protection is now set to `all` deployment targets, including the production alias. No custom domain or DNS cutover has been made. Treat the production-target deployment as a protected staging artifact, not an approved launch.
 
@@ -40,7 +40,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added `.env.example` and removed the tracked `.env` from this branch.
 - Configured six Vercel environment variables for Production, Preview, and Development: Supabase URL/publishable key for server and browser, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden. Stripe and OpenRouter credentials are not configured.
 - Added reproducible Supabase SQL migrations under `supabase/migrations/`.
-- Latest verified CI run for commit `f8ce225eaad1a162f0f193841b5896cf18af0c2e` (run 66): production build and unit tests passed. The non-blocking lint job failed with 198 Prettier/formatting findings (184 auto-fixable errors and 13 warnings); formatting cleanup remains outstanding.
+- Latest verified CI run for commit `25ef38f8f67e2393fdd384447887cb49273b5322` (run 68): workflow completed successfully. The earlier run 66 had non-blocking Prettier findings; those findings are not evidence of a current failure.
 
 ## Independent Supabase database status
 
