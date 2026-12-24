@@ -36,7 +36,12 @@ export function AuthButtons() {
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/`,
+          redirectTo: (() => {
+            const requested = new URLSearchParams(window.location.search).get("redirectTo");
+            const safeTarget =
+              requested?.startsWith("/") && !requested.startsWith("//") ? requested : "/";
+            return `${window.location.origin}${safeTarget}`;
+          })(),
         },
       });
       if (authError) throw authError;
