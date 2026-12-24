@@ -123,10 +123,7 @@ export const Route = createFileRoute("/api/integrations/youtube/data")({
             });
             const channel = result.items?.[0];
             if (!channel?.id) {
-              return Response.json(
-                { error: "No YouTube channel was found." },
-                { status: 404 },
-              );
+              return Response.json({ error: "No YouTube channel was found." }, { status: 404 });
             }
 
             return Response.json(
@@ -153,10 +150,7 @@ export const Route = createFileRoute("/api/integrations/youtube/data")({
           if (action === "video") {
             const id = url.searchParams.get("id")?.trim() ?? "";
             if (!/^[A-Za-z0-9_-]{11}$/.test(id)) {
-              return Response.json(
-                { error: "Enter a valid YouTube video ID." },
-                { status: 400 },
-              );
+              return Response.json({ error: "Enter a valid YouTube video ID." }, { status: 400 });
             }
 
             const result = await youtubeApi<VideoResponse>(credentials, "videos", {
@@ -165,10 +159,7 @@ export const Route = createFileRoute("/api/integrations/youtube/data")({
             });
             const video = result.items?.[0];
             if (!video?.id) {
-              return Response.json(
-                { error: "That video could not be found." },
-                { status: 404 },
-              );
+              return Response.json({ error: "That video could not be found." }, { status: 404 });
             }
 
             return Response.json(
@@ -202,10 +193,7 @@ export const Route = createFileRoute("/api/integrations/youtube/data")({
             return Response.json({ error: message }, { status: error.status });
           }
           console.error("YouTube data request failed", error);
-          return Response.json(
-            { error: "YouTube is temporarily unavailable." },
-            { status: 500 },
-          );
+          return Response.json({ error: "YouTube is temporarily unavailable." }, { status: 500 });
         }
       },
     },
