@@ -81,7 +81,7 @@ export const refreshSubscription = createServerFn({ method: "POST" })
           item.items.data.some((line) => line.price.id === premiumPriceId()),
         );
         const premiumItem = subscription?.items.data.find(
-          (line) => line.price.id === PREMIUM_PRICE_ID,
+          (line) => line.price.id === premiumPriceId(),
         );
         if (subscription && premiumItem) {
           subscriptionId = subscription.id;
