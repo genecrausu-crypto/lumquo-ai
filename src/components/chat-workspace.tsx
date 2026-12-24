@@ -153,12 +153,16 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     );
   }
 
-  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false) {
+  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false, createImage = false) {
     if (guest) {
       void navigate({ to: "/auth" });
       return;
     }
     if (!canSendMessage(loading, status, Boolean(abortRef.current))) return;
+    if (createImage && attachments.length) {
+      setError("Remove attachments before creating a new image.");
+      return;
+    }
     const localUserId = crypto.randomUUID();
     const localAssistantId = crypto.randomUUID();
     const optimistic: UIMessage[] = [
@@ -179,7 +183,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     ];
     setMessages((current) => [...current, ...optimistic]);
     setStatus("submitted");
-    setEditingPhoto(editPhoto);
+    setEditingPhoto(editPhoto || createImage);
     setError(null);
     const controller = new AbortController();
     abortRef.current = controller;
@@ -189,6 +193,28 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
       if (!token) throw new Error("Please sign in again.");
+      if (createImage) {
+        const response = await fetch("/api/mcp/images/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ prompt: text, confirmed: true, threadId }),
+          signal: controller.signal,
+        });
+        const body = (await response.json().catch(() => null)) as {
+          error?: string;
+          image?: { id: string; media_type: string; name: string };
+        } | null;
+        if (!response.ok || !body?.image?.id)
+          throw new Error(body?.error ?? "Lumquo couldn’t create the image. Please try again.");
+        setMessages((current) => current.map((message) => message.id === localAssistantId ? {
+          ...message,
+          parts: [{ type: "file" as const, mediaType: body.image!.media_type, filename: body.image!.name, url: `${SAVED_FILE_PREFIX}${body.image!.id}` }],
+        } : message));
+        setStatus("ready");
+        reloadUploadStatus();
+        void reloadThreads().catch(() => undefined);
+        return;
+      }
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
