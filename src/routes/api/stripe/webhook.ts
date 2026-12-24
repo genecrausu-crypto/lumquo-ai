@@ -44,7 +44,7 @@ export const Route = createFileRoute("/api/stripe/webhook")({
           }
 
           if (subscription) {
-            userId = subscription.metadata.user_id || userId;
+            userId = subscription.metadata["user_id"] || userId;
             if (!userId) {
               return Response.json(
                 { error: "Subscription is missing its account reference." },
@@ -55,23 +55,24 @@ export const Route = createFileRoute("/api/stripe/webhook")({
               typeof subscription.customer === "string"
                 ? subscription.customer
                 : subscription.customer.id;
-            const premiumPriceId = process.env["PREMIUM_PRICE_ID"]?.trim();
-            const premiumItem = subscription.items.data.find(
-              (item) => item.price.id === premiumPriceId,
-            );
-            const isPremium = Boolean(
-              premiumItem && subscription.status === "active" && premiumPriceId,
-            );
+            const configuredPrices = [
+              { plan: "plus", priceId: process.env["PLUS_PRICE_ID"]?.trim() },
+              { plan: "premium", priceId: process.env["PREMIUM_PRICE_ID"]?.trim() },
+            ].filter((entry) => entry.priceId?.startsWith("price_"));
+            const matchedItem = subscription.items.data
+              .map((item) => ({ item, plan: configuredPrices.find((entry) => entry.priceId === item.price.id)?.plan }))
+              .find((entry) => entry.plan);
+            const activePlan = subscription.status === "active" ? matchedItem?.plan : null;
             const { error } = await supabaseAdmin.from("subscriptions").upsert(
               {
                 user_id: userId,
-                plan: isPremium ? "premium" : "standard",
+                plan: activePlan ?? "standard",
                 status: subscription.status,
                 provider: "stripe",
                 provider_customer_id: customerId,
                 provider_subscription_id: subscription.id,
-                current_period_end: premiumItem
-                  ? new Date(premiumItem.current_period_end * 1000).toISOString()
+                current_period_end: matchedItem
+                  ? new Date(matchedItem.item.current_period_end * 1000).toISOString()
                   : null,
                 updated_at: new Date().toISOString(),
               },
