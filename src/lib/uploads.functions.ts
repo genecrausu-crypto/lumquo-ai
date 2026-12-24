@@ -31,7 +31,7 @@ export type PrepareUploadResult =
 /** Reserves one upload against the allowance and returns a one-time upload link. */
 export const prepareUpload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         name: z.string().trim().min(1).max(200),
@@ -101,7 +101,7 @@ export const prepareUpload = createServerFn({ method: "POST" })
 /** Removes a file that was attached but never sent; sent files stay counted. */
 export const discardUpload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ context, data }): Promise<{ ok: boolean }> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row } = await supabaseAdmin
@@ -119,7 +119,7 @@ export const discardUpload = createServerFn({ method: "POST" })
 /** Viewing links for the person's own sent files. */
 export const getUploadUrls = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ ids: z.array(z.string().uuid()).max(200) }).parse(input))
+  .validator((input) => z.object({ ids: z.array(z.string().uuid()).max(200) }).parse(input))
   .handler(async ({ context, data }): Promise<Record<string, string>> => {
     if (!data.ids.length) return {};
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
