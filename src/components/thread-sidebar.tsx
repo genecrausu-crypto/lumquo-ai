@@ -169,17 +169,17 @@ export function ThreadSidebar({
         )}
       </div>
       <div className="border-t border-sidebar-border/60 p-3 pt-4">
-        {plan === "standard" && (
+        {plan !== "premium" && (
           <button
             type="button"
             onClick={onUpgrade}
             className="mb-3 w-full rounded-xl border border-sidebar-border/70 bg-gradient-to-br from-sidebar-accent to-sidebar-accent/40 p-4 text-left transition-all hover:border-sidebar-primary/30 hover:bg-sidebar-accent/80"
           >
             <span className="flex items-center justify-between text-sm font-semibold">
-              Think further with Premium <ArrowUpRight className="size-4 text-sidebar-primary" />
+              Think further with Pro <ArrowUpRight className="size-4 text-sidebar-primary" />
             </span>
             <span className="mt-1 block text-xs leading-5 text-sidebar-foreground/55">
-              Deeper answers, 25× more messages and videos up to 8 minutes. {formatPremiumPrice()}
+              More creative capacity, advanced tools and deeper reasoning. {formatPremiumPrice()}
               /month.
             </span>
           </button>
