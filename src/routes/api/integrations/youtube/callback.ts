@@ -1,12 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   createIntegrationAdmin,
-  decryptCredentials,
   encryptCredentials,
   exchangeGoogleCode,
   oauthCookie,
   readOAuthCookie,
-  revokeGoogleToken,
   verifyOAuthState,
 } from "@/lib/youtube-oauth.server";
 
