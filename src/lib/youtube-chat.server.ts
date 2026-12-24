@@ -133,7 +133,10 @@ export async function getYouTubeChatContext(request: Request, prompt: string) {
     ].join("\n");
   }
 
-  const query = searchMatch?.[1]?.trim().replace(/[?.!]+$/, "").slice(0, 120);
+  const query = searchMatch?.[1]
+    ?.trim()
+    .replace(/[?.!]+$/, "")
+    .slice(0, 120);
   if (!query || query.length < 2) return null;
 
   const result = await youtubeApi<SearchResponse>(connection.credentials, "search", {
