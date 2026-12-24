@@ -30,8 +30,11 @@ function AuthPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("redirectTo");
+    const safeTarget =
+      requested?.startsWith("/") && !requested.startsWith("//") ? requested : "/chat";
     void supabase.auth.getUser().then(({ data }) => {
-      if (data.user) void navigate({ to: "/chat" });
+      if (data.user) window.location.assign(safeTarget);
     });
   }, [navigate]);
 
