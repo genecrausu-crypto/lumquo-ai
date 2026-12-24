@@ -1,0 +1,49 @@
+# Independent hosting decision
+
+## Candidate: Vercel + Supabase
+
+The current application is TanStack Start and already uses Nitro through the Lovable Vite preset. TanStack Start is officially supported on Vercel through Nitro, so a separate frontend rewrite is not required.
+
+The planned deployment path is:
+
+1. Replace the Lovable-specific Vite preset with the standard TanStack Start + Nitro + React + Tailwind + tsconfig-paths plugin configuration.
+2. Confirm the custom server entry (`src/server.ts`) works in Vercel's Node.js function runtime.
+3. Build and test locally/through CI with dummy public Supabase configuration.
+4. Import this repository into a separate Vercel project, setting its production branch to `migration/independent-platform` during testing.
+5. Configure isolated test Supabase credentials in Vercel Preview/Development environments.
+6. Verify SSR, server functions, streaming chat, file uploads, auth redirects, and Stripe return URLs before any production cutover.
+
+A free Vercel hostname can be used for a staging deployment. Before using a free plan for a public commercial service, verify the provider's current plan terms and usage limits. Do not upgrade or add paid services without the owner's approval.
+
+## Runtime considerations
+
+- The app currently reads server secrets from `process.env`, which aligns with a Node.js server runtime.
+- The current custom server entry exposes a Fetch-style handler. It must be verified with the Vercel/Nitro output; do not assume the adapter is correct just because the project builds.
+- Streaming responses must remain unbuffered and must be tested with a real deployed function.
+- Supabase remains a separate service. Its free-tier inactivity behavior and database/storage quotas must be considered before promising uninterrupted production availability.
+- Long-running AI video generation will need a durable job/worker service and cannot be implemented safely as a long synchronous request.
+
+## Environment variables
+
+Configure these in the hosting dashboard, not in Git:
+
+| Variable | Exposure |
+| --- | --- |
+| `VITE_SUPABASE_URL` | Browser-visible |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser-visible publishable key |
+| `SUPABASE_URL` | Server |
+| `SUPABASE_PUBLISHABLE_KEY` | Server |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only; privileged |
+| `UPLOAD_HASH_SECRET` | Server only |
+| `STRIPE_SECRET_KEY` | Server only; only when billing is enabled |
+| `PREMIUM_PRICE_ID` | Server configuration |
+
+The Google OAuth client secret and all AI provider keys must also be stored as server-side encrypted secrets once those integrations are configured.
+
+## Deployment safeguards
+
+- Use an isolated Supabase project for preview deployments.
+- Never point an unverified preview deployment at the live Lovable database.
+- Do not connect a production domain or change DNS during initial testing.
+- Keep production and preview secrets separate.
+- Keep the Lovable deployment intact until the owner approves cutover.
