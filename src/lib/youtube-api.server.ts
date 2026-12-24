@@ -62,9 +62,7 @@ export async function getYouTubeConnection(request: Request) {
   return { userId, credentials };
 }
 
-async function refreshYouTubeCredentials(
-  current: YouTubeCredentials,
-): Promise<YouTubeCredentials> {
+async function refreshYouTubeCredentials(current: YouTubeCredentials): Promise<YouTubeCredentials> {
   const clientId = process.env["GOOGLE_CLIENT_ID"]?.trim();
   const clientSecret = process.env["GOOGLE_CLIENT_SECRET"]?.trim();
   if (!clientId || !clientSecret) throw new Error("Google OAuth is not configured.");
@@ -89,12 +87,11 @@ async function refreshYouTubeCredentials(
       status: 401,
     });
   }
+  const expiresIn = typeof result.expires_in === "number" ? result.expires_in : 3600;
   return {
     ...current,
     access_token: result.access_token,
-    expires_at:
-      Date.now() +
-      (typeof result.expires_in === "number" ? result.expires_in : 3600) * 1000,
+    expires_at: Date.now() + expiresIn * 1000,
     token_type: typeof result.token_type === "string" ? result.token_type : current.token_type,
     scope: typeof result.scope === "string" ? result.scope : current.scope,
   };
