@@ -37,7 +37,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added `.env.example` and removed the tracked `.env` from this branch.
 - Configured Vercel environment variables for Production, Preview, and Development: Supabase URL, publishable key, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden.
 - Added reproducible Supabase SQL migrations under `supabase/migrations/`.
-- CI run for commit `a4815c08adcec5ab138707977e02662a58954618`: production build and unit tests passed; lint failed on existing and newly added Prettier formatting issues. Lint remains non-blocking during migration.
+- CI run for commit `7d44c7f4389afc42645ad9727f47bb7b50401b19`: production build and unit tests passed; lint failed on Prettier formatting issues. Lint remains non-blocking during migration.
 
 ## Independent Supabase database status
 
@@ -51,7 +51,7 @@ The independent Supabase project now has the application schema applied and veri
 - Supabase security advisor now reports only the informational `chat_uploads` finding: it intentionally has no client-facing RLS policy because uploads and reads are mediated by server-side service-role operations. The buckets are private.
 - The eight applied migration versions are recorded in Supabase and mirrored in the repository under `supabase/migrations/`.
 
-The schema is still empty of user data. No database rows, Auth users, identities, or Storage objects have been restored. The verified export inventory and important ownership/file discrepancies are documented in `docs/DATA_RESTORE_INVENTORY.md`.
+The schema is still empty of user data. No database rows, Auth users, identities, or Storage objects have been restored. The verified export inventory is documented in `docs/DATA_RESTORE_INVENTORY.md`: the latest CSVs contain 5 owner threads and 26 owner messages, plus records with unmatched user IDs that must not be assigned to the owner. The two owner PNG objects have metadata but their bytes are missing from the supplied storage archive.
 
 ## Database backup and data migration
 
@@ -64,9 +64,11 @@ The schema is still empty of user data. No database rows, Auth users, identities
 ## AI provider status
 
 - OpenRouter is the selected initial gateway.
-- The code has model defaults for chat/video understanding and photo editing, but no OpenRouter API key is configured.
+- The code has model defaults for chat/video understanding and photo editing, but no OpenRouter API key is configured in Vercel.
 - Do not make live model calls or incur inference charges until the owner creates a key, sets a hard spending limit, and explicitly approves enabling paid inference.
 - Model availability, modality support, and pricing must be checked again before launch.
+- No Stripe secret or OpenRouter key is configured in Vercel. Google OAuth provider credentials and redirect settings are not configured yet.
+- The Stripe price ID can now be overridden through `PREMIUM_PRICE_ID`; the existing default still requires confirmation that it belongs to the owner's Stripe account.
 - AI video generation is not yet implemented as a durable asynchronous job workflow. The existing browser storyboard/video editor must be preserved.
 
 ## Remaining work, in order
