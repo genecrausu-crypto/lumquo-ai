@@ -39,9 +39,10 @@ export function uploadFileProblem(mediaType: string, sizeBytes: number): string 
   return null;
 }
 
-/** Uploads allowed per window for each kind; null means unlimited (owner and Premium). */
+/** Uploads allowed per window for each kind; null means unlimited (owner and Pro). */
 export function uploadAllowance(plan: PlanId, isOwner: boolean): number | null {
-  return isOwner || plan === "premium" ? null : FREE_UPLOADS_PER_WINDOW;
+  if (isOwner || plan === "premium") return null;
+  return plan === "plus" ? FREE_UPLOADS_PER_WINDOW * 3 : FREE_UPLOADS_PER_WINDOW;
 }
 
 export function uploadsLeft(allowance: number | null, used: number): number | null {
