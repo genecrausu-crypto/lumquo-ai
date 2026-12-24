@@ -1,0 +1,97 @@
+# Independent migration plan
+
+This document tracks the move from Lovable-managed infrastructure to infrastructure controlled by the Lumquo project owner.
+
+## Safety rules
+
+- Work on `migration/independent-platform`; do not commit migration work to `main`.
+- Do not delete, disconnect, or modify the live Lovable project during migration.
+- Do not overwrite or import into the existing production database during testing.
+- Restore PostgreSQL backups into a disposable project first; verify schema, rows, functions, triggers, RLS policies, and storage separately.
+- Never commit API keys, OAuth client secrets, service-role keys, database passwords, or Stripe secrets.
+- Keep all model calls and privileged database operations on the server.
+- Preserve existing chat history, account ownership, uploads, private buckets, plan enforcement, Stripe verification, photo editing, and the browser-based storyboard/video editor.
+
+## Repository audit (initial)
+
+The application is a TanStack Start + React application using Supabase JS, Stripe, Drizzle tooling, and Vitest.
+
+Confirmed Lovable-specific dependencies and surfaces:
+
+- `@lovable.dev/cloud-auth-js` and `src/integrations/lovable/index.ts` provide the current OAuth sign-in flow.
+- `src/components/auth-buttons.tsx` exposes Google and Lovable sign-in.
+- `@lovable.dev/ai-gateway` is used by `src/routes/api/chat.ts` and `src/lib/photo-edits.server.ts`.
+- `@lovable.dev/vite-tanstack-config` currently supplies the Vite/TanStack/Nitro setup in `vite.config.ts`.
+- `src/integrations/supabase/previewAuthStorage.ts` contains Lovable preview/editor session-broker behavior.
+- Supabase clients read environment variables for the URL, publishable key, and service-role key. The current source still includes Lovable-specific error text and preview compatibility.
+- `AGENTS.md` contains a Lovable-managed section instructing contributors not to edit migrations and to keep the Lovable gateway. Those instructions must be replaced as part of the independent transition, not followed as permanent architecture rules.
+- Stripe Checkout and Customer Portal are already implemented; subscription status is checked server-side.
+- Existing video creation is a browser-based storyboard/drawing workflow, not an AI video generation backend. Preserve it.
+- Uploads use a private Supabase Storage bucket, signed URLs, server-side reservations, and account/device/network limits.
+
+## Target independent foundation
+
+- Web hosting: Vercel or another supported Node/serverless host after verifying the TanStack Start adapter. Use a free deployment for non-commercial testing where the provider's terms permit it.
+- Data/auth/storage: a new owner-controlled Supabase project.
+- Authentication: Supabase Auth OAuth configured with an owner-controlled Google OAuth client; retain account IDs where feasible and plan identity migration explicitly.
+- AI: a server-only provider adapter/gateway with provider-specific keys stored in deployment secrets. Keep model selection, usage measurement, quotas, and later credit accounting server-side.
+- Payments: retain Stripe Checkout/Customer Portal and verify all subscription state server-side.
+- Background generation: add a durable job/worker design for long-running video/image tasks when those features are implemented. Do not rely on a beta queue as the only critical execution path.
+
+## Required configuration names
+
+Set values only in the hosting provider's encrypted environment-variable settings; never put real values in this file or in Git:
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (server only)
+- `UPLOAD_HASH_SECRET`
+- `STRIPE_SECRET_KEY` (only when enabling billing)
+- AI provider keys (server only; exact names selected when the gateway is implemented)
+
+Also configure the Google OAuth client, Supabase redirect URLs, production site URL, and Stripe return URLs in their respective dashboards.
+
+## Migration sequence and acceptance checks
+
+### 1. Infrastructure and backup validation
+- Create a separate Supabase project for migration/testing.
+- Inspect the custom-format PostgreSQL archive with `pg_restore --list`.
+- Restore into a disposable database, never production.
+- Compare schema objects, constraints, indexes, functions, triggers, RLS policies, and row counts with the exports.
+- Reconcile Supabase Auth identities and Storage objects separately; a public-schema dump alone is not a complete account/storage migration.
+- Verify private bucket policies and file paths.
+
+### 2. Remove Lovable runtime dependencies
+- Replace the Lovable OAuth wrapper with direct Supabase Auth OAuth.
+- Replace Lovable AI gateway calls with a server-only provider adapter while preserving streaming event contracts.
+- Replace the Lovable Vite preset with explicit, tested TanStack Start, React, Tailwind, path-alias, and Nitro configuration.
+- Remove preview/editor session brokering when the independent login flow is verified.
+- Update environment validation and deployment documentation.
+
+### 3. Functional regression tests
+- Google sign-in, callback, sign-out, session refresh, and protected routes.
+- Private threads/messages and cross-account isolation.
+- Owner role and plan enforcement.
+- Chat streaming, history persistence, and attachments.
+- Upload limits, signed links, and private storage access.
+- Photo editing and saved edited-photo access.
+- Browser storyboard creation, playback, save/load, and export.
+- Stripe checkout/portal and server-side subscription refresh.
+- Existing unit tests, lint, production build, and deployed smoke tests.
+
+### 4. Cutover
+- Deploy a staging instance first.
+- Complete data and account migration with a documented rollback plan.
+- Verify the new deployment and backups.
+- Only after explicit owner approval, switch the public domain/traffic.
+- Keep Lovable intact until the new deployment has been stable and verified.
+
+## Current blockers
+
+- The owner-controlled Supabase project and its credentials have not yet been provisioned.
+- The owner-controlled Google OAuth client has not yet been configured.
+- The backup has not yet been proven restorable by an actual test restore.
+- The current production deployment adapter and environment have not yet been tested outside Lovable.
+- No AI provider credentials have been provisioned for the independent gateway.
+
+These are setup/verification gates, not reasons to recreate the application from scratch.
