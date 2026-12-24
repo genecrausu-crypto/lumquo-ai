@@ -46,7 +46,10 @@ export const Route = createFileRoute("/api/stripe/webhook")({
           if (subscription) {
             userId = subscription.metadata.user_id || userId;
             if (!userId) {
-              return Response.json({ error: "Subscription is missing its account reference." }, { status: 400 });
+              return Response.json(
+                { error: "Subscription is missing its account reference." },
+                { status: 400 },
+              );
             }
             const customerId =
               typeof subscription.customer === "string"
