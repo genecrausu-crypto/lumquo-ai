@@ -359,6 +359,12 @@ export function drawScene(
   const look = LOOKS[styleId] ?? LOOKS["illustrated"]!;
   ctx.save();
   ctx.clearRect(0, 0, W, H);
+  // Slow cinematic camera drift and a gentle push-in keep the scene from feeling static.
+  const progress = clamp(t / 15);
+  const zoom = 1 + progress * 0.065;
+  ctx.translate(W / 2 + Math.sin(t * 0.16) * 10, H / 2 + Math.cos(t * 0.13) * 6);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-W / 2, -H / 2);
   backdrop(ctx, scene.setting, t, seed + 1, look);
   particles(ctx, scene.effect, t);
   figures(ctx, scene, t, look);
