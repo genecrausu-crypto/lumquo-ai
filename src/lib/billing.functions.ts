@@ -2,14 +2,20 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import type Stripe from "stripe";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { PlanId } from "@/lib/plans";
+import { z } from "zod";
+import type { PaidPlanId, PlanId } from "@/lib/plans";
 
-function premiumPriceId() {
-  const value = process.env["PREMIUM_PRICE_ID"]?.trim();
-  if (!value || !value.startsWith("price_")) {
-    throw new Error("Premium billing is not configured yet. Please try again later.");
-  }
+function priceIdForPlan(plan: PaidPlanId) {
+  const envName = plan === "plus" ? "PLUS_PRICE_ID" : "PREMIUM_PRICE_ID";
+  const value = process.env[envName]?.trim();
+  if (!value || !value.startsWith("price_")) throw new Error(`${plan === "plus" ? "Plus" : "Pro"} billing is not configured yet.`);
   return value;
+}
+function configuredPrices() {
+  return (["plus", "premium"] as const).flatMap((plan) => {
+    const value = process.env[plan === "plus" ? "PLUS_PRICE_ID" : "PREMIUM_PRICE_ID"]?.trim();
+    return value?.startsWith("price_") ? [{ plan, priceId: value }] : [];
+  });
 }
 
 async function stripeClient() {
@@ -57,15 +63,16 @@ async function customerForUser(stripe: Stripe, userId: string, email: string) {
   });
 }
 
-export const createPremiumCheckout = createServerFn({ method: "POST" })
+export const createPlanCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ url: string }> => {
+  .validator((input) => z.object({ plan: z.enum(["plus", "premium"]) }).parse(input))
+  .handler(async ({ context, data }): Promise<{ url: string }> => {
     const { data: userData, error: userError } = await context.supabase.auth.getUser();
     const email = userData.user?.email;
     if (userError || !email) throw new Error("Your account email is required for checkout.");
 
     const stripe = await stripeClient();
-    const price = premiumPriceId();
+    const price = priceIdForPlan(data.plan);
     const customer = await customerForUser(stripe, context.userId, email);
     if (customer.deleted) throw new Error("Your billing customer could not be verified.");
 
@@ -77,8 +84,8 @@ export const createPremiumCheckout = createServerFn({ method: "POST" })
       line_items: [{ price, quantity: 1 }],
       success_url: `${origin}/chat?checkout=success`,
       cancel_url: `${origin}/chat?checkout=canceled`,
-      metadata: { user_id: context.userId },
-      subscription_data: { metadata: { user_id: context.userId } },
+      metadata: { user_id: context.userId, plan: data.plan },
+      subscription_data: { metadata: { user_id: context.userId, plan: data.plan } },
       allow_promotion_codes: true,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout page.");
@@ -98,7 +105,7 @@ export const refreshSubscription = createServerFn({ method: "POST" })
     }
 
     const stripe = await stripeClient();
-    const priceId = premiumPriceId();
+    const prices = configuredPrices();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row } = await supabaseAdmin
       .from("subscriptions")
@@ -122,17 +129,16 @@ export const refreshSubscription = createServerFn({ method: "POST" })
           status: "all",
           limit: 20,
         });
-        const subscription = subscriptions.data
-          .filter((item) => item.items.data.some((line) => line.price.id === priceId))
-          .sort((a, b) => b.created - a.created)[0];
-        const item = subscription?.items.data.find((line) => line.price.id === priceId);
-        if (subscription && item) {
-          subscriptionId = subscription.id;
-          snapshot = {
-            plan: subscription.status === "active" ? "premium" : "standard",
-            status: subscription.status,
-            subscriptionEnd: new Date(item.current_period_end * 1000).toISOString(),
-          };
+        const matched = subscriptions.data.map((subscription) => {
+          const item = subscription.items.data.find((line) => prices.some((price) => price.priceId === line.price.id));
+          const matchedPrice = prices.find((price) => price.priceId === item?.price.id);
+          return item && matchedPrice ? { subscription, item, plan: matchedPrice.plan } : null;
+        }).filter((value): value is NonNullable<typeof value> => value !== null)
+          .sort((a, b) => b.subscription.created - a.subscription.created)[0];
+        if (matched) {
+          subscriptionId = matched.subscription.id;
+          snapshot = { plan: matched.subscription.status === "active" ? matched.plan : "standard", status: matched.subscription.status,
+            subscriptionEnd: new Date(matched.item.current_period_end * 1000).toISOString() };
         }
       } else {
         customerId = null;
