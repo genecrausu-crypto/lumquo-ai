@@ -93,11 +93,11 @@ export function readOAuthCookie(request: Request): string | undefined {
   return entry?.slice(COOKIE.length + 1);
 }
 
-export function encryptCredentials(credentials: YouTubeCredentials): Buffer {
+export function encryptCredentials(credentials: YouTubeCredentials): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", keyBytes(), iv);
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(credentials), "utf8"), cipher.final()]);
-  return Buffer.concat([Buffer.from([1]), iv, cipher.getAuthTag(), encrypted]);
+  return "\\\\x" + Buffer.concat([Buffer.from([1]), iv, cipher.getAuthTag(), encrypted]).toString("hex");
 }
 
 export function decryptCredentials(value: Uint8Array): YouTubeCredentials {
