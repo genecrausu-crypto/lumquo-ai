@@ -86,7 +86,8 @@ export function ThreadSidebar({
           </Button>
         )}
       </div>
-      <div className="px-3">
+      <div className="px-3 pt-5">
+        <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/40">Workspace</p>
         <Button
           className="h-10 w-full justify-start gap-3 rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-sm shadow-primary/10 transition-all hover:-translate-y-px hover:bg-sidebar-primary/90"
           onClick={newChat}
@@ -109,9 +110,20 @@ export function ThreadSidebar({
         </Link>
       </div>
       <div className="mt-7 min-h-0 flex-1 overflow-y-auto px-3">
-        <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/45">
-          Your conversations
-        </p>
+        <div className="mb-3 flex items-center justify-between px-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/40">Recent chats</p>
+          <span className="text-[10px] tabular-nums text-sidebar-foreground/35">{threads.length}</span>
+        </div>
+        <label className="relative mb-3 block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-sidebar-foreground/35" />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Find a conversation"
+            aria-label="Find a conversation"
+            className="h-9 w-full rounded-lg border border-sidebar-border/70 bg-background/40 pl-9 pr-3 text-xs outline-none transition-colors placeholder:text-sidebar-foreground/35 focus:border-sidebar-primary/60 focus:bg-background/70"
+          />
+        </label>
         {threads.length === 0 ? (
           <div className="mx-3 mt-5 rounded-xl border border-sidebar-border p-4">
             <MessageSquareText className="mb-3 size-5 text-sidebar-primary" />
@@ -120,9 +132,13 @@ export function ThreadSidebar({
               Your saved conversations will appear here.
             </p>
           </div>
+        ) : visibleThreads.length === 0 ? (
+          <p className="px-3 py-5 text-xs text-sidebar-foreground/45">
+            No matching conversations.
+          </p>
         ) : (
           <div className="space-y-1">
-            {threads.map((thread) => (
+            {visibleThreads.map((thread) => (
               <div
                 key={thread.id}
                 className={cn(
