@@ -1,26 +1,39 @@
-# Lumquo
+# Lumquo AI
 
-Can you create me an ai site, like chatgpt in which you can buy a premium version that is better than the standard?
+Lumquo is an all-in-one AI workspace. The current application includes conversational AI, saved chats, image editing, subscriptions, file uploads, and a browser-based storyboard/video editor. The longer-term product roadmap includes a unified image/video studio, coding agent, and permission-scoped integrations.
 
-This project was built with [Lovable](https://lovable.dev).
-
-**Live app**: https://lumquo-ai.lovable.app
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/2579f464-5c35-454f-bd4a-5f6349a4bd10).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+This repository is being prepared for an independent deployment. The existing Lovable deployment is intentionally kept separate until the replacement has been tested and approved.
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Requirements: Node.js 22+ and Bun (the repository includes `bun.lock`).
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+git clone https://github.com/genecrausu-crypto/lumquo-ai.git
+cd lumquo-ai
+git checkout migration/independent-platform
+bun install
+cp .env.example .env
+# Fill in the local Supabase settings in .env.
+bun run dev
 ```
+
+Useful scripts:
+
+- `bun run dev` — local development server
+- `bun run build` — production build
+- `bun run preview` — preview a production build
+- `bun run lint` — ESLint
+- `bun run test` — Vitest
+
+## Environment configuration
+
+See [`.env.example`](.env.example). Never commit a real `.env` file, service-role key, provider API key, database password, OAuth client secret, or Stripe secret. Keep privileged keys in server-side environment settings only.
+
+The browser needs the Supabase project URL and publishable key. Server-side code additionally needs the service-role key and the upload fingerprint secret. Stripe settings are only needed when billing is enabled.
+
+## Migration status
+
+See [the independent migration plan](docs/INDEPENDENT_MIGRATION.md) for the architecture, safety rules, verification gates, and cutover sequence.
+
+No production data or live deployment should be changed until the independent environment has passed the acceptance checks and the project owner approves cutover.
