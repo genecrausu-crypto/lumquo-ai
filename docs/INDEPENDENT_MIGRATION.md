@@ -14,7 +14,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 
 - GitHub repository: `genecrausu-crypto/lumquo-ai`
 - Migration branch: `migration/independent-platform`
-- Latest migration commit: `f52a384dccad4e9fb7ef67102b064b8093118f92`
+- Migration work is isolated on `migration/independent-platform`; see the branch history for the current head.
 - Supabase project: `lumquo-ai-independent`
 - Supabase project ref: `kmpiqiofyqbdstzonpce`
 - Supabase region: `eu-central-1` (Frankfurt)
@@ -37,7 +37,7 @@ This document tracks the move from Lovable-managed infrastructure to infrastruct
 - Added `.env.example` and removed the tracked `.env` from this branch.
 - Configured Vercel environment variables for Production, Preview, and Development: Supabase URL, publishable key, service-role key, and `UPLOAD_HASH_SECRET`. Secret values remain hidden.
 - Added reproducible Supabase SQL migrations under `supabase/migrations/`.
-- Latest CI run for commit `a4815c08adcec5ab138707977e02662a58954618`: production build passed, unit tests passed, and lint reported existing Prettier formatting errors. Lint remains non-blocking.
+- CI run for commit `a4815c08adcec5ab138707977e02662a58954618`: production build and unit tests passed; lint failed on existing and newly added Prettier formatting issues. Lint remains non-blocking during migration.
 
 ## Independent Supabase database status
 
@@ -45,13 +45,13 @@ The independent Supabase project now has the application schema applied and veri
 
 - Eight public tables: `threads`, `messages`, `subscriptions`, `profiles`, `videos`, `video_scenes`, `user_roles`, and `chat_uploads`.
 - Row-level security is enabled on all eight tables.
-- Private Storage buckets created: `chat-uploads` (50 MB max; accepted image/video MIME types), `videos` (private), and `edited-photos` (20 MB max; PNG only).
+- Private Storage buckets created and verified: `chat-uploads` (50 MB max; accepted image/video MIME types), `videos` (50 MB max; `video/*`), and `edited-photos` (20 MB max; PNG only; used by the independent photo-edit flow).
 - RLS policies were tuned to avoid per-row re-evaluation of `auth.uid()`.
 - Execute privileges on the SECURITY DEFINER helper functions were restricted to `service_role`.
 - Supabase security advisor now reports only the informational `chat_uploads` finding: it intentionally has no client-facing RLS policy because uploads and reads are mediated by server-side service-role operations. The buckets are private.
 - The eight applied migration versions are recorded in Supabase and mirrored in the repository under `supabase/migrations/`.
 
-The schema is empty of user data. No database rows, Auth users, or Storage objects have been restored yet.
+The schema is still empty of user data. No database rows, Auth users, identities, or Storage objects have been restored. The verified export inventory and important ownership/file discrepancies are documented in `docs/DATA_RESTORE_INVENTORY.md`.
 
 ## Database backup and data migration
 
@@ -59,7 +59,7 @@ The schema is empty of user data. No database rows, Auth users, or Storage objec
 - Its PostgreSQL custom-format signature and file size are known, but its archive table of contents has **not** yet been read with `pg_restore --list`.
 - No data restore has been performed. Do not blindly restore Supabase-managed `auth` or `storage` internals.
 - Auth identities and Storage objects must be reconciled separately; a public-schema database dump alone is not a complete migration.
-- The owner has PostgreSQL 19 command-line tools installed on Windows, but the backup path on the owner's PC has not been located. The uploaded archive copy is available for further inspection with a compatible PostgreSQL restore utility.
+- The owner has PostgreSQL 19 command-line tools installed on Windows, but the backup path on the owner's PC has not been located. The uploaded archive copy is available in the working environment, but this runtime does not have `pg_restore`; a read-only TOC inspection is still required.
 
 ## AI provider status
 
@@ -72,9 +72,9 @@ The schema is empty of user data. No database rows, Auth users, or Storage objec
 ## Remaining work, in order
 
 1. Inspect and validate the PostgreSQL backup archive; prepare a safe data-only restore plan.
-2. Restore and verify application data in the independent Supabase project, preserving row ownership and references.
+2. Restore and verify owner-matching application data in the independent Supabase project, preserving row ownership and references; exclude unmatched records unless their real owners are recovered.
 3. Reconcile Supabase Auth users/identities and configure the owner-controlled Google OAuth client.
-4. Restore existing private Storage objects and reconcile their metadata paths and access policies.
+4. Recover the two owner PNG object bytes missing from the supplied archive, then restore only verified private Storage objects and reconcile metadata paths and access policies.
 5. Audit required runtime environment variables and Stripe configuration; keep billing in test mode until explicitly approved.
 6. Configure OpenRouter only after explicit approval of the provider key and spending limit.
 7. Deploy a protected Vercel preview and test authentication, SSR, chat streaming, uploads, photo editing, quotas, and billing test flows.
