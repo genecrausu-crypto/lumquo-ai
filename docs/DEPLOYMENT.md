@@ -73,3 +73,15 @@ OpenRouter is the selected initial AI gateway for Lumquo. It provides one server
 The integration must remain modular: video understanding, image editing, and long-running video generation may use different model slugs or dedicated provider adapters when compatibility or reliability requires it. Do not assume every model supports every modality; check model capabilities and endpoint-specific parameters before enabling a feature.
 
 No OpenRouter key or model has been provisioned yet. Do not make live model calls or incur inference charges until the owner configures the key and approves the model choices and spend limits. Free model availability is not a guarantee of stable capacity or free image/video generation.
+
+
+## OpenRouter endpoint plan
+
+Use the OpenRouter base URL `https://openrouter.ai/api/v1` with the server-only `OPENROUTER_API_KEY`.
+
+- Text chat and image understanding: use a streaming-compatible chat or Responses API model selected from the current catalog. Preserve the app's client-facing SSE event names.
+- Video understanding: use a model explicitly listed with video input support. OpenRouter documents video input on both `/chat/completions` (with a `video_url` content part) and `/responses` (with an `input_video` content part); URL support varies by provider. Never treat video-generation support as proof of video-understanding support.
+- Photo editing: use `POST /images` with a model that supports reference-image input, passing the source photo as an `input_references` image URL or data URL. Fetch the resulting image immediately and store it in the private Supabase edited-photo bucket; do not rely on temporary hosted URLs for permanent user content.
+- AI video generation: when implemented, use the asynchronous `/videos` job API and a durable job/worker design rather than a long synchronous chat request.
+
+Before enabling each route, discover the current model catalog and supported parameters, compare actual endpoint prices, and set hard provider-side spending limits. A model slug in this document is not a permanent guarantee of capability or price.
