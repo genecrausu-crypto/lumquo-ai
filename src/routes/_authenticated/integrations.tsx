@@ -105,9 +105,38 @@ const connectors: Connector[] = [
 ];
 const categories: Category[] = ["All", "Web apps", "Desktop apps", "Developer tools"];
 
-type YouTubeSearchItem = { id: string; title: string; description: string; channelTitle: string; publishedAt: string | null; thumbnail: string | null; url: string };
-type YouTubeVideoDetails = { title: string; description: string; channelTitle: string; duration: string | null; statistics: { views: string | null; likes: string | null; comments: string | null }; url: string };
-type YouTubeChannel = { title: string; description: string; thumbnail: string | null; url: string; statistics: { views: string; subscribers: string | null; videos: string } };
+type YouTubeSearchItem = {
+  id: string;
+  title: string;
+  description: string;
+  channelTitle: string;
+  publishedAt: string | null;
+  thumbnail: string | null;
+  url: string;
+};
+type YouTubeVideoDetails = {
+  title: string;
+  description: string;
+  channelTitle: string;
+  duration: string | null;
+  statistics: {
+    views: string | null;
+    likes: string | null;
+    comments: string | null;
+  };
+  url: string;
+};
+type YouTubeChannel = {
+  title: string;
+  description: string;
+  thumbnail: string | null;
+  url: string;
+  statistics: {
+    views: string;
+    subscribers: string | null;
+    videos: string;
+  };
+};
 
 function IntegrationsPage() {
   const [category, setCategory] = useState<Category>("All");
@@ -154,8 +183,12 @@ function IntegrationsPage() {
       headers: { Authorization: "Bearer " + accessToken },
       cache: "no-store",
     });
-    const result = await response.json() as Record<string, unknown>;
-    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "YouTube request failed.");
+    const result = (await response.json()) as Record<string, unknown>;
+    if (!response.ok) {
+      throw new Error(
+        typeof result.error === "string" ? result.error : "YouTube request failed.",
+      );
+    }
     return result;
   }
 
@@ -168,7 +201,9 @@ function IntegrationsPage() {
     setYoutubeError("");
     try {
       const result = await youtubeData({ action: "search", q: youtubeQuery.trim() });
-      setYoutubeResults(Array.isArray(result.items) ? result.items as YouTubeSearchItem[] : []);
+      setYoutubeResults(
+        Array.isArray(result.items) ? (result.items as YouTubeSearchItem[]) : [],
+      );
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "YouTube search failed.");
     } finally {
@@ -180,7 +215,9 @@ function IntegrationsPage() {
     setYoutubeLoading(true);
     setYoutubeError("");
     try {
-      setYoutubeChannel(await youtubeData({ action: "channel" }) as unknown as YouTubeChannel);
+      setYoutubeChannel(
+        (await youtubeData({ action: "channel" })) as unknown as YouTubeChannel,
+      );
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "Could not load your channel.");
     } finally {
@@ -192,7 +229,10 @@ function IntegrationsPage() {
     setYoutubeLoading(true);
     setYoutubeError("");
     try {
-      const detail = await youtubeData({ action: "video", id }) as unknown as YouTubeVideoDetails;
+      const detail = (await youtubeData({
+        action: "video",
+        id,
+      })) as unknown as YouTubeVideoDetails;
       setYoutubeDetails((current) => ({ ...current, [id]: detail }));
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "Could not load video details.");
@@ -460,36 +500,108 @@ function IntegrationsPage() {
                           {youtubeChannel && (
                             <div className="rounded-xl border border-border bg-background/70 p-3">
                               <div className="flex items-center gap-3">
-                                {youtubeChannel.thumbnail && <img src={youtubeChannel.thumbnail} alt="" className="size-10 rounded-full object-cover" />}
+                                {youtubeChannel.thumbnail && (
+                                  <img
+                                    src={youtubeChannel.thumbnail}
+                                    alt=""
+                                    className="size-10 rounded-full object-cover"
+                                  />
+                                )}
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold">{youtubeChannel.title}</p>
-                                  <a href={youtubeChannel.url} target="_blank" rel="noreferrer" className="text-[11px] text-primary hover:underline">Open channel ↗</a>
+                                  <p className="truncate text-sm font-semibold">
+                                    {youtubeChannel.title}
+                                  </p>
+                                  <a
+                                    href={youtubeChannel.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-[11px] text-primary hover:underline"
+                                  >
+                                    Open channel ↗
+                                  </a>
                                 </div>
                               </div>
                               <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                                <div><p className="text-sm font-semibold tabular-nums">{Number(youtubeChannel.statistics.views).toLocaleString()}</p><p className="text-[10px] text-muted-foreground">Views</p></div>
-                                <div><p className="text-sm font-semibold tabular-nums">{youtubeChannel.statistics.subscribers ? Number(youtubeChannel.statistics.subscribers).toLocaleString() : "Hidden"}</p><p className="text-[10px] text-muted-foreground">Subscribers</p></div>
-                                <div><p className="text-sm font-semibold tabular-nums">{Number(youtubeChannel.statistics.videos).toLocaleString()}</p><p className="text-[10px] text-muted-foreground">Videos</p></div>
+                                <div>
+                                  <p className="text-sm font-semibold tabular-nums">
+                                    {Number(youtubeChannel.statistics.views).toLocaleString()}
+                                  </p>
+                                  <p className="text-[10px] text-muted-foreground">Views</p>
+                                </div>
+                                <div>
+                                  <p className="text-sm font-semibold tabular-nums">
+                                    {youtubeChannel.statistics.subscribers
+                                      ? Number(youtubeChannel.statistics.subscribers).toLocaleString()
+                                      : "Hidden"}
+                                  </p>
+                                  <p className="text-[10px] text-muted-foreground">
+                                    Subscribers
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="text-sm font-semibold tabular-nums">
+                                    {Number(youtubeChannel.statistics.videos).toLocaleString()}
+                                  </p>
+                                  <p className="text-[10px] text-muted-foreground">Videos</p>
+                                </div>
                               </div>
                             </div>
                           )}
                           {youtubeResults.length > 0 && (
                             <div className="space-y-3">
-                              <p className="text-[11px] font-semibold text-muted-foreground">{youtubeResults.length} search results</p>
+                              <p className="text-[11px] font-semibold text-muted-foreground">
+                                {youtubeResults.length} search results
+                              </p>
                               {youtubeResults.map((video) => (
-                                <div key={video.id} className="rounded-xl border border-border bg-background/70 p-2.5">
+                                <div
+                                  key={video.id}
+                                  className="rounded-xl border border-border bg-background/70 p-2.5"
+                                >
                                   <div className="flex gap-3">
-                                    {video.thumbnail && <img src={video.thumbnail} alt="" className="h-16 w-28 shrink-0 rounded-lg object-cover" />}
+                                    {video.thumbnail && (
+                                      <img
+                                        src={video.thumbnail}
+                                        alt=""
+                                        className="h-16 w-28 shrink-0 rounded-lg object-cover"
+                                      />
+                                    )}
                                     <div className="min-w-0 flex-1">
-                                      <a href={video.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-xs font-semibold hover:text-primary">{video.title}</a>
-                                      <p className="mt-1 truncate text-[10px] text-muted-foreground">{video.channelTitle}</p>
-                                      <button type="button" onClick={() => void loadYoutubeVideo(video.id)} disabled={youtubeLoading} className="mt-2 text-[10px] font-semibold text-primary hover:underline">View details</button>
+                                      <a
+                                        href={video.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="line-clamp-2 text-xs font-semibold hover:text-primary"
+                                      >
+                                        {video.title}
+                                      </a>
+                                      <p className="mt-1 truncate text-[10px] text-muted-foreground">
+                                        {video.channelTitle}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => void loadYoutubeVideo(video.id)}
+                                        disabled={youtubeLoading}
+                                        className="mt-2 text-[10px] font-semibold text-primary hover:underline"
+                                      >
+                                        View details
+                                      </button>
                                     </div>
                                   </div>
                                   {youtubeDetails[video.id] && (
                                     <div className="mt-3 border-t border-border/70 pt-2 text-[11px] leading-5 text-muted-foreground">
-                                      <p>{youtubeDetails[video.id].duration ? "Duration: " + youtubeDetails[video.id].duration + " · " : ""}{youtubeDetails[video.id].statistics.views ? Number(youtubeDetails[video.id].statistics.views).toLocaleString() + " views" : "View count unavailable"}</p>
-                                      <p className="mt-1 line-clamp-4 whitespace-pre-wrap">{youtubeDetails[video.id].description}</p>
+                                      <p>
+                                        {youtubeDetails[video.id].duration
+                                          ? "Duration: " + youtubeDetails[video.id].duration + " · "
+                                          : ""}
+                                        {youtubeDetails[video.id].statistics.views
+                                          ? Number(
+                                              youtubeDetails[video.id].statistics.views,
+                                            ).toLocaleString() + " views"
+                                          : "View count unavailable"}
+                                      </p>
+                                      <p className="mt-1 line-clamp-4 whitespace-pre-wrap">
+                                        {youtubeDetails[video.id].description}
+                                      </p>
                                     </div>
                                   )}
                                 </div>
@@ -497,7 +609,9 @@ function IntegrationsPage() {
                             </div>
                           )}
                           {!youtubeResults.length && youtubeQuery.trim().length >= 2 && (
-                            <p className="text-[11px] text-muted-foreground">Search for a topic to see matching videos here.</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              Search for a topic to see matching videos here.
+                            </p>
                           )}
                         </div>
                       )}
