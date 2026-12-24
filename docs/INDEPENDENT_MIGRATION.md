@@ -145,3 +145,15 @@ No AI provider or API key has been selected for the independent deployment yet. 
 - Photo edits should use the dedicated Image API with reference inputs, not assume a chat-completions model can edit images.
 - AI video generation is asynchronous and must be designed as a job workflow.
 - Current model slugs, provider endpoints, supported parameters, and prices must be checked at implementation/enablement time; no fixed model slug has been approved.
+
+
+### OpenRouter integration progress — 24 December 2026
+
+- Added a server-only OpenRouter adapter for streamed chat completions and the dedicated Image API.
+- Replaced both Lovable gateway call sites: ordinary/video chat and photo editing.
+- Preserved the existing Lumquo SSE event names, Supabase persistence, owner checks, plan quotas, signed upload URLs, and private edited-photo storage.
+- Removed `@lovable.dev/ai-gateway` from the package manifest and Bun lockfile, and removed its generated model declarations.
+- Added tests for streaming deltas, missing API-key configuration, and rate-limit classification.
+- Initial model defaults: `meta/muse-glimmer-1.5` for text/video understanding and `meta/muse-image-2` for photo editing. Re-evaluate pricing, quality and availability before production.
+- CI on commit `c5c82eb635c46f06a6e62ae835443791899277f3` passed unit tests and production build. Lint remains non-blocking because of the pre-existing formatting baseline.
+- Live inference remains disabled until the owner creates an OpenRouter API key, sets a spending limit, and adds the key to the independent hosting environment.
