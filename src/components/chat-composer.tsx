@@ -47,6 +47,7 @@ export function ChatComposer({
   onStop,
   centered = false,
   disabled = false,
+  sendingDisabled = false,
   uploadStatus = null,
   onAttachBlocked,
   onUploadLimit,
@@ -57,6 +58,8 @@ export function ChatComposer({
   onStop: () => void;
   centered?: boolean;
   disabled?: boolean;
+  /** Prevent submission while allowing the user to keep drafting. */
+  sendingDisabled?: boolean;
   /** Remaining uploads; null while unknown. */
   uploadStatus?: UploadStatus | null;
   /** Set when attaching is not possible (guests); called instead of opening the picker. */
@@ -79,7 +82,7 @@ export function ChatComposer({
 
   const busy = status === "submitted" || status === "streaming";
   const uploading = drafts.some((draft) => draft.state === "uploading");
-  const canSend = !disabled && !busy && !uploading && (input.trim() !== "" || drafts.length > 0);
+  const canSend = !disabled && !sendingDisabled && !busy && !uploading && (input.trim() !== "" || drafts.length > 0);
 
   async function attach(files: File[]) {
     setNotice(null);
