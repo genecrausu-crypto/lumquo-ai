@@ -6,7 +6,7 @@ import { EDITED_PHOTO_BUCKET, editedPhotoParts, isOwnedPhotoPath } from "@/lib/p
 /** Sign only an edited output saved in the caller's own conversation. */
 export const getEditedPhoto = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({
+  .validator((input) => z.object({
     threadId: z.string().uuid(), messageId: z.string().uuid(),
   }).parse(input))
   .handler(async ({ context, data }): Promise<{ url: string; name: string }> => {
