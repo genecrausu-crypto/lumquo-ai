@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { ArrowLeft, ArrowUpRight, Clapperboard, Trash2 } from "lucide-react";
+import { ArrowUpRight, Clapperboard, Trash2, MessageSquare, Scissors } from "lucide-react";
 import { toast } from "sonner";
 import { LumquoLogo } from "@/components/lumquo-logo";
 import { AnimatedPlayer } from "@/components/animated-player";
@@ -101,31 +101,37 @@ function VideoStudioPage() {
 
   return (
     <main className="min-h-dvh bg-background">
-      <header className="mx-auto flex h-20 max-w-5xl items-center justify-between gap-4 px-5 sm:px-8">
+      <header className="sticky top-0 z-30 mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-4 border-b border-border/60 bg-background/85 px-5 backdrop-blur-xl sm:px-8">
         <Link to="/" aria-label="Lumquo home">
           <LumquoLogo />
         </Link>
-        <Button asChild variant="outline" size="sm" className="rounded-full">
-          <Link to="/chat">
-            <ArrowLeft className="size-3.5" /> Back to chat
+        <nav aria-label="Workspace navigation" className="flex items-center gap-1 rounded-xl border border-border/70 bg-card/70 p-1">
+          <Link to="/chat" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+            <MessageSquare className="size-3.5" /><span className="hidden sm:inline">Chat</span>
           </Link>
-        </Button>
+          <Link to="/videos" aria-current="page" className="flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary">
+            <Clapperboard className="size-3.5" /><span className="hidden sm:inline">Studio</span>
+          </Link>
+          <Link to="/editor" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+            <Scissors className="size-3.5" /><span className="hidden sm:inline">Editor</span>
+          </Link>
+        </nav>
       </header>
 
-      <div className="mx-auto max-w-5xl px-5 pb-24 sm:px-8">
-        <section className="pt-8 text-center sm:pt-14">
+      <div className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
+        <section className="pt-10 sm:pt-14">
           <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-primary">
             Video studio
           </p>
-          <h1 className="mt-4 font-display text-4xl tracking-[-0.025em] sm:text-6xl">
+          <h1 className="mt-3 max-w-2xl font-display text-4xl tracking-[-0.035em] sm:text-5xl">
             Give an idea <em className="font-normal text-primary">motion.</em>
           </h1>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-muted-foreground">
+          <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
             Your script, animated and narrated. No AI video credits. No adult or graphic content.
           </p>
         </section>
 
-        <section className="mx-auto mt-10 max-w-3xl rounded-3xl border border-border bg-card p-5 shadow-xl sm:p-7">
+        <section className="mx-auto mt-9 max-w-4xl rounded-2xl border border-border/80 bg-card/90 p-5 shadow-2xl shadow-black/10 sm:p-7">
           <div className="flex items-baseline justify-between gap-3">
             <label htmlFor="video-script" className="text-xs font-medium text-muted-foreground">
               Your script — one scene per line
