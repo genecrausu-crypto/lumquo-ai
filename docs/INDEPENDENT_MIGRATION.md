@@ -95,3 +95,34 @@ Also configure the Google OAuth client, Supabase redirect URLs, production site 
 - No AI provider credentials have been provisioned for the independent gateway.
 
 These are setup/verification gates, not reasons to recreate the application from scratch.
+
+## Progress update — 24 December 2026
+
+### Completed in the independent branch
+
+- Replaced the Lovable Vite/TanStack preset with the standard TanStack Start + Nitro + React + Tailwind + tsconfig-paths plugin setup.
+- Added explicit Vercel TanStack Start framework detection.
+- Added GitHub Actions checks. The production build and unit tests passed on commit `4b6630cdb1c7fe91dcdb3df7d0010db7c546e6ed`; the lint job still reports pre-existing formatting violations and is non-blocking during migration.
+- Replaced the Lovable OAuth wrapper with direct Supabase Google OAuth.
+- Removed the Lovable preview auth-storage broker, Lovable auth adapter, and Lovable-only client error telemetry.
+- Removed the Lovable auth package and Lovable Vite preset from the manifest and lockfile. The remaining `@lovable.dev/ai-gateway` dependency is still used by chat and photo editing and is not yet replaced.
+- Updated the deployment notes with the required independent Supabase Google OAuth setup.
+
+### Still required before independent sign-in works
+
+- Create or designate the independent Supabase project.
+- Configure its Google OAuth provider with an owner-controlled Google OAuth client.
+- Set the independent project's Site URL and redirect allowlist.
+- Provision the public and server-only Supabase environment variables in the independent host.
+- Test a real sign-in, session persistence, protected server functions, owner isolation, and sign-out on the deployed preview.
+
+### Next major engineering task: remove the Lovable AI gateway
+
+Current gateway usage is limited to:
+- Chat text and image-input responses in `src/routes/api/chat.ts`.
+- Video-input chat responses in the same route.
+- Photo editing in `src/lib/photo-edits.server.ts`.
+
+The existing client expects a small SSE event contract (`response.output_text.delta`, `lumquo.photo`, `vela.error`, and `vela.completed`). Preserve that contract while replacing the server-side gateway implementation. The replacement must explicitly handle image input, video input, aborts, rate limits, provider errors, and photo-edit outputs. Do not silently downgrade video analysis or claim a video was viewed if the chosen provider cannot process it.
+
+No AI provider or API key has been selected for the independent deployment yet. Do not enable billable model calls until the owner selects a provider and configures its server-side key.
