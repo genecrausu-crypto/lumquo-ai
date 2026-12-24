@@ -293,7 +293,7 @@ export const Route = createFileRoute("/api/chat")({
             return Response.json(
               {
                 error:
-                  "Your video allowance is used up. Try again when it refreshes or use Premium.",
+                  "Your video allowance is used up. Try again when it refreshes or upgrade your plan.",
               },
               { status: 429 },
             );
