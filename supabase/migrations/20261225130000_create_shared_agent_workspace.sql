@@ -192,6 +192,8 @@ CREATE TRIGGER agent_task_dependencies_prevent_cycle
   FOR EACH ROW
   EXECUTE FUNCTION public.prevent_agent_task_dependency_cycles();
 
+REVOKE ALL ON FUNCTION public.prevent_agent_task_dependency_cycles() FROM PUBLIC, anon, authenticated;
+
 -- Atomic task lease: only the connected user can claim a task assigned to ChatGPT.
 -- SECURITY INVOKER keeps the caller's RLS policies in force.
 CREATE OR REPLACE FUNCTION public.claim_agent_task(
