@@ -9,6 +9,10 @@ export function AIAvatar({
   modelId: ChatModelId | string;
   className?: string;
 }) {
+  if (modelId === "lumquo-image") {
+    return <LumquoMark className={cn("shrink-0", className)} />;
+  }
+
   const model = resolveChatModel(modelId, "lumquo-1");
 
   if (model.avatar === "lumquo") {
