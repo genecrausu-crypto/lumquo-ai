@@ -32,7 +32,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Type-check Supabase MCP Edge Function
-        run: deno check --no-lock supabase/functions/mcp/index.ts
+        run: deno check --config supabase/functions/mcp/deno.json --no-lock supabase/functions/mcp/index.ts
       - name: Lint (existing migration baseline is non-blocking)
         run: bun run lint
         continue-on-error: true
