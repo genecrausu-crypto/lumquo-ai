@@ -153,3 +153,33 @@ GRANT SELECT, INSERT ON TABLE public.agent_task_events TO authenticated;
 GRANT ALL ON TABLE public.agent_projects, public.agent_tasks,
   public.agent_task_dependencies, public.agent_artifacts, public.agent_task_events
   TO service_role;
+
+
+-- Atomic task lease: only the connected user can claim a task assigned to ChatGPT.
+-- SECURITY INVOKER keeps the caller's RLS policies in force.
+CREATE OR REPLACE FUNCTION public.claim_agent_task(
+  p_task_id uuid,
+  p_lease_seconds integer DEFAULT 300
+)
+RETURNS SETOF public.agent_tasks
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  UPDATE public.agent_tasks
+  SET status = 'claimed',
+      lease_owner = 'chatgpt',
+      lease_expires_at = now() + make_interval(secs => least(greatest(p_lease_seconds, 30), 3600)),
+      updated_at = now()
+  WHERE id = p_task_id
+    AND user_id = (select auth.uid())
+    AND assigned_to = 'chatgpt'
+    AND (
+      status = 'queued'
+      OR (status = 'claimed' AND lease_expires_at < now())
+    )
+  RETURNING *;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_agent_task(uuid, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.claim_agent_task(uuid, integer) TO authenticated;
