@@ -96,7 +96,7 @@ A package manager's lifecycle scripts are executable untrusted code. If dependen
 
 ## Current implementation boundary
 
-The current Lumquo worker is a text/model worker that can return reviewed source-file proposals. It cannot run commands, compile, test, browse, or publish. Its endpoint now fails closed unless `LUMQUO_AGENT_WORKER_ENABLED=true`, and its task/context/output limits have been tightened. This environment flag is not set by this change.
+The current Lumquo worker is a text/model worker that can return reviewed source-file proposals. It cannot run commands, compile, test, browse, or publish. Its endpoint is hard-disabled by a source-code constant (`WORKER_ENABLED = false`); there is no environment-variable override. Task/context/output limits have been tightened.
 
 The Vercel Sandbox SDK has not been added as a dependency. No sandbox, drive, snapshot, network, or billing resource has been created or changed. The next implementation step is the budget ledger and a dry-run planner that estimates the resource profile without provisioning a VM.
 
@@ -149,7 +149,7 @@ The planner accepts region-specific rates through server-only configuration:
 - `LUMQUO_SANDBOX_MEMORY_MICRO_USD_PER_GB_HOUR`
 - `LUMQUO_SANDBOX_CREATION_MICRO_USD`
 
-It estimates a worst-case 100% CPU run, includes the one-minute minimum for provisioned memory, adds the creation charge and applies a 20% safety margin. These are gross list-rate estimates; the user's actual included quotas, credits, regional rates, transfer, storage and tax treatment can change the invoice. Do not configure these values until the project's actual sandbox region and billing plan are checked. The dry-run planner can show a future sandbox profile and estimate, but marks it inactive and keeps execution ineligible.
+It estimates a worst-case 100% CPU run, includes the one-minute minimum for provisioned memory, adds the creation charge and applies a 20% safety margin. These are gross list-rate estimates; the user's actual included quotas, credits, regional rates, transfer, storage and tax treatment can change the invoice. Do not configure these values until the project's actual Sandbox region and billing plan are checked. The dry-run planner can show a future sandbox profile and estimate, but marks it inactive and keeps execution ineligible.
 
 Official references:
 - [Vercel Sandbox JavaScript SDK](https://vercel.com/docs/sandbox/sdk/javascript)
