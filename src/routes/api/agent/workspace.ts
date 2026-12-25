@@ -85,7 +85,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
             .order("priority", { ascending: false }).order("created_at", { ascending: false }).limit(100),
           auth.supabase.from("agent_project_files")
             .select("id,project_id,task_id,path,content,version,created_at")
-            .eq("is_current", true).order("path").limit(200),
+            .eq("is_current", true).order("path").limit(40),
         ]);
 
         if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error)) {
