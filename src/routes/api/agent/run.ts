@@ -2,6 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { OpenRouterError, streamOpenRouterChat } from "@/lib/openrouter.server";
 import { resolveChatModel } from "@/lib/chat-models";
+import {
+  releaseAgentTaskUsage,
+  reserveAgentTaskUsage,
+  settleAgentTaskUsage,
+  type AgentUsageReservation,
+  type ModelTokenUsage,
+} from "@/lib/agent-usage.server";
 import { z } from "zod";
 
 const requestSchema = z.object({
@@ -149,6 +156,10 @@ export const Route = createFileRoute("/api/agent/run")({
           payload: { worker: isCodeTask ? "code_proposal" : "on_demand_text", model: "muso" },
         });
 
+        let usageReservation: AgentUsageReservation | null = null;
+        let modelUsage: ModelTokenUsage | null = null;
+        let providerRequestStarted = false;
+        let usageSettled = false;
         try {
         // Bound stored task content before constructing a paid-model prompt.
         // Old or manually-created rows must obey the same limits as new UI input.
@@ -196,19 +207,31 @@ export const Route = createFileRoute("/api/agent/run")({
           },
         ];
 
+        usageReservation = await reserveAgentTaskUsage({
+          userId,
+          projectId: task.project_id,
+          taskId: task.id,
+          outputMode,
+        });
+
         let result = "";
+        providerRequestStarted = true;
         for await (const delta of streamOpenRouterChat({
           model: resolveChatModel("muso").model,
           messages,
           maxOutputTokens: outputMode === "code" ? 3500 : 1200,
           reasoningEffort: "low",
           signal: AbortSignal.timeout(90_000),
+          onUsage: (usage) => { modelUsage = usage; },
         })) {
           result += delta;
           if (result.length > (outputMode === "code" ? 40_000 : 12_000))
             throw new Error("The generated result exceeded the workspace size limit.");
         }
         if (!result.trim()) throw new Error("The AI worker returned an empty result.");
+        if (!usageReservation) throw new Error("The usage reservation was not created.");
+        await settleAgentTaskUsage(usageReservation, modelUsage);
+        usageSettled = true;
 
         const output = outputMode === "code"
           ? {
@@ -245,6 +268,14 @@ export const Route = createFileRoute("/api/agent/run")({
           return Response.json({ task: submitted }, { headers: { "Cache-Control": "no-store" } });
         } catch (error) {
           const message = safeError(error);
+          if (usageReservation && !usageSettled) {
+            try {
+              if (providerRequestStarted) await settleAgentTaskUsage(usageReservation, modelUsage);
+              else await releaseAgentTaskUsage(usageReservation);
+            } catch {
+              // An unsettled reservation expires automatically and is reclaimed by the next reservation.
+            }
+          }
           await supabase.from("agent_tasks").update({
             status: "queued",
             lease_owner: null,
