@@ -466,7 +466,16 @@ function IntegrationsPage() {
                 <p className="mt-2 text-sm leading-5 text-muted-foreground">{item.description}</p>
                 <div className="mt-auto border-t border-border/70 pt-4">
                   <p className="text-xs leading-5 text-muted-foreground">{item.detail}</p>
-                  {item.id === "youtube" ? (
+                  {item.id === "shared-workspace" ? (
+                    <div className="mt-3">
+                      <Link
+                        to="/workspace"
+                        className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                      >
+                        Open workspace
+                      </Link>
+                    </div>
+                  ) : item.id === "youtube" ? (
                     <div className="mt-3 space-y-2">
                       {youtubeConnection ? (
                         <div className="flex flex-wrap items-center justify-between gap-2">
