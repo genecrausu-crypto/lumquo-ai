@@ -3,7 +3,9 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
   AGENT_WORKER_LIMITS,
+  SANDBOX_RUNNER_LIMITS,
   estimateMaximumModelCostMicroUsd,
+  estimateMaximumSandboxCostMicroUsd,
   parsePositiveInteger,
 } from "@/lib/agent-usage";
 
@@ -121,6 +123,24 @@ export const Route = createFileRoute("/api/agent/plan")({
             })
           : null;
 
+        const sandboxCpuRate = parsePositiveInteger(
+          process.env["LUMQUO_SANDBOX_CPU_MICRO_USD_PER_VCPU_HOUR"],
+        );
+        const sandboxMemoryRate = parsePositiveInteger(
+          process.env["LUMQUO_SANDBOX_MEMORY_MICRO_USD_PER_GB_HOUR"],
+        );
+        const sandboxCreationRate = parsePositiveInteger(
+          process.env["LUMQUO_SANDBOX_CREATION_MICRO_USD"],
+        );
+        const futureSandboxEstimate = outputMode === "code" &&
+          sandboxCpuRate && sandboxMemoryRate && sandboxCreationRate
+          ? estimateMaximumSandboxCostMicroUsd({
+              cpuMicroUsdPerVcpuHour: sandboxCpuRate,
+              memoryMicroUsdPerGbHour: sandboxMemoryRate,
+              creationMicroUsd: sandboxCreationRate,
+            })
+          : null;
+
         const now = Date.now();
         const todayStart = new Date(Date.UTC(
           new Date(now).getUTCFullYear(),
@@ -180,6 +200,17 @@ export const Route = createFileRoute("/api/agent/plan")({
           cost_estimate: estimatedMaximumMicroUsd === null
             ? null
             : { currency: "USD", maximum_micro_usd: estimatedMaximumMicroUsd },
+          future_sandbox_profile: outputMode === "code" ? {
+            vcpus: SANDBOX_RUNNER_LIMITS.vcpus,
+            memory_gb: SANDBOX_RUNNER_LIMITS.memoryGb,
+            maximum_session_ms: SANDBOX_RUNNER_LIMITS.maxSessionMs,
+            network_policy: SANDBOX_RUNNER_LIMITS.networkPolicy,
+            persistent: SANDBOX_RUNNER_LIMITS.persistent,
+            active: false,
+          } : null,
+          future_sandbox_cost_estimate: futureSandboxEstimate === null
+            ? null
+            : { currency: "USD", maximum_micro_usd: futureSandboxEstimate },
           budget: budget ? {
             enabled: budget.enabled,
             per_run_limit_micro_usd: Number(budget.per_run_limit_micro_usd),
