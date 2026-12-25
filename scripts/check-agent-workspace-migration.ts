@@ -155,6 +155,55 @@ try {
       throw new Error("RLS exposed another user's project files.");
   });
 
+  let disabledBudgetRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE service_role");
+      await tx`SELECT set_config('request.jwt.claim.role', 'service_role', true)`;
+      await tx`SELECT public.reserve_agent_usage(${otherUserId}::uuid, NULL, NULL, 'openrouter', 'text_generation', 1000, 'disabled-budget-test', 900)`;
+    });
+  } catch (error) {
+    disabledBudgetRejected = error instanceof Error && error.message.includes("USAGE_BUDGET_DISABLED");
+  }
+  if (!disabledBudgetRejected) throw new Error("A user without an enabled budget was allowed to reserve paid usage.");
+
+  const reservationIds = await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE service_role");
+    await tx`SELECT set_config('request.jwt.claim.role', 'service_role', true)`;
+    await tx`INSERT INTO public.agent_usage_budgets (user_id, enabled, per_run_limit_micro_usd, daily_limit_micro_usd, monthly_limit_micro_usd) VALUES (${userId}, true, 1000000, 2000000, 5000000)`;
+    const first = await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'openrouter', 'text_generation', 1000000, 'test-run-reservation-1', 900) AS result`;
+    const firstId = first[0]?.result?.reservation_id;
+    if (!firstId) throw new Error("The first usage reservation was not created.");
+    const replay = await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'openrouter', 'text_generation', 1000000, 'test-run-reservation-1', 900) AS result`;
+    if (replay[0]?.result?.reservation_id !== firstId || replay[0]?.result?.idempotent_replay !== true) throw new Error("Usage reservation idempotency did not return the existing reservation.");
+    const second = await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'vercel_sandbox', 'sandbox_build', 1000000, 'test-run-reservation-2', 900) AS result`;
+    const secondId = second[0]?.result?.reservation_id;
+    if (!secondId) throw new Error("The second usage reservation was not created.");
+    return { firstId, secondId };
+  });
+
+  let dailyLimitRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE service_role");
+      await tx`SELECT set_config('request.jwt.claim.role', 'service_role', true)`;
+      await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'openrouter', 'text_generation', 1, 'test-run-reservation-3', 900)`;
+    });
+  } catch (error) {
+    dailyLimitRejected = error instanceof Error && error.message.includes("DAILY_USAGE_BUDGET_EXCEEDED");
+  }
+  if (!dailyLimitRejected) throw new Error("The daily usage ceiling did not reject an over-budget reservation.");
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE service_role");
+    await tx`SELECT set_config('request.jwt.claim.role', 'service_role', true)`;
+    const released = await tx`SELECT public.release_agent_usage(${reservationIds.secondId}::uuid) AS released`;
+    if (released[0]?.released !== true) throw new Error("The usage reservation could not be released.");
+    const next = await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'openrouter', 'text_generation', 1000000, 'test-run-reservation-4', 900) AS result`;
+    if (!next[0]?.result?.reservation_id) throw new Error("Releasing a reservation did not free the budget.");
+    const settled = await tx`SELECT public.settle_agent_usage(${reservationIds.firstId}::uuid, 750000) AS result`;
+    if (settled[0]?.result?.status !== "settled" || settled[0]?.result?.actual_micro_usd !== 750000) throw new Error("Actual usage was not settled against its reservation.");
+  });
   let cycleRejected = false;
   try {
     await sql.begin(async (tx) => {
@@ -171,7 +220,7 @@ try {
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
 
-  console.log("Shared workspace and usage-budget migrations applied; existing workspace isolation, lease, dependency and versioning integration checks passed.");
+  console.log("Shared workspace and usage-budget migrations passed: tenant isolation, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, file versioning, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
 } finally {
   await sql.end();
 }
