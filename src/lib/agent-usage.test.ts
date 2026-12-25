@@ -3,6 +3,7 @@ import {
   AGENT_WORKER_LIMITS,
   SANDBOX_RUNNER_LIMITS,
   calculateModelUsageCostMicroUsd,
+  calculateActualSandboxCostMicroUsd,
   estimateMaximumSandboxCostMicroUsd,
   estimateMaximumModelCostMicroUsd,
   parsePositiveInteger,
@@ -56,6 +57,26 @@ describe("agent usage planning", () => {
       creationMicroUsd: 1,
       durationMs: 30_000,
     })).toBe(2_130);
+  });
+
+  it("settles measured sandbox CPU and memory duration without reservation margin", () => {
+    expect(calculateActualSandboxCostMicroUsd({
+      activeCpuDurationMs: 60_000,
+      provisionedDurationMs: 120_000,
+      cpuMicroUsdPerVcpuHour: 128_000,
+      memoryMicroUsdPerGbHour: 21_200,
+      creationMicroUsd: 1,
+    })).toBe(5_411);
+  });
+
+  it("rejects sandbox metrics outside the configured profile", () => {
+    expect(() => calculateActualSandboxCostMicroUsd({
+      activeCpuDurationMs: 360_000,
+      provisionedDurationMs: 300_000,
+      cpuMicroUsdPerVcpuHour: 128_000,
+      memoryMicroUsdPerGbHour: 21_200,
+      creationMicroUsd: 1,
+    })).toThrow();
   });
 
   it("calculates actual token usage without the reservation safety margin", () => {
