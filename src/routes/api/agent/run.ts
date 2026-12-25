@@ -9,9 +9,9 @@ const requestSchema = z.object({
   confirmed: z.literal(true),
 });
 
-// Keep the first paid worker fail-closed until an explicit operator enables it
-// after setting and reviewing the account-level usage budget.
-const WORKER_ENABLED = process.env["LUMQUO_AGENT_WORKER_ENABLED"] === "true";
+// Keep paid execution hard-disabled until verified provider pricing and atomic
+// reservation/settlement are wired into this handler. A feature flag alone is insufficient.
+const WORKER_ENABLED = false;
 const MAX_TASK_INPUT_BYTES = 8_000;
 const MAX_PROJECT_DESCRIPTION_CHARS = 2_000;
 const MAX_TASK_DESCRIPTION_CHARS = 4_000;
@@ -68,7 +68,7 @@ export const Route = createFileRoute("/api/agent/run")({
       POST: async ({ request }) => {
         if (!WORKER_ENABLED) {
           return Response.json(
-            { error: "Lumquo's paid task worker is paused until its usage budget is configured.", code: "WORKER_DISABLED" },
+            { error: "Lumquo's paid task worker is paused until cost estimation and usage reservations are connected.", code: "WORKER_DISABLED" },
             { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
