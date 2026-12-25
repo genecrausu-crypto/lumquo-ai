@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_WORKER_LIMITS,
+  calculateModelUsageCostMicroUsd,
   estimateMaximumModelCostMicroUsd,
   parsePositiveInteger,
 } from "./agent-usage";
@@ -32,6 +33,16 @@ describe("agent usage planning", () => {
     expect(AGENT_WORKER_LIMITS.maxCodeOutputTokens).toBeGreaterThan(
       AGENT_WORKER_LIMITS.maxTextOutputTokens,
     );
+  });
+
+
+  it("calculates actual token usage without the reservation safety margin", () => {
+    expect(calculateModelUsageCostMicroUsd({
+      inputTokens: 12_000,
+      outputTokens: 1_200,
+      inputPriceMicroUsdPerMillion: 2_000_000,
+      outputPriceMicroUsdPerMillion: 6_000_000,
+    })).toBe(31_200);
   });
 
   it("rounds fractional micro-dollar charges up instead of under-reserving", () => {
