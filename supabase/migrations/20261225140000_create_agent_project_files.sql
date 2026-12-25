@@ -7,7 +7,8 @@ CREATE TABLE public.agent_project_files (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   path text NOT NULL CHECK (
     char_length(path) BETWEEN 1 AND 240
-    AND path !~ '(^/|\\\\|(^|/)\\.\\.?(/|$)|(^|/)\\.env($|\\.)|(^|/)node_modules(/|$))'
+    AND position(chr(92) in path) = 0
+    AND path !~ '(^/|(^|/)[.][.]?(/|$)|(^|/)[.]env($|[.])|(^|/)node_modules(/|$))'
     AND path !~ '[[:cntrl:]]'
   ),
   language text NOT NULL DEFAULT 'text' CHECK (char_length(language) BETWEEN 1 AND 40),
