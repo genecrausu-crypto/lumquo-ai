@@ -8,6 +8,7 @@ import {
   Code2,
   Gamepad2,
   Github,
+  Globe,
   Plug,
   Search,
   ShieldCheck,
@@ -55,13 +56,24 @@ const connectors: Connector[] = [
   {
     id: "chatgpt",
     name: "ChatGPT",
-    description: "Connect ChatGPT to your Lumquo account through a secure remote MCP server.",
+    description: "Let ChatGPT access your Lumquo chats, projects and approved tools through a secure connection.",
     category: "Web apps",
-    status: "In development",
+    status: "Available",
     icon: Bot,
     accent: "text-primary",
     detail:
-      "Lumquo's read-only MCP tools and hosted consent flow are deployed. OAuth setup and end-to-end connection testing are next.",
+      "The remote MCP server and OAuth consent flow are deployed. ChatGPT can access Lumquo; Lumquo-to-ChatGPT collaboration and shared task execution are still in development.",
+  },
+  {
+    id: "browser",
+    name: "Browser operator",
+    description: "Let Lumquo search Google, browse websites and complete authorized multi-step tasks.",
+    category: "Web apps",
+    status: "In development",
+    icon: Globe,
+    accent: "text-primary",
+    detail:
+      "An isolated browser worker is planned for navigation, page interaction, downloads and uploads. Sign-ins, MFA/CAPTCHA and consequential actions will retain approval gates.",
   },
   {
     id: "blender",
