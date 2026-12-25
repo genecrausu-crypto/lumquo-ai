@@ -522,6 +522,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
             <ChatComposer
               key={threadId}
               status={status}
+              modelId={modelId}
+              onModelChange={changeModel}
               sendingDisabled={loading}
               onSend={sendMessage}
               onStop={() => abortRef.current?.abort()}
