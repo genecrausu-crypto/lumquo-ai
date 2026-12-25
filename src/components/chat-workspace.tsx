@@ -225,7 +225,10 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
           throw new Error(body?.error ?? "Lumquo couldn’t create the image. Please try again.");
         setMessages((current) => current.map((message) => message.id === localAssistantId ? {
           ...message,
-          parts: [{ type: "file" as const, mediaType: body.image!.media_type, filename: body.image!.name, url: `${SAVED_FILE_PREFIX}${body.image!.id}` }],
+          parts: [
+            { type: "text" as const, text: "", modelId: "lumquo-image" },
+            { type: "file" as const, mediaType: body.image!.media_type, filename: body.image!.name, url: `${SAVED_FILE_PREFIX}${body.image!.id}` },
+          ],
         } : message));
         setStatus("ready");
         reloadUploadStatus();
@@ -439,7 +442,11 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                     return part.modelId;
                   }, undefined);
                   const responseModel = resolveChatModel(storedModelId, "lumquo-1");
-                  if (message.role === "assistant" && !text && !editedPhotos.length) return null;
+                  const responseModelLabel = storedModelId === "lumquo-image" ? "Lumquo Image" : responseModel.label;
+                  const hasVisibleFiles = message.parts.some(
+                    (part) => part.type === "file" && !part.url.startsWith(EDITED_PHOTO_PREFIX),
+                  );
+                  if (message.role === "assistant" && !text && !editedPhotos.length && !hasVisibleFiles) return null;
                   const files = message.parts.flatMap((part) => {
                     if (part.type !== "file") return [];
                     if (part.url.startsWith(EDITED_PHOTO_PREFIX)) return [];
@@ -459,7 +466,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                       {message.role === "assistant" && (
                         <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
                           <AIAvatar modelId={responseModel.id} className="size-5" />
-                          {responseModel.label}
+                          {responseModelLabel}
                         </div>
                       )}
                       {editedPhotos.map((id) => <EditedPhoto key={id} messageId={id} threadId={threadId} />)}
