@@ -5,8 +5,6 @@ import { pipeline } from "npm:@supabase/middleware@1";
 import { withOAuthProtectedResource, withSupabase } from "npm:@supabase/server@^1.6.0";
 import { z } from "npm:zod@^4.3.6";
 
-const READ_SCHEMES = [{ type: "oauth2", scopes: ["openid", "email", "profile"] }];
-
 function jsonResult(value: unknown) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(value) }],
@@ -22,7 +20,7 @@ function registerReadTool(
 ) {
   server.registerTool(
     name,
-    { ...config, securitySchemes: READ_SCHEMES } as any,
+    { ...config } as any,
     async (input: any) => jsonResult(await handler(input)),
   );
 }
@@ -37,13 +35,13 @@ Deno.serve(
         registerReadTool(server, "get_profile", {
           title: "Get Lumquo profile",
           description: "Return the Lumquo account represented by the authenticated connection. Does not accept a user ID or account selector.",
-          inputSchema: z.object({}).shape,
+          inputSchema: z.object({}),
           outputSchema: z.object({
             id: z.string().min(1),
             name: z.string().optional(),
             email: z.string().email().optional(),
             nickname: z.string().optional(),
-          }).shape,
+          }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
           _meta: { "openai/profile": true },
         }, async () => {
@@ -65,7 +63,7 @@ Deno.serve(
           inputSchema: z.object({
             search: z.string().trim().max(100).optional(),
             limit: z.number().int().min(1).max(50).default(20),
-          }).shape,
+          }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ search, limit }) => {
           let query = supabase.from("threads").select("id,title,created_at,updated_at")
@@ -82,7 +80,7 @@ Deno.serve(
           inputSchema: z.object({
             thread_id: z.string().uuid(),
             limit: z.number().int().min(1).max(50).default(30),
-          }).shape,
+          }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ thread_id, limit }) => {
           const { data: thread, error: threadError } = await supabase.from("threads")
@@ -98,7 +96,7 @@ Deno.serve(
         registerReadTool(server, "lumquo_list_videos", {
           title: "List Lumquo videos",
           description: "List video projects belonging only to the authenticated Lumquo user. Returns project metadata, not private storage paths or access tokens.",
-          inputSchema: z.object({ limit: z.number().int().min(1).max(50).default(20) }).shape,
+          inputSchema: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ limit }) => {
           const { data, error } = await supabase.from("videos")
@@ -111,7 +109,7 @@ Deno.serve(
         registerReadTool(server, "lumquo_get_video_details", {
           title: "Get Lumquo video details",
           description: "Get the storyboard and scene-by-scene details for a video project belonging to the authenticated Lumquo account. Does not expose storage paths, job IDs, or access tokens.",
-          inputSchema: z.object({ video_id: z.string().uuid() }).shape,
+          inputSchema: z.object({ video_id: z.string().uuid() }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ video_id }) => {
           const { data, error } = await supabase.from("videos")
@@ -125,7 +123,7 @@ Deno.serve(
         registerReadTool(server, "lumquo_get_account_overview", {
           title: "Get Lumquo account overview",
           description: "Return a compact overview of the authenticated Lumquo account, including its current subscription summary and counts of chats and video projects. Does not expose billing identifiers, payment details, credentials, or data belonging to another user.",
-          inputSchema: z.object({}).shape,
+          inputSchema: z.object({}),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async () => {
           const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -169,8 +167,7 @@ Deno.serve(
             inputSchema: z.object({
               title: z.string().trim().min(1).max(100).default("New chat"),
               confirmed: z.literal(true).describe("Must be true only after the user explicitly confirms creation of a chat with this exact title."),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ title }) => {
@@ -195,8 +192,7 @@ Deno.serve(
               thread_id: z.string().uuid(),
               text: z.string().trim().min(1).max(16000),
               confirmed: z.literal(true).describe("Must be true only after explicit user approval of this exact message in this chat."),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ thread_id, text }) => {
@@ -235,8 +231,7 @@ Deno.serve(
               thread_id: z.string().uuid(),
               text: z.string().trim().min(1).max(16000),
               confirmed: z.literal(true).describe("Must be true only after the user explicitly approves sending this exact prompt to Lumquo AI in this exact chat."),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
           },
           async ({ thread_id, text }) => {
@@ -313,8 +308,7 @@ Deno.serve(
               script: z.string().trim().min(1).max(12000).describe("Complete narration script, one scene per line. The user must have approved this exact script."),
               style: z.enum(["storybook-3d", "illustrated", "paper", "clay", "motion"]).default("storybook-3d"),
               confirmed: z.literal(true).describe("Must be true only after explicit user approval of the exact script and style."),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
           },
           async ({ script, style }) => {
@@ -363,8 +357,7 @@ Deno.serve(
             inputSchema: z.object({
               prompt: z.string().trim().min(3).max(1600).describe("The exact image prompt approved by the user."),
               confirmed: z.literal(true).describe("Must be true only after explicit user approval of this exact image prompt."),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
           },
           async ({ prompt }) => {
@@ -410,7 +403,7 @@ Deno.serve(
         registerReadTool(server, "lumquo_list_projects", {
           title: "List shared Lumquo projects",
           description: "List projects in the connected user's shared Lumquo workspace. Returns only the authenticated user's projects.",
-          inputSchema: z.object({ limit: z.number().int().min(1).max(50).default(20) }).shape,
+          inputSchema: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ limit }) => {
           const { data, error } = await supabase.from("agent_projects")
@@ -429,8 +422,7 @@ Deno.serve(
               title: z.string().trim().min(1).max(160),
               description: z.string().max(8000).default(""),
               confirmed: z.literal(true).describe("Must be true only after explicit approval of this project title and description."),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ title, description }) => {
@@ -452,7 +444,7 @@ Deno.serve(
             status: z.enum(["queued", "claimed", "in_progress", "blocked", "review", "completed", "cancelled"]).optional(),
             assigned_to: z.enum(["lumquo", "chatgpt", "browser", "coding", "design", "research", "qa", "human"]).optional(),
             limit: z.number().int().min(1).max(100).default(30),
-          }).shape,
+          }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ project_id, status, assigned_to, limit }) => {
           let query = supabase.from("agent_tasks")
@@ -479,8 +471,7 @@ Deno.serve(
               priority: z.number().int().min(0).max(5).default(3),
               input: z.record(z.string(), z.unknown()).default({}),
               confirmed: z.literal(true).describe("Must be true only after explicit approval of this exact task."),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ project_id, title, description, assigned_to, priority, input }) => {
@@ -510,8 +501,7 @@ Deno.serve(
               task_id: z.string().uuid(),
               depends_on_task_id: z.string().uuid(),
               confirmed: z.literal(true),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ task_id, depends_on_task_id }) => {
@@ -543,8 +533,7 @@ Deno.serve(
             inputSchema: z.object({
               task_id: z.string().uuid(),
               lease_seconds: z.number().int().min(30).max(3600).default(300),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ task_id, lease_seconds }) => {
@@ -570,8 +559,7 @@ Deno.serve(
               task_id: z.string().uuid(),
               summary: z.string().trim().min(1).max(4000),
               output: z.record(z.string(), z.unknown()).default({}),
-            }).shape,
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ task_id, summary, output }) => {
@@ -605,7 +593,7 @@ Deno.serve(
             project_id: z.string().uuid().optional(),
             task_id: z.string().uuid().optional(),
             limit: z.number().int().min(1).max(100).default(30),
-          }).shape,
+          }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ project_id, task_id, limit }) => {
           if (!project_id && !task_id) throw new Error("Provide a project_id or task_id.");
@@ -636,8 +624,7 @@ Deno.serve(
               checksum: z.string().max(200).optional(),
               metadata: z.record(z.string(), z.unknown()).default({}),
               confirmed: z.literal(true),
-            }).shape.refine((value) => Number(Boolean(value.storage_path)) + Number(Boolean(value.external_url)) === 1),
-            securitySchemes: READ_SCHEMES,
+            }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ project_id, task_id, name, kind, media_type, storage_path, external_url, version, checksum, metadata }) => {
@@ -669,7 +656,7 @@ Deno.serve(
           inputSchema: z.object({
             task_id: z.string().uuid(),
             limit: z.number().int().min(1).max(100).default(50),
-          }).shape,
+          }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ task_id, limit }) => {
           const { data, error } = await supabase.from("agent_task_events")
