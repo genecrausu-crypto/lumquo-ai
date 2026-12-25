@@ -150,6 +150,31 @@ function SharedWorkspace() {
     }
   }
 
+  async function runLumquoTask(taskId: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Please sign in again.");
+      const response = await fetch("/api/agent/run", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ task_id: taskId, confirmed: true }),
+      });
+      const data = await response.json() as { error?: string; code?: string };
+      if (!response.ok) {
+        if (data.code === "WORKSPACE_NOT_READY") setNotReady(true);
+        throw new Error(data.error || "Lumquo could not run this task.");
+      }
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Lumquo could not run this task.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function reviewTask(taskId: string, decision: "accept" | "rework") {
     setBusy(true);
     setError("");
@@ -255,14 +280,14 @@ function SharedWorkspace() {
                 <div className="flex items-center gap-2 text-primary"><Bot className="size-4" /><h2 className="text-sm font-semibold text-foreground">Collaborators</h2></div>
                 <div className="mt-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs">Lumquo</span><span className="text-[10px] text-muted-foreground">Worker in development</span>
+                    <span className="text-xs">Lumquo</span><span className="text-[10px] text-muted-foreground">On-demand text worker</span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs">ChatGPT</span><span className="text-[10px] text-muted-foreground">MCP-connected collaborator</span>
                   </div>
                 </div>
                 <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
-                  Assignments are stored here. ChatGPT can claim work when its connected MCP client is invoked. Lumquo's autonomous task runner is still being built, so tasks assigned to Lumquo remain queued for now.
+                  Assignments are stored here. Run a queued Lumquo task on demand to generate a text result, or let ChatGPT claim its assigned tasks when its MCP client is invoked. Background execution, code editing, browser control, and media production are not connected yet.
                 </p>
               </section>
             </aside>
@@ -349,6 +374,15 @@ function SharedWorkspace() {
                             <span className="inline-flex items-center gap-1"><Clock3 className="size-3" /> Priority {task.priority}</span>
                             <span>Updated {new Date(task.updated_at).toLocaleString()}</span>
                           </div>
+                          {task.assigned_to === "lumquo" && task.status === "queued" && (
+                            <div className="mt-3">
+                              <button type="button" disabled={busy} onClick={() => void runLumquoTask(task.id)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
+                                <Sparkles className="size-3.5" /> Run with Lumquo
+                              </button>
+                              <p className="mt-1.5 text-[10px] text-muted-foreground">Starts one text-generation run using the configured Muso model. The result will wait for your review.</p>
+                            </div>
+                          )}
                           {summary && (
                             <div className="mt-3 rounded-lg border border-border bg-card p-3">
                               <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Submitted result</p>
