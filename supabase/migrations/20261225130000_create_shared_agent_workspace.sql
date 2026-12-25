@@ -161,7 +161,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = ''
-AS $
+AS $trigger$
 DECLARE
   creates_cycle boolean;
 BEGIN
@@ -184,7 +184,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$trigger$;
 
 CREATE TRIGGER agent_task_dependencies_prevent_cycle
   BEFORE INSERT OR UPDATE OF task_id, depends_on_task_id
