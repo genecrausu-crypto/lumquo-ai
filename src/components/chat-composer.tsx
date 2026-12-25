@@ -21,6 +21,7 @@ import {
   type UploadStatus,
 } from "@/lib/upload-rules";
 import { cn } from "@/lib/utils";
+import { CHAT_MODELS, type ChatModelId } from "@/lib/chat-models";
 
 export type SentAttachment = {
   id: string;
@@ -45,6 +46,8 @@ export function ChatComposer({
   status,
   onSend,
   onStop,
+  modelId,
+  onModelChange,
   centered = false,
   disabled = false,
   sendingDisabled = false,
@@ -54,7 +57,9 @@ export function ChatComposer({
   onUploadsChanged,
 }: {
   status: ChatStatus;
-  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean, createImage?: boolean) => Promise<void>;
+  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean, createImage?: boolean, modelId?: ChatModelId) => Promise<void>;
+  modelId: ChatModelId;
+  onModelChange: (model: ChatModelId) => void;
   onStop: () => void;
   centered?: boolean;
   disabled?: boolean;
@@ -187,7 +192,7 @@ export function ChatComposer({
           setInput("");
           setDrafts([]);
           setNotice(null);
-          void onSend(text, attachments, editPhoto, createImage);
+          void onSend(text, attachments, editPhoto, createImage, modelId);
         }}
       >
         {drafts.length > 0 && (
@@ -283,6 +288,20 @@ export function ChatComposer({
           >
             <Sparkles className="size-4" />Create image
           </PromptInputButton>
+          <label className="flex h-9 shrink-0 items-center gap-2 rounded-xl border border-border px-2 text-xs text-muted-foreground">
+            <span className="hidden sm:inline">AI</span>
+            <select
+              aria-label="Choose AI model"
+              value={modelId}
+              disabled={disabled || busy}
+              onChange={(event) => onModelChange(event.target.value as ChatModelId)}
+              className="max-w-32 bg-transparent text-xs text-foreground outline-none sm:max-w-40"
+            >
+              {CHAT_MODELS.map((model) => (
+                <option key={model.id} value={model.id}>{model.label}</option>
+              ))}
+            </select>
+          </label>
           <p
             role={notice ? "alert" : undefined}
             className={cn(
