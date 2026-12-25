@@ -117,6 +117,17 @@ const connectors: Connector[] = [
     detail: "Repository-scoped access with explicit permissions before any write action.",
   },
   {
+    id: "shared-workspace",
+    name: "Shared AI workspace",
+    description: "Give Lumquo and ChatGPT a common project board for tasks, dependencies, artifacts and reviews.",
+    category: "Developer tools",
+    status: "In development",
+    icon: Workflow,
+    accent: "text-primary",
+    detail:
+      "The development branch now contains the per-user task schema and ChatGPT MCP tools for creating projects, assigning tasks, claiming work and submitting results for review. The database migration and MCP deployment have not been applied to the live service.",
+  },
+  {
     id: "mcp",
     name: "MCP servers",
     description: "Extend Lumquo with tools exposed by compatible Model Context Protocol servers.",
