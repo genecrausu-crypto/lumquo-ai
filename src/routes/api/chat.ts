@@ -401,6 +401,7 @@ export const Route = createFileRoute("/api/chat")({
             let editedPhoto: EditedPhotoPart | null = null;
             try {
               if (editSource) {
+                responseModelId = "lumquo-1";
                 const { editChatPhoto } = await import("@/lib/photo-edits.server");
                 editedPhoto = await editChatPhoto({
                   userId,
