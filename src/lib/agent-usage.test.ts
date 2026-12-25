@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_WORKER_LIMITS,
+  SANDBOX_RUNNER_LIMITS,
   calculateModelUsageCostMicroUsd,
+  estimateMaximumSandboxCostMicroUsd,
   estimateMaximumModelCostMicroUsd,
   parsePositiveInteger,
 } from "./agent-usage";
@@ -35,6 +37,26 @@ describe("agent usage planning", () => {
     );
   });
 
+
+
+  it("estimates a five-minute isolated sandbox with full CPU utilization and a safety margin", () => {
+    expect(estimateMaximumSandboxCostMicroUsd({
+      cpuMicroUsdPerVcpuHour: 128_000,
+      memoryMicroUsdPerGbHour: 21_200,
+      creationMicroUsd: 1,
+    })).toBe(17_043);
+    expect(SANDBOX_RUNNER_LIMITS.networkPolicy).toBe("deny-all");
+    expect(SANDBOX_RUNNER_LIMITS.persistent).toBe(false);
+  });
+
+  it("applies the one-minute minimum to provisioned memory", () => {
+    expect(estimateMaximumSandboxCostMicroUsd({
+      cpuMicroUsdPerVcpuHour: 128_000,
+      memoryMicroUsdPerGbHour: 21_200,
+      creationMicroUsd: 1,
+      durationMs: 30_000,
+    })).toBe(2_130);
+  });
 
   it("calculates actual token usage without the reservation safety margin", () => {
     expect(calculateModelUsageCostMicroUsd({
