@@ -114,3 +114,16 @@ The migration `20261225140000_agent_usage_budget.sql` adds:
 - Actual usage is settled separately from the reserved maximum; an overrun is recorded rather than hidden.
 
 All budgets are disabled with zero limits by default. No user has been provisioned a budget, and no model or sandbox endpoint currently reserves or spends against this ledger. A trusted server-side planner must calculate the maximum cost using verified provider rates, reserve that amount before work starts, and settle/release it on every completion/failure path before any paid worker or sandbox is enabled.
+
+
+## Read-only task planner
+
+A read-only endpoint, `POST /api/agent/plan`, now validates the selected Lumquo task, checks its dependencies and current budget, and returns a conservative resource profile. It does not call a model, reserve usage, create a VM, or start a job.
+
+The model cost estimate is intentionally unavailable until an operator configures both:
+- `LUMQUO_AGENT_INPUT_MICRO_USD_PER_1M_TOKENS`
+- `LUMQUO_AGENT_OUTPUT_MICRO_USD_PER_1M_TOKENS`
+
+These values must be verified against the configured OpenRouter model's current rates and expressed as integer micro-USD per one million tokens. The planner uses a fixed maximum input/output token allowance and a 20% safety margin, with integer arithmetic rounded upward. It reports the task as ineligible when pricing is missing, the budget is disabled, dependencies are incomplete, or a configured budget limit would be exceeded.
+
+The paid worker is now hard-disabled in code—not merely behind an environment flag—until the planner's verified estimate and the reservation/settlement RPCs are connected to the execution path. A future implementation must reserve the full maximum before the provider call and settle/release it in every completion, timeout, cancellation, and failure path.
