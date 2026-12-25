@@ -155,6 +155,43 @@ GRANT ALL ON TABLE public.agent_projects, public.agent_tasks,
   TO service_role;
 
 
+-- Reject dependency cycles so a project cannot deadlock its own task graph.
+CREATE OR REPLACE FUNCTION public.prevent_agent_task_dependency_cycles()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $
+DECLARE
+  creates_cycle boolean;
+BEGIN
+  WITH RECURSIVE dependency_chain(task_id) AS (
+    SELECT NEW.depends_on_task_id
+    UNION
+    SELECT link.depends_on_task_id
+    FROM public.agent_task_dependencies AS link
+    JOIN dependency_chain AS chain ON link.task_id = chain.task_id
+    WHERE link.project_id = NEW.project_id
+      AND link.user_id = NEW.user_id
+  )
+  SELECT EXISTS (
+    SELECT 1 FROM dependency_chain WHERE task_id = NEW.task_id
+  ) INTO creates_cycle;
+
+  IF creates_cycle THEN
+    RAISE EXCEPTION 'Task dependency would create a cycle';
+  END IF;
+
+  RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER agent_task_dependencies_prevent_cycle
+  BEFORE INSERT OR UPDATE OF task_id, depends_on_task_id
+  ON public.agent_task_dependencies
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_agent_task_dependency_cycles();
+
 -- Atomic task lease: only the connected user can claim a task assigned to ChatGPT.
 -- SECURITY INVOKER keeps the caller's RLS policies in force.
 CREATE OR REPLACE FUNCTION public.claim_agent_task(
