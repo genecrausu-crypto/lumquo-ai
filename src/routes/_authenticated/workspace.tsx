@@ -175,7 +175,7 @@ function SharedWorkspace() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Link to="/chat" className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent">Chat</Link>
+            <Link to="/chat/" className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent">Chat</Link>
             <Link to="/integrations" className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent">Integrations</Link>
           </div>
         </div>
