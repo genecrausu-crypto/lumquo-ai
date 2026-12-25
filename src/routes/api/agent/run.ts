@@ -121,6 +121,26 @@ export const Route = createFileRoute("/api/agent/run")({
           currentFiles = (data ?? []) as Array<{ path: string; content: string }>;
         }
 
+        const leaseExpiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+        const { data: claimed, error: claimError } = await supabase.from("agent_tasks")
+          .update({
+            status: "claimed",
+            lease_owner: "lumquo",
+            lease_expires_at: leaseExpiresAt,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", task.id).eq("assigned_to", "lumquo").eq("status", "queued")
+          .select("id").maybeSingle();
+        if (claimError || !claimed)
+          return Response.json({ error: "Another worker has already claimed this task. Refresh the workspace." }, { status: 409 });
+
+        await supabase.from("agent_task_events").insert({
+          user_id: userId, project_id: task.project_id, task_id: task.id,
+          actor: "lumquo", event_type: "claimed",
+          payload: { worker: isCodeTask ? "code_proposal" : "on_demand_text", model: "muso" },
+        });
+
+        try {
         // Bound stored task content before constructing a paid-model prompt.
         // Old or manually-created rows must obey the same limits as new UI input.
         const taskInput = task.input && typeof task.input === "object" && !Array.isArray(task.input)
