@@ -404,6 +404,280 @@ Deno.serve(
           },
         );
 
+
+        // Shared project/task workspace. All reads and writes use the OAuth user's
+        // Supabase session, so database RLS remains the tenant boundary.
+        registerReadTool(server, "lumquo_list_projects", {
+          title: "List shared Lumquo projects",
+          description: "List projects in the connected user's shared Lumquo workspace. Returns only the authenticated user's projects.",
+          inputSchema: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
+          annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        }, async ({ limit }) => {
+          const { data, error } = await supabase.from("agent_projects")
+            .select("id,title,description,status,created_at,updated_at")
+            .order("updated_at", { ascending: false }).limit(limit);
+          if (error) throw new Error("Shared Lumquo projects could not be loaded.");
+          return { projects: data ?? [], count: data?.length ?? 0 };
+        });
+
+        server.registerTool(
+          "lumquo_create_project",
+          {
+            title: "Create a shared Lumquo project",
+            description: "Create a project workspace for Lumquo and connected AI collaborators. Before calling, show the exact project title and description and obtain the user's explicit approval. Call only with confirmed true.",
+            inputSchema: z.object({
+              title: z.string().trim().min(1).max(160),
+              description: z.string().max(8000).default(""),
+              confirmed: z.literal(true).describe("Must be true only after explicit approval of this project title and description."),
+            }),
+            securitySchemes: READ_SCHEMES,
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ title, description }) => {
+            const { data: userData, error: userError } = await supabase.auth.getUser();
+            if (userError || !userData.user) throw new Error("The connected Lumquo account could not be verified.");
+            const { data, error } = await supabase.from("agent_projects")
+              .insert({ user_id: userData.user.id, title, description })
+              .select("id,title,description,status,created_at,updated_at").single();
+            if (error || !data) throw new Error("The shared project could not be created.");
+            return jsonResult({ project: data, message: "Shared project workspace created." });
+          },
+        );
+
+        registerReadTool(server, "lumquo_list_tasks", {
+          title: "List shared project tasks",
+          description: "List tasks in the connected user's shared Lumquo workspace. Filter by project, status or assignee. Returns task inputs, outputs, lease state and progress metadata, but never storage credentials.",
+          inputSchema: z.object({
+            project_id: z.string().uuid().optional(),
+            status: z.enum(["queued", "claimed", "in_progress", "blocked", "review", "completed", "cancelled"]).optional(),
+            assigned_to: z.enum(["lumquo", "chatgpt", "browser", "coding", "design", "research", "qa", "human"]).optional(),
+            limit: z.number().int().min(1).max(100).default(30),
+          }),
+          annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        }, async ({ project_id, status, assigned_to, limit }) => {
+          let query = supabase.from("agent_tasks")
+            .select("id,project_id,title,description,status,assigned_to,priority,input,output,lease_owner,lease_expires_at,created_at,updated_at")
+            .order("priority", { ascending: false }).order("created_at", { ascending: true }).limit(limit);
+          if (project_id) query = query.eq("project_id", project_id);
+          if (status) query = query.eq("status", status);
+          if (assigned_to) query = query.eq("assigned_to", assigned_to);
+          const { data, error } = await query;
+          if (error) throw new Error("Shared project tasks could not be loaded.");
+          return { tasks: data ?? [], count: data?.length ?? 0 };
+        });
+
+        server.registerTool(
+          "lumquo_create_task",
+          {
+            title: "Create a shared project task",
+            description: "Add a task to a shared Lumquo project and assign it to Lumquo, ChatGPT or a specialist role. Before calling, show the exact title, description, project, assignee and priority and obtain explicit approval. Call only with confirmed true. Creating a task does not itself run an AI model or incur provider charges.",
+            inputSchema: z.object({
+              project_id: z.string().uuid(),
+              title: z.string().trim().min(1).max(200),
+              description: z.string().max(12000).default(""),
+              assigned_to: z.enum(["lumquo", "chatgpt", "browser", "coding", "design", "research", "qa", "human"]).default("lumquo"),
+              priority: z.number().int().min(0).max(5).default(3),
+              input: z.record(z.string(), z.unknown()).default({}),
+              confirmed: z.literal(true).describe("Must be true only after explicit approval of this exact task."),
+            }),
+            securitySchemes: READ_SCHEMES,
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ project_id, title, description, assigned_to, priority, input }) => {
+            const { data: userData, error: userError } = await supabase.auth.getUser();
+            if (userError || !userData.user) throw new Error("The connected Lumquo account could not be verified.");
+            const { data: project, error: projectError } = await supabase.from("agent_projects")
+              .select("id").eq("id", project_id).maybeSingle();
+            if (projectError || !project) throw new Error("That project was not found in the connected account.");
+            const { data, error } = await supabase.from("agent_tasks")
+              .insert({ user_id: userData.user.id, project_id, title, description, assigned_to, priority, input })
+              .select("id,project_id,title,description,status,assigned_to,priority,input,created_at,updated_at").single();
+            if (error || !data) throw new Error("The shared task could not be created.");
+            await supabase.from("agent_task_events").insert({
+              user_id: userData.user.id, project_id, task_id: data.id, actor: "chatgpt",
+              event_type: "created", payload: { title, assigned_to },
+            });
+            return jsonResult({ task: data, message: "Task saved to the shared workspace. It has not been executed yet." });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_add_task_dependency",
+          {
+            title: "Add a task dependency",
+            description: "Make one task wait for another task in the same project. Show both task titles and obtain explicit user approval before calling. Call only with confirmed true.",
+            inputSchema: z.object({
+              task_id: z.string().uuid(),
+              depends_on_task_id: z.string().uuid(),
+              confirmed: z.literal(true),
+            }),
+            securitySchemes: READ_SCHEMES,
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ task_id, depends_on_task_id }) => {
+            const { data: tasks, error: taskError } = await supabase.from("agent_tasks")
+              .select("id,project_id,title").in("id", [task_id, depends_on_task_id]);
+            if (taskError || !tasks || tasks.length !== 2) throw new Error("Both tasks must belong to the connected account.");
+            const first = tasks.find((task: any) => task.id === task_id);
+            const second = tasks.find((task: any) => task.id === depends_on_task_id);
+            if (!first || !second || first.project_id !== second.project_id)
+              throw new Error("Task dependencies must be within the same project.");
+            const { data: userData } = await supabase.auth.getUser();
+            if (!userData.user) throw new Error("The connected Lumquo account could not be verified.");
+            const { error } = await supabase.from("agent_task_dependencies")
+              .insert({ user_id: userData.user.id, project_id: first.project_id, task_id, depends_on_task_id });
+            if (error) throw new Error("The task dependency could not be saved.");
+            await supabase.from("agent_task_events").insert({
+              user_id: userData.user.id, project_id: first.project_id, task_id, actor: "chatgpt",
+              event_type: "dependency_added", payload: { depends_on_task_id },
+            });
+            return jsonResult({ dependency: { task_id, depends_on_task_id }, message: "Dependency saved." });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_claim_task",
+          {
+            title: "Claim a task assigned to ChatGPT",
+            description: "Atomically claim a queued task assigned to ChatGPT for a short work lease. This only reserves the task; it does not start a paid provider call or mark the task complete. The claim is recorded as ChatGPT in the task event history.",
+            inputSchema: z.object({
+              task_id: z.string().uuid(),
+              lease_seconds: z.number().int().min(30).max(3600).default(300),
+            }),
+            securitySchemes: READ_SCHEMES,
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ task_id, lease_seconds }) => {
+            const { data, error } = await supabase.rpc("claim_agent_task", {
+              p_task_id: task_id, p_lease_seconds: lease_seconds,
+            });
+            if (error || !data?.length) throw new Error("This task is not available to claim, is not assigned to ChatGPT, or its lease is still active.");
+            const task = data[0];
+            await supabase.from("agent_task_events").insert({
+              user_id: task.user_id, project_id: task.project_id, task_id: task.id, actor: "chatgpt",
+              event_type: "claimed", payload: { lease_expires_at: task.lease_expires_at },
+            });
+            return jsonResult({ task, lease_seconds, message: "Task claimed by ChatGPT. Submit the result before the lease expires." });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_submit_task_result",
+          {
+            title: "Submit ChatGPT task results",
+            description: "Submit work for a task currently leased to ChatGPT. The task moves to review, not completed, so Lumquo or the user can inspect and accept the result. Do not include passwords, API keys or private credentials.",
+            inputSchema: z.object({
+              task_id: z.string().uuid(),
+              summary: z.string().trim().min(1).max(4000),
+              output: z.record(z.string(), z.unknown()).default({}),
+            }),
+            securitySchemes: READ_SCHEMES,
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ task_id, summary, output }) => {
+            const { data: userData, error: userError } = await supabase.auth.getUser();
+            if (userError || !userData.user) throw new Error("The connected Lumquo account could not be verified.");
+            const now = new Date().toISOString();
+            const { data, error } = await supabase.from("agent_tasks")
+              .update({
+                status: "review",
+                output: { ...output, summary },
+                lease_owner: null,
+                lease_expires_at: null,
+                updated_at: now,
+              })
+              .eq("id", task_id).eq("user_id", userData.user.id)
+              .eq("status", "claimed").eq("lease_owner", "chatgpt").gt("lease_expires_at", now)
+              .select("id,project_id,title,status,assigned_to,output,updated_at").maybeSingle();
+            if (error || !data) throw new Error("The ChatGPT task lease expired or is no longer owned by ChatGPT. The result was not submitted.");
+            await supabase.from("agent_task_events").insert({
+              user_id: userData.user.id, project_id: data.project_id, task_id: data.id, actor: "chatgpt",
+              event_type: "result_submitted", payload: { summary },
+            });
+            return jsonResult({ task: data, message: "Result submitted for review. The task is not marked complete until Lumquo or the user accepts it." });
+          },
+        );
+
+        registerReadTool(server, "lumquo_list_task_artifacts", {
+          title: "List shared project artifacts",
+          description: "List artifact metadata for a project or task. Does not expose private storage paths or credentials.",
+          inputSchema: z.object({
+            project_id: z.string().uuid().optional(),
+            task_id: z.string().uuid().optional(),
+            limit: z.number().int().min(1).max(100).default(30),
+          }).refine((value) => value.project_id || value.task_id),
+          annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        }, async ({ project_id, task_id, limit }) => {
+          let query = supabase.from("agent_artifacts")
+            .select("id,project_id,task_id,name,kind,media_type,version,checksum,created_by,metadata,created_at")
+            .order("created_at", { ascending: false }).limit(limit);
+          if (project_id) query = query.eq("project_id", project_id);
+          if (task_id) query = query.eq("task_id", task_id);
+          const { data, error } = await query;
+          if (error) throw new Error("Shared project artifacts could not be loaded.");
+          return { artifacts: data ?? [], count: data?.length ?? 0 };
+        });
+
+        server.registerTool(
+          "lumquo_add_artifact_reference",
+          {
+            title: "Add an artifact to a shared project",
+            description: "Register metadata and a private storage reference or external URL for a file created by ChatGPT. Never submit secrets or credentials. The storage object must already exist in the user's private Lumquo storage. Obtain approval for the exact artifact name and reference before calling. Call only with confirmed true.",
+            inputSchema: z.object({
+              project_id: z.string().uuid(),
+              task_id: z.string().uuid().optional(),
+              name: z.string().trim().min(1).max(240),
+              kind: z.enum(["source", "document", "image", "video", "audio", "build", "other"]).default("other"),
+              media_type: z.string().max(160).optional(),
+              storage_path: z.string().min(3).max(1000).optional(),
+              external_url: z.string().url().max(2000).optional(),
+              version: z.number().int().min(1).default(1),
+              checksum: z.string().max(200).optional(),
+              metadata: z.record(z.string(), z.unknown()).default({}),
+              confirmed: z.literal(true),
+            }).refine((value) => Number(Boolean(value.storage_path)) + Number(Boolean(value.external_url)) === 1),
+            securitySchemes: READ_SCHEMES,
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ project_id, task_id, name, kind, media_type, storage_path, external_url, version, checksum, metadata }) => {
+            const { data: userData, error: userError } = await supabase.auth.getUser();
+            if (userError || !userData.user) throw new Error("The connected Lumquo account could not be verified.");
+            if (storage_path && (!storage_path.startsWith(userData.user.id + "/") || storage_path.includes("..")))
+              throw new Error("Private artifact paths must be inside the connected user's storage namespace.");
+            const { data, error } = await supabase.from("agent_artifacts")
+              .insert({
+                user_id: userData.user.id, project_id, task_id, name, kind, media_type,
+                storage_path, external_url, version, checksum, metadata, created_by: "chatgpt",
+              })
+              .select("id,project_id,task_id,name,kind,media_type,version,checksum,created_by,metadata,created_at")
+              .single();
+            if (error || !data) throw new Error("The artifact reference could not be saved.");
+            if (task_id) {
+              await supabase.from("agent_task_events").insert({
+                user_id: userData.user.id, project_id, task_id, actor: "chatgpt",
+                event_type: "artifact_added", payload: { artifact_id: data.id, name },
+              });
+            }
+            return jsonResult({ artifact: data, message: "Artifact metadata saved. Private storage credentials and paths are not returned." });
+          },
+        );
+
+        registerReadTool(server, "lumquo_get_task_events", {
+          title: "Read task collaboration history",
+          description: "Read the audit trail for a task, including assignments, claims, submitted results and artifact references.",
+          inputSchema: z.object({
+            task_id: z.string().uuid(),
+            limit: z.number().int().min(1).max(100).default(50),
+          }),
+          annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        }, async ({ task_id, limit }) => {
+          const { data, error } = await supabase.from("agent_task_events")
+            .select("id,actor,event_type,payload,created_at")
+            .eq("task_id", task_id).order("created_at", { ascending: false }).limit(limit);
+          if (error) throw new Error("Task collaboration history could not be loaded.");
+          return { events: data ?? [], count: data?.length ?? 0 };
+        });
+
         return server;
       });
       return handler.fetch(req);
