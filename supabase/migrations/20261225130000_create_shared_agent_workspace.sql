@@ -235,6 +235,47 @@ $$;
 REVOKE ALL ON FUNCTION public.claim_agent_task(uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.claim_agent_task(uuid, integer) TO authenticated;
 
+-- Atomic Lumquo lease: enforce dependency readiness and reclaim expired leases
+-- in the same statement so parallel requests cannot race the dependency check.
+CREATE OR REPLACE FUNCTION public.claim_lumquo_agent_task(
+  p_task_id uuid,
+  p_lease_seconds integer DEFAULT 300
+)
+RETURNS SETOF public.agent_tasks
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = ''
+AS $
+  UPDATE public.agent_tasks
+  SET status = 'claimed',
+      lease_owner = 'lumquo',
+      lease_expires_at = now() + make_interval(secs => least(greatest(p_lease_seconds, 30), 3600)),
+      updated_at = now()
+  WHERE id = p_task_id
+    AND user_id = (select auth.uid())
+    AND assigned_to = 'lumquo'
+    AND (
+      status = 'queued'
+      OR (status = 'claimed' AND lease_owner = 'lumquo' AND lease_expires_at < now())
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.agent_task_dependencies AS dependency_link
+      JOIN public.agent_tasks AS dependency_task
+        ON dependency_task.id = dependency_link.depends_on_task_id
+       AND dependency_task.project_id = dependency_link.project_id
+       AND dependency_task.user_id = dependency_link.user_id
+      WHERE dependency_link.task_id = public.agent_tasks.id
+        AND dependency_link.project_id = public.agent_tasks.project_id
+        AND dependency_link.user_id = public.agent_tasks.user_id
+        AND dependency_task.status <> 'completed'
+    )
+  RETURNING *;
+$;
+
+REVOKE ALL ON FUNCTION public.claim_lumquo_agent_task(uuid, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.claim_lumquo_agent_task(uuid, integer) TO authenticated;
+
 
 -- Versioned project source files. Generated files remain proposals on agent_tasks.output
 -- until the owner explicitly accepts a code task through accept_agent_code_task().
