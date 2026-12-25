@@ -147,7 +147,7 @@ function SharedWorkspace() {
         description: taskDescription.trim(),
         assigned_to: assignee,
         priority: Number(priority),
-        output_mode: outputMode,
+        output_mode: assignee === "lumquo" ? outputMode : "text",
         confirmed: true,
       });
       setTaskTitle("");
@@ -330,14 +330,17 @@ function SharedWorkspace() {
                       </div>
                       <div>
                         <label htmlFor="task-assignee" className="mb-1.5 block text-xs font-medium">Assign to</label>
-                        <select id="task-assignee" value={assignee} onChange={(event) => setAssignee(event.target.value)}
+                        <select id="task-assignee" value={assignee} onChange={(event) => {
+                          setAssignee(event.target.value);
+                          if (event.target.value !== "lumquo") setOutputMode("text");
+                        }}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
                           <option value="lumquo">Lumquo (queued)</option><option value="chatgpt">ChatGPT</option><option value="human">Me</option>
                         </select>
                       </div>
                       <div>
                         <label htmlFor="task-output-mode" className="mb-1.5 block text-xs font-medium">Deliverable</label>
-                        <select id="task-output-mode" value={outputMode} onChange={(event) => setOutputMode(event.target.value as "text" | "code")}
+                        <select id="task-output-mode" value={outputMode} disabled={assignee !== "lumquo"} onChange={(event) => setOutputMode(event.target.value as "text" | "code")}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
                           <option value="text">Text response</option>
                           <option value="code">Generate project files</option>
