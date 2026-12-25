@@ -5,6 +5,7 @@ import { OpenRouterError, streamOpenRouterChat, type OpenRouterMessage } from "@
 import { z } from "zod";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { getPlanConfig } from "@/lib/plans";
+import { resolveChatModel } from "@/lib/chat-models";
 import { pickRevisitable, storedFileParts, type StoredFilePart } from "@/lib/chat-attachments";
 import {
   FREE_UPLOADS_PER_WINDOW,
@@ -25,6 +26,7 @@ const requestSchema = z
     text: z.string().trim().max(16_000),
     attachments: z.array(z.string().uuid()).max(MAX_ATTACHMENTS_PER_MESSAGE).default([]),
     editPhoto: z.boolean().default(false),
+    model: z.string().optional(),
   })
   .refine((value) => value.text.length > 0 || value.attachments.length > 0);
 
@@ -409,14 +411,15 @@ export const Route = createFileRoute("/api/chat")({
                 fullText = "Here’s your edited photo. You can download it below. Check any changed text or dates before using it.";
                 send({ type: "response.output_text.delta", delta: fullText });
               } else {
+                const selectedModel = resolveChatModel(input.model);
                 const model = hasVideo
                   ? process.env["OPENROUTER_VIDEO_MODEL"]
-                  : process.env["OPENROUTER_CHAT_MODEL"];
+                  : selectedModel.model;
                 if (!model?.trim()) {
                   throw new OpenRouterError(
                     hasVideo
                       ? "OPENROUTER_VIDEO_MODEL is not configured."
-                      : "OPENROUTER_CHAT_MODEL is not configured.",
+                      : "The selected chat model is not configured.",
                     "configuration",
                   );
                 }
