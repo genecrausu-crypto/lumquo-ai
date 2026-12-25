@@ -112,6 +112,20 @@ Treat ChatGPT as a first-class collaborator and Lumquo as a first-class tool/wor
 - A connected ChatGPT tool does not mean ChatGPT is continuously running in the background. Collaboration occurs when the connected app/tool is invoked or an authorized workflow is running; do not promise always-on autonomous ChatGPT activity unless the platform supports it.
 - Track model/provider, permissions, token/tool usage and cost budgets. Require approval before paid work, sensitive account actions, destructive changes or external publishing.
 
+## Shared workspace implementation status
+
+The development branch now contains a first database and MCP vertical slice for collaboration:
+
+- Per-user projects and tasks, with task status, assignment, priority, structured inputs and outputs.
+- Explicit task dependencies constrained to the same user's project.
+- Artifact metadata with private storage-path namespace checks; raw storage paths are not returned by the MCP listing tool.
+- Append-only task events for creation, claims, submitted results, dependencies and artifact registration.
+- RLS ownership policies on every table; task events are append-only for authenticated users.
+- A SECURITY INVOKER SQL function atomically leases queued tasks assigned to ChatGPT, with a bounded 30–3600 second lease.
+- MCP tools to list/create projects and tasks, add dependencies, claim a ChatGPT task, submit a result for review, list artifact metadata and inspect task history.
+
+**Status:** source files are committed to the feature branch only. The migration has not been applied to Supabase, and the MCP Edge Function has not been redeployed. The tools will not work against the live service until those steps are reviewed, applied and verified. The current UI integration card is intentionally labelled "In development".
+
 ## ChatGPT integration boundary and shared execution model
 
 The current remote MCP connection is directional: ChatGPT can call Lumquo's authenticated tools. It does not let Lumquo invoke the user's active ChatGPT conversation, inspect ChatGPT memories, or read ChatGPT conversation history.
