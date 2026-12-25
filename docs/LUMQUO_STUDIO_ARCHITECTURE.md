@@ -112,6 +112,19 @@ Treat ChatGPT as a first-class collaborator and Lumquo as a first-class tool/wor
 - A connected ChatGPT tool does not mean ChatGPT is continuously running in the background. Collaboration occurs when the connected app/tool is invoked or an authorized workflow is running; do not promise always-on autonomous ChatGPT activity unless the platform supports it.
 - Track model/provider, permissions, token/tool usage and cost budgets. Require approval before paid work, sensitive account actions, destructive changes or external publishing.
 
+## ChatGPT integration boundary and shared execution model
+
+The current remote MCP connection is directional: ChatGPT can call Lumquo's authenticated tools. It does not let Lumquo invoke the user's active ChatGPT conversation or reuse a ChatGPT subscription as an API credential.
+
+Keep these paths distinct:
+
+1. **ChatGPT → Lumquo:** ChatGPT connects to Lumquo's MCP server using OAuth and can use the tools allowed by the user's grant.
+2. **Lumquo → model API:** Lumquo may call an OpenAI model through an explicitly configured API provider. API usage is separate from a ChatGPT subscription and may incur separate charges; do not enable paid calls without the user's approval.
+3. **Shared task collaboration:** Both sides should use a durable, per-user task and artifact queue. Lumquo can publish scoped tasks and artifacts; ChatGPT can claim or complete them when its MCP client is actively invoked. Lumquo can then consume the returned work, review it and continue execution.
+4. **Always-on parallel work:** A ChatGPT consumer session is not a background worker that Lumquo can wake up. Continuous autonomous collaboration requires a separately deployed agent/runtime or model API integration. Do not describe a task waiting in the queue as active ChatGPT work.
+
+The shared task protocol must include collaborator identity, task leases/expiry, dependencies, input/output artifact references, version checks, review state, event history and cost/permission metadata. Task writes should be scoped to the authenticated user. External account actions and paid execution remain behind the appropriate approval gates.
+
 ## Additional implementation phases
 
 7. **Browser operator:** isolated Chromium/Playwright worker, session authorization, browser action API, screenshots/action history, safe permission model and confirmation gates.
