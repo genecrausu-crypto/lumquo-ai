@@ -74,6 +74,32 @@ export const Route = createFileRoute("/api/agent/run")({
         if (projectError || !project)
           return Response.json({ error: "The parent project could not be loaded." }, { status: 404 });
 
+        // Bound stored task content before constructing a paid-model prompt.
+        // Old or manually-created rows must obey the same limits as new UI input.
+        const taskInput = task.input && typeof task.input === "object" && !Array.isArray(task.input)
+          ? JSON.stringify(task.input)
+          : "{}";
+        const promptParts = [
+          task.title,
+          task.description || "",
+          taskInput,
+          project.title,
+          project.description || "",
+        ];
+        if (
+          task.title.length > 200 ||
+          task.description.length > 8_000 ||
+          taskInput.length > 6_000 ||
+          project.title.length > 200 ||
+          (project.description || "").length > 2_000 ||
+          promptParts.reduce((total, part) => total + part.length, 0) > 16_000
+        ) {
+          return Response.json({
+            error: "This task contains too much text for one Lumquo run. Shorten the project or task details and try again.",
+            code: "TASK_INPUT_TOO_LARGE",
+          }, { status: 413 });
+        }
+
         const leaseExpiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
         const { data: claimed, error: claimError } = await supabase.from("agent_tasks")
           .update({
@@ -94,9 +120,6 @@ export const Route = createFileRoute("/api/agent/run")({
         });
 
         try {
-          const taskInput = task.input && typeof task.input === "object" && !Array.isArray(task.input)
-            ? JSON.stringify(task.input)
-            : "{}";
           const messages = [
             {
               role: "system" as const,
