@@ -127,3 +127,32 @@ The model cost estimate is intentionally unavailable until an operator configure
 These values must be verified against the configured OpenRouter model's current rates and expressed as integer micro-USD per one million tokens. The planner uses a fixed maximum input/output token allowance and a 20% safety margin, with integer arithmetic rounded upward. It reports the task as ineligible when pricing is missing, the budget is disabled, dependencies are incomplete, or a configured budget limit would be exceeded.
 
 The paid worker is hard-disabled in code—not merely behind an environment flag. The server-side worker path now reserves the planner's maximum before a provider call, requests streamed OpenRouter token usage, settles actual token cost when reported, and conservatively settles the full reserved maximum if usage metadata is unavailable after a request starts. It releases a reservation if failure occurs before the provider request. This path remains inactive until verified rates and a per-user budget are provisioned; no execution is enabled by these commits.
+
+
+## Vercel Sandbox implementation profile and pricing inputs
+
+The current Vercel JavaScript SDK uses `@vercel/sandbox`. The basic lifecycle is `Sandbox.create()`, `writeFiles()`, `runCommand()`, then `stop()` in a `finally` block. Commands are executable-plus-argument-array calls, not implicit shell strings. The runner must explicitly set `networkPolicy: "deny-all"` and `persistent: false`; the SDK otherwise defaults to outbound network access and persistent sandboxes. The default session timeout is five minutes.
+
+Initial code-runner profile:
+- 1 vCPU / 2 GB memory (the SDK bills provisioned memory at 2 GB per vCPU).
+- 5-minute maximum session.
+- Ephemeral sandbox, no snapshot retention.
+- No exposed ports.
+- Deny-all outbound network policy.
+- No user secrets or provider credentials inside the sandbox.
+- Stop in `finally`, even when build/test commands fail.
+
+Vercel Sandbox pricing is separate from Vercel Functions. The current published pricing lists active CPU, provisioned memory, sandbox creations, network transfer and storage as separate meters. Hobby includes monthly quotas (including 5 CPU hours, 420 GB-hours of provisioned memory and 5,000 creations); once an included Hobby quota is exceeded, new sandbox creation is paused rather than billed. Pro usage is charged against the monthly credit first, then at the listed rates. Regional CPU and memory rates vary, so Lumquo must not assume the default region or plan.
+
+The planner accepts region-specific rates through server-only configuration:
+- `LUMQUO_SANDBOX_CPU_MICRO_USD_PER_VCPU_HOUR`
+- `LUMQUO_SANDBOX_MEMORY_MICRO_USD_PER_GB_HOUR`
+- `LUMQUO_SANDBOX_CREATION_MICRO_USD`
+
+It estimates a worst-case 100% CPU run, includes the one-minute minimum for provisioned memory, adds the creation charge and applies a 20% safety margin. These are gross list-rate estimates; the user's actual included quotas, credits, regional rates, transfer, storage and tax treatment can change the invoice. Do not configure these values until the project's actual sandbox region and billing plan are checked. The dry-run planner can show a future sandbox profile and estimate, but marks it inactive and keeps execution ineligible.
+
+Official references:
+- [Vercel Sandbox JavaScript SDK](https://vercel.com/docs/sandbox/sdk/javascript)
+- [Vercel Sandbox pricing and quotas](https://vercel.com/docs/sandbox/pricing)
+- [Vercel Sandbox regions](https://vercel.com/docs/sandbox/concepts/regions)
+- [Create a sandbox and run code](https://vercel.com/docs/sandbox/examples/create-a-sandbox-and-run-code)
