@@ -152,3 +152,60 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
     networkTransferBytes,
   };
 }
+
+
+import {
+  releaseAgentSandboxUsage,
+  reserveAgentSandboxUsage,
+  settleAgentSandboxUsage,
+} from "@/lib/agent-usage.server";
+
+/**
+ * Budgeted entry point. Pricing and the user's enabled budget are checked before
+ * the first billable Sandbox is created. If execution starts but metrics are
+ * unavailable, the full reservation is settled conservatively.
+ */
+export async function runBudgetedSandboxStaticChecks(input: {
+  userId: string;
+  projectId: string;
+  taskId: string;
+  files: SandboxInputFile[];
+}): Promise<SandboxRunResult> {
+  const validation = validateSandboxFiles(input.files);
+  if (!validation.ok) throw new Error("Sandbox input rejected: " + validation.reason);
+
+  // Fail before reserving budget if the SDK is not installed.
+  const sdkPackage = "@vercel/sandbox";
+  try {
+    await import(sdkPackage);
+  } catch {
+    throw new Error("Vercel Sandbox SDK is not installed. The coding runner remains unavailable.");
+  }
+
+  const reservation = await reserveAgentSandboxUsage({
+    userId: input.userId,
+    projectId: input.projectId,
+    taskId: input.taskId,
+  });
+
+  try {
+    const result = await runSandboxStaticChecks(input.files);
+    const metrics = result.activeCpuDurationMs !== null &&
+      result.durationMs <= SANDBOX_RUNNER_CONFIG.timeoutMs &&
+      result.activeCpuDurationMs <= result.durationMs
+      ? {
+          activeCpuDurationMs: result.activeCpuDurationMs,
+          provisionedDurationMs: result.durationMs,
+        }
+      : null;
+    await settleAgentSandboxUsage(reservation, metrics);
+    return result;
+  } catch (error) {
+    try {
+      await settleAgentSandboxUsage(reservation, null);
+    } catch {
+      // The reservation expires automatically and is reclaimed by the next reservation.
+    }
+    throw error;
+  }
+}
