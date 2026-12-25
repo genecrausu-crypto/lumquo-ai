@@ -156,3 +156,11 @@ Official references:
 - [Vercel Sandbox pricing and quotas](https://vercel.com/docs/sandbox/pricing)
 - [Vercel Sandbox regions](https://vercel.com/docs/sandbox/concepts/regions)
 - [Create a sandbox and run code](https://vercel.com/docs/sandbox/examples/create-a-sandbox-and-run-code)
+
+## Initial isolated static-check adapter
+
+The source now includes a server-only adapter contract for a disposable Vercel Sandbox. It accepts only bounded relative file paths and runs a fixed syntax-check command selected by file extension (node --check or python3 -m py_compile). It never accepts shell commands or task-supplied executables. Unsupported file types are reported as skipped.
+
+The adapter pins the region to fra1 based on the existing project sandbox inventory, requests 1 vCPU, a 5-minute timeout, persistent:false, networkPolicy:"deny-all", and no exposed ports. It stops the sandbox in a finally block and treats missing stop metrics as unknown rather than zero. Output is bounded.
+
+Not activated: the task worker remains hard-disabled. The SDK dependency and Bun lockfile update are still pending; the adapter fails closed with a clear error if the SDK is absent. This first adapter is only a static syntax-check prototype, not a package installer, arbitrary command runner, full test/build system, or game-engine runner. Before activation, add and lock @vercel/sandbox, verify the Hobby team's remaining Sandbox quotas and region-specific rates, wire a worst-case reservation before creation and actual settlement from stop metrics, and add an explicit user approval path.
