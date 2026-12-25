@@ -234,3 +234,161 @@ $$;
 
 REVOKE ALL ON FUNCTION public.claim_agent_task(uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.claim_agent_task(uuid, integer) TO authenticated;
+
+
+-- Versioned project source files. Generated files remain proposals on agent_tasks.output
+-- until the owner explicitly accepts a code task through accept_agent_code_task().
+CREATE TABLE public.agent_project_files (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL,
+  task_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  path text NOT NULL CHECK (
+    char_length(path) BETWEEN 1 AND 240
+    AND path !~ '(^/|(^|/)\\.\\.?(/|$)|\\\\|:|[[:cntrl:]])'
+  ),
+  content text NOT NULL CHECK (octet_length(content) <= 131072),
+  version integer NOT NULL CHECK (version > 0),
+  is_current boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (project_id, user_id)
+    REFERENCES public.agent_projects (id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (task_id, project_id, user_id)
+    REFERENCES public.agent_tasks (id, project_id, user_id) ON DELETE CASCADE,
+  UNIQUE (project_id, user_id, path, version)
+);
+
+CREATE UNIQUE INDEX agent_project_files_one_current_path_idx
+  ON public.agent_project_files (project_id, user_id, path)
+  WHERE is_current;
+CREATE INDEX agent_project_files_project_created_idx
+  ON public.agent_project_files (project_id, created_at DESC);
+
+ALTER TABLE public.agent_project_files ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users read their own project files"
+  ON public.agent_project_files FOR SELECT TO authenticated
+  USING ((select auth.uid()) = user_id);
+CREATE POLICY "Users manage their own project files"
+  ON public.agent_project_files FOR ALL TO authenticated
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
+
+REVOKE ALL ON TABLE public.agent_project_files FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.agent_project_files TO authenticated;
+GRANT ALL ON TABLE public.agent_project_files TO service_role;
+
+-- Accepting a code task is one transaction: version files, switch current versions,
+-- complete the task, and append audit events. SECURITY INVOKER preserves RLS.
+CREATE OR REPLACE FUNCTION public.accept_agent_code_task(p_task_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $function$
+DECLARE
+  task_row public.agent_tasks%ROWTYPE;
+  file_item jsonb;
+  file_path text;
+  file_content text;
+  next_version integer;
+  saved_files jsonb := '[]'::jsonb;
+  saved_file public.agent_project_files%ROWTYPE;
+BEGIN
+  SELECT * INTO task_row
+  FROM public.agent_tasks
+  WHERE id = p_task_id
+    AND user_id = (select auth.uid())
+    AND status = 'review'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Task is not available for review';
+  END IF;
+  IF task_row.input->>'output_mode' IS DISTINCT FROM 'code' THEN
+    RAISE EXCEPTION 'Task is not a code task';
+  END IF;
+  IF jsonb_typeof(task_row.output->'files') IS DISTINCT FROM 'array'
+     OR jsonb_array_length(task_row.output->'files') NOT BETWEEN 1 AND 20 THEN
+    RAISE EXCEPTION 'Code proposal must contain between 1 and 20 files';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended(task_row.user_id::text || ':' || task_row.project_id::text, 0)
+  );
+
+  FOR file_item IN
+    SELECT value FROM jsonb_array_elements(task_row.output->'files') AS item(value)
+  LOOP
+    file_path := file_item->>'path';
+    file_content := file_item->>'content';
+
+    IF file_path IS NULL
+       OR char_length(file_path) NOT BETWEEN 1 AND 240
+       OR file_path ~ '(^/|(^|/)\.\.?( /|$)|\\\\|:|[[:cntrl:]])'
+       OR file_content IS NULL
+       OR octet_length(file_content) > 131072 THEN
+      RAISE EXCEPTION 'A proposed file has an invalid path or content size';
+    END IF;
+
+    SELECT coalesce(max(version), 0) + 1 INTO next_version
+    FROM public.agent_project_files
+    WHERE project_id = task_row.project_id
+      AND user_id = task_row.user_id
+      AND path = file_path;
+
+    UPDATE public.agent_project_files
+    SET is_current = false
+    WHERE project_id = task_row.project_id
+      AND user_id = task_row.user_id
+      AND path = file_path
+      AND is_current;
+
+    INSERT INTO public.agent_project_files (
+      project_id, task_id, user_id, path, content, version, is_current
+    )
+    VALUES (
+      task_row.project_id, task_row.id, task_row.user_id,
+      file_path, file_content, next_version, true
+    )
+    RETURNING * INTO saved_file;
+
+    saved_files := saved_files || jsonb_build_array(
+      jsonb_build_object('id', saved_file.id, 'path', saved_file.path, 'version', saved_file.version)
+    );
+
+    INSERT INTO public.agent_task_events (
+      project_id, task_id, user_id, actor, event_type, payload
+    )
+    VALUES (
+      task_row.project_id, task_row.id, task_row.user_id, 'lumquo',
+      'artifact_added',
+      jsonb_build_object('file_id', saved_file.id, 'path', saved_file.path, 'version', saved_file.version)
+    );
+  END LOOP;
+
+  UPDATE public.agent_tasks
+  SET status = 'completed',
+      lease_owner = NULL,
+      lease_expires_at = NULL,
+      updated_at = now()
+  WHERE id = task_row.id;
+
+  INSERT INTO public.agent_task_events (
+    project_id, task_id, user_id, actor, event_type, payload
+  )
+  VALUES (
+    task_row.project_id, task_row.id, task_row.user_id, 'human',
+    'reviewed',
+    jsonb_build_object('decision', 'accept_code', 'file_count', jsonb_array_length(saved_files))
+  );
+
+  RETURN jsonb_build_object(
+    'task_id', task_row.id,
+    'status', 'completed',
+    'files', saved_files
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.accept_agent_code_task(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.accept_agent_code_task(uuid) TO authenticated;
