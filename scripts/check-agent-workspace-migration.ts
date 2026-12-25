@@ -27,6 +27,7 @@ try {
   const dependencyId = randomUUID();
   const taskId = randomUUID();
   const codeTaskId = randomUUID();
+  const codeTaskV2Id = randomUUID();
   await sql`INSERT INTO auth.users (id) VALUES (${userId}), (${otherUserId})`;
 
   await sql.begin(async (tx) => {
@@ -83,6 +84,25 @@ try {
     const completed = await tx`SELECT status FROM public.agent_tasks WHERE id = ${codeTaskId}`;
     if (completed[0]?.status !== "completed")
       throw new Error("Accepting code did not complete its task.");
+
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
+      VALUES (
+        ${codeTaskV2Id}, ${projectId}, ${userId}, 'Update a source file', 'lumquo', 'review',
+        '{"output_mode":"code"}'::jsonb,
+        '{"mode":"code","files":[{"path":"src/main.ts","content":"export const ready = false;"}]}'::jsonb
+      )
+    `;
+    await tx`SELECT public.accept_agent_code_task(${codeTaskV2Id}::uuid)`;
+    const versions = await tx`
+      SELECT version, content, is_current
+      FROM public.agent_project_files
+      WHERE project_id = ${projectId} AND user_id = ${userId} AND path = 'src/main.ts'
+      ORDER BY version
+    `;
+    if (versions.length !== 2 || versions[0].is_current !== false || versions[1].version !== 2
+        || versions[1].content !== "export const ready = false;" || versions[1].is_current !== true)
+      throw new Error("Project file versioning did not preserve the previous version and promote the new one.");
   });
 
   await sql.begin(async (tx) => {
