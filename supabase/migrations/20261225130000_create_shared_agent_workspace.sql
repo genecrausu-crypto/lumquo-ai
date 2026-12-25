@@ -178,6 +178,18 @@ AS $$
       status = 'queued'
       OR (status = 'claimed' AND lease_expires_at < now())
     )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.agent_task_dependencies AS dependency_link
+      JOIN public.agent_tasks AS dependency_task
+        ON dependency_task.id = dependency_link.depends_on_task_id
+       AND dependency_task.project_id = dependency_link.project_id
+       AND dependency_task.user_id = dependency_link.user_id
+      WHERE dependency_link.task_id = public.agent_tasks.id
+        AND dependency_link.project_id = public.agent_tasks.project_id
+        AND dependency_link.user_id = public.agent_tasks.user_id
+        AND dependency_task.status <> 'completed'
+    )
   RETURNING *;
 $$;
 
