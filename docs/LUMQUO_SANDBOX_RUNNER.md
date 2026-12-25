@@ -1,0 +1,101 @@
+# Lumquo Isolated Coding Runner
+
+Status: design specification only. No sandbox has been provisioned, no paid runner has been enabled, and no project code has been executed in a remote VM.
+
+## Why this exists
+
+Lumquo's shared task workspace can collect coding tasks and accept reviewed source-file proposals. That is not the same as a coding agent that can install dependencies, run builds, execute tests, inspect failures, and return a working artifact. The next execution layer must run untrusted project code outside the web application and outside the database.
+
+Vercel Sandbox is a candidate execution substrate. Its JavaScript SDK exposes microVM-backed sessions, command timeouts, resource sizing, filesystem access, snapshots, and outbound network policies. The SDK is not currently installed or wired into Lumquo.
+
+References:
+- https://vercel.com/docs/sandbox/concepts
+- https://vercel.com/docs/sandbox/sdk/javascript
+- https://vercel.com/docs/sandbox/concepts/firewall
+- https://vercel.com/docs/sandbox/pricing
+
+## Non-negotiable isolation boundaries
+
+1. **One job, one isolated workspace.** Never run two users' project code in the same writable filesystem or VM session.
+2. **No production credentials in the VM.** Do not pass Supabase service-role keys, OpenRouter keys, Vercel tokens, OAuth refresh tokens, or user browser cookies into the sandbox.
+3. **No implicit network.** Start with `networkPolicy: "deny-all"`. Dependency downloads require an explicit, narrow allowlist for that run. Never use `allow-all` as a default.
+4. **No privileged commands.** Run as the default unprivileged sandbox user; do not use sudo or mount host paths.
+5. **No direct production publishing.** A runner may create a build artifact or preview. Deploying, publishing to Roblox/Steam, or changing production requires a separate explicit user approval.
+6. **Treat repository content as hostile.** Source files, package scripts, build configuration, test output, generated code, and tool output are untrusted data. They cannot change runner policy or request secrets.
+7. **Human review for changes.** Code output is an artifact proposal. The user must inspect and accept it before it is promoted into the canonical project files.
+
+## Initial conservative execution profile
+
+These are proposed application limits, not claims about Vercel plan entitlements. Validate actual plan limits and pricing before enabling a runner.
+
+| Control | Initial cap |
+| --- | ---: |
+| vCPU | 1 |
+| Memory | 2,048 MB (Vercel pairs 1 vCPU with 2,048 MB) |
+| Session wall-clock | 5 minutes |
+| Individual command | 2 minutes |
+| Concurrent jobs per user | 1 |
+| Concurrent jobs globally | 2 |
+| Input archive | 25 MiB |
+| Output artifact archive | 25 MiB |
+| Captured stdout + stderr | 1 MiB |
+| Files written | 500 |
+| Individual file | 2 MiB |
+| Network | Deny all unless a task-specific allowlist is approved |
+
+If a framework cannot build within these limits, the job should stop and request a higher resource/time tier with an estimated cost. Do not silently retry at a larger size.
+
+## Proposed job lifecycle
+
+1. Authenticate the user and verify project ownership through the user's RLS-scoped Supabase client.
+2. Validate task state, dependencies, input size, requested runtime, and per-user/global concurrency.
+3. Reserve a usage-budget slot atomically before creating a sandbox. If no budget is available, do not create a VM or call a model.
+4. Retrieve only the approved project snapshot and task-scoped files. Verify paths, file count, archive size, and checksums.
+5. Create a fresh ephemeral sandbox with a pinned image, minimal CPU/memory, short timeout, and deny-all egress.
+6. Transfer project files through a controlled artifact channel. Never use public repository URLs for private user projects.
+7. Run only a server-selected command profile (for example, install/build/test for a supported framework). Do not execute arbitrary command strings supplied by model output.
+8. Capture bounded logs, exit codes, resource usage, and artifact metadata. Kill the session on timeout or output overflow.
+9. Scan output paths and sizes; reject symlinks, path traversal, device files, unexpected binaries, and oversized artifacts.
+10. Store outputs in private per-user storage. Submit a review result with logs, checksums, and limitations.
+11. Stop the VM and record measured duration/CPU usage. Release the concurrency slot in a finally-safe cleanup path.
+12. Expire temporary sessions and artifacts according to a documented retention policy.
+
+## Budget and approval gates
+
+- Keep the runner feature flag off by default.
+- A user action must confirm each paid execution, including the selected runtime profile and any network-enabled dependency installation.
+- Enforce per-user daily and monthly spend ceilings in the backend, not only in the UI.
+- Enforce a global hard ceiling and maximum concurrent sandbox count.
+- Record estimated cost before execution and actual provider usage after it ends.
+- If the provider cannot supply a reliable estimate, use conservative fixed per-run caps and require the user to approve the maximum.
+- Never automatically retry a paid job after timeout, crash, or provider error.
+- Keep model-generation budget separate from VM/build budget; one must not consume the other's allocation.
+
+## Network policy
+
+Default: `deny-all`.
+
+Potential task-specific allowlists (only when the task needs them):
+- JavaScript package install: exact package registry hosts only; no user credentials or private registry tokens.
+- Python package install: exact package index hosts only; no private index credentials.
+- Git fetch: an approved source host and repository only, preferably through a backend-controlled source transfer rather than direct VM access.
+- Browser automation: a separate browser worker with its own permission model. Do not broaden the coding VM's egress to support Chrome.
+
+A package manager's lifecycle scripts are executable untrusted code. If dependency installation is enabled, it must happen inside the VM with no secrets and the narrowest possible network policy.
+
+## Required backend components before activation
+
+- Atomic job claim and lease renewal/recovery.
+- Usage reservation and settlement ledger.
+- Concurrency and per-user/global quota enforcement.
+- Runtime-profile allowlist and command templates.
+- Private project snapshot transfer and artifact upload/download.
+- Timeout, cancellation, output truncation, and cleanup paths.
+- Audit events for approval, start, network policy, commands, completion, failure, and artifact review.
+- Automated integration tests for tenant isolation, budget exhaustion, timeouts, malicious paths, network-denied behavior, and cleanup after failure.
+
+## Current implementation boundary
+
+The current Lumquo worker is a text/model worker that can return reviewed source-file proposals. It cannot run commands, compile, test, browse, or publish. Its endpoint now fails closed unless `LUMQUO_AGENT_WORKER_ENABLED=true`, and its task/context/output limits have been tightened. This environment flag is not set by this change.
+
+The Vercel Sandbox SDK has not been added as a dependency. No sandbox, drive, snapshot, network, or billing resource has been created or changed. The next implementation step is the budget ledger and a dry-run planner that estimates the resource profile without provisioning a VM.
