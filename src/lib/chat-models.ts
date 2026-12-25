@@ -11,7 +11,7 @@ export const CHAT_MODELS = [
   {
     id: "lumquo-1",
     label: "Lumquo 1.0",
-    description: "Advanced reasoning and complex tasks",
+    description: "Lumquo assistant · powered by GPT-6 Astra",
     provider: "OpenAI",
     avatar: "lumquo",
     model: "openai/gpt-6-astra",
