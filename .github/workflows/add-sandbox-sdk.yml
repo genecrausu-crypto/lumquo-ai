@@ -1,0 +1,31 @@
+name: Add Vercel Sandbox SDK dependency
+
+on:
+  push:
+    branches:
+      - feature/chat-image-generation
+
+permissions:
+  contents: write
+
+jobs:
+  add-dependency:
+    if: ${{ github.event.head_commit.message != 'chore: add Vercel Sandbox SDK dependency' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - name: Add the SDK and update the lockfile
+        run: bun add @vercel/sandbox
+      - name: Commit the dependency
+        run: |
+          git rm .github/workflows/add-sandbox-sdk.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json bun.lock
+          git commit -m "chore: add Vercel Sandbox SDK dependency"
+          git push
