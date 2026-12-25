@@ -307,8 +307,10 @@ BEGIN
   IF task_row.input->>'output_mode' IS DISTINCT FROM 'code' THEN
     RAISE EXCEPTION 'Task is not a code task';
   END IF;
-  IF jsonb_typeof(task_row.output->'files') IS DISTINCT FROM 'array'
-     OR jsonb_array_length(task_row.output->'files') NOT BETWEEN 1 AND 20 THEN
+  IF jsonb_typeof(task_row.output->'files') IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Code proposal must contain a file array';
+  END IF;
+  IF jsonb_array_length(task_row.output->'files') NOT BETWEEN 1 AND 20 THEN
     RAISE EXCEPTION 'Code proposal must contain between 1 and 20 files';
   END IF;
 
