@@ -43,6 +43,18 @@ These are logical roles, not a promise that ten independent models or services a
 - Keep secrets server-side. Enforce per-user project isolation and least privilege.
 - Keep all generated code/assets in a persistent project workspace with snapshots and rollback.
 
+## Isolated coding and build runner
+
+Vercel Sandbox is a candidate for the first isolated execution backend because it provides short-lived Firecracker microVMs for untrusted or AI-generated code. The intended first runner should:
+- create a fresh, non-persistent sandbox per approved run;
+- start with the smallest supported resource allocation and a short timeout;
+- default to a deny-all network policy, allowing only narrowly required package registries when dependency installation is explicitly needed;
+- never inject Supabase service keys, provider API keys, browser credentials or other production secrets;
+- upload only the current project snapshot, execute allowlisted test/build commands, capture bounded logs and output artifacts, then stop the sandbox;
+- store the execution result and logs against the task, with user approval required before accepted build outputs replace project artifacts.
+
+**Cost and availability gate:** Vercel's published Sandbox pricing lists Hobby allowances (including 5 active CPU hours/month and 420 GB-hours of provisioned memory) and usage-based Pro rates after the plan's included credit. See [Sandbox pricing and quotas](https://vercel.com/docs/sandbox/pricing). Lumquo must show a cost/usage notice, apply per-run time/resource budgets, and require explicit user confirmation before starting a sandbox. No sandbox has been provisioned for this project and no sandbox execution has been initiated.
+
 ## Game development targets
 
 ### Roblox
@@ -68,7 +80,7 @@ These are logical roles, not a promise that ten independent models or services a
 ## Phased implementation
 
 1. **Foundation:** persistent project workspace, project/task database schema, task graph, status events, file/artifact storage, budgets and approvals.
-2. **Execution tools:** isolated coding workspace, file operations, command runner, tests, artifact previews, Git snapshots and rollback.
+2. **Execution tools:** isolated coding workspace, file operations, command runner, tests, artifact previews, Git snapshots and rollback. Vercel Sandbox is the candidate runner; integration remains blocked on implementation and per-run budget/approval controls.
 3. **Agent orchestration:** planner, coding, design, research and QA specialists; parallel execution with dependency scheduling and merge checks.
 4. **Game engines:** begin with one low-friction target (Godot for PC prototype and Rojo/Luau for Roblox source generation); add authorized engine/Studio execution.
 5. **Media pipeline:** image generation/editing; then real video generation and FFmpeg editing/shorts; then audio and 3D/animation providers.
