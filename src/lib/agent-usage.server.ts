@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import {
+  calculateActualSandboxCostMicroUsd,
   calculateModelUsageCostMicroUsd,
   estimateMaximumModelCostMicroUsd,
+  estimateMaximumSandboxCostMicroUsd,
   parsePositiveInteger,
   type AgentOutputMode,
 } from "@/lib/agent-usage";
@@ -93,4 +95,75 @@ export async function releaseAgentTaskUsage(reservation: AgentUsageReservation) 
     p_reservation_id: reservation.id,
   });
   if (error) throw new Error("The unused provider reservation could not be released.");
+}
+
+
+type SandboxUsageRates = {
+  cpuMicroUsdPerVcpuHour: number;
+  memoryMicroUsdPerGbHour: number;
+  creationMicroUsd: number;
+};
+
+export type AgentSandboxUsageReservation = {
+  id: string;
+  reservedMicroUsd: number;
+  rates: SandboxUsageRates;
+};
+
+function configuredSandboxRates(): SandboxUsageRates {
+  const rates = {
+    cpuMicroUsdPerVcpuHour: parsePositiveInteger(process.env["LUMQUO_SANDBOX_CPU_MICRO_USD_PER_VCPU_HOUR"]),
+    memoryMicroUsdPerGbHour: parsePositiveInteger(process.env["LUMQUO_SANDBOX_MEMORY_MICRO_USD_PER_GB_HOUR"]),
+    creationMicroUsd: parsePositiveInteger(process.env["LUMQUO_SANDBOX_CREATION_MICRO_USD"]),
+  };
+  if (!rates.cpuMicroUsdPerVcpuHour || !rates.memoryMicroUsdPerGbHour || !rates.creationMicroUsd) {
+    throw new Error("Sandbox pricing is not configured with verified region-specific rates.");
+  }
+  return rates as SandboxUsageRates;
+}
+
+export async function reserveAgentSandboxUsage(input: {
+  userId: string;
+  projectId: string;
+  taskId: string;
+}): Promise<AgentSandboxUsageReservation> {
+  const rates = configuredSandboxRates();
+  const reservedMicroUsd = estimateMaximumSandboxCostMicroUsd(rates);
+  const { data, error } = await adminClient().rpc("reserve_agent_usage", {
+    p_user_id: input.userId,
+    p_project_id: input.projectId,
+    p_task_id: input.taskId,
+    p_provider: "vercel_sandbox",
+    p_operation: "static_syntax_check",
+    p_reserved_micro_usd: reservedMicroUsd,
+    p_idempotency_key: "sandbox-task:" + input.taskId + ":" + randomUUID(),
+    p_ttl_seconds: 900,
+  });
+  if (error) throw new Error("The usage budget rejected this Sandbox reservation.");
+  const result = data as { reservation_id?: unknown } | null;
+  if (!result || typeof result.reservation_id !== "string") {
+    throw new Error("The usage budget returned an invalid Sandbox reservation.");
+  }
+  return { id: result.reservation_id, reservedMicroUsd, rates };
+}
+
+export async function settleAgentSandboxUsage(
+  reservation: AgentSandboxUsageReservation,
+  metrics: { activeCpuDurationMs: number; provisionedDurationMs: number } | null,
+) {
+  const actualMicroUsd = metrics
+    ? calculateActualSandboxCostMicroUsd({ ...metrics, ...reservation.rates })
+    : reservation.reservedMicroUsd;
+  const { error } = await adminClient().rpc("settle_agent_usage", {
+    p_reservation_id: reservation.id,
+    p_actual_micro_usd: actualMicroUsd,
+  });
+  if (error) throw new Error("Sandbox usage could not be settled against its reservation.");
+}
+
+export async function releaseAgentSandboxUsage(reservation: AgentSandboxUsageReservation) {
+  const { error } = await adminClient().rpc("release_agent_usage", {
+    p_reservation_id: reservation.id,
+  });
+  if (error) throw new Error("The unused Sandbox reservation could not be released.");
 }
