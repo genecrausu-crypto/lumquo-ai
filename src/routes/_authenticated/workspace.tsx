@@ -380,7 +380,7 @@ function SharedWorkspace() {
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
                                 <Sparkles className="size-3.5" /> Run with Lumquo
                               </button>
-                              <p className="mt-1.5 text-[10px] text-muted-foreground">Starts one text-generation run using the configured Muso model. The result will wait for your review.</p>
+                              <p className="mt-1.5 text-[10px] text-muted-foreground">Starts one text-generation run using the configured Muso model. Provider usage charges may apply. The result will wait for your review.</p>
                             </div>
                           )}
                           {summary && (
