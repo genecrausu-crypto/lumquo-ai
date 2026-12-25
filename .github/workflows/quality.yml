@@ -43,6 +43,8 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Add pinned Vercel Sandbox SDK
+        run: bun add @vercel/sandbox@5.4.1
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Validate shared workspace migration on PostgreSQL 17
@@ -63,3 +65,14 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+
+      - name: Upload generated dependency manifest and lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-sdk-dependency-update
+          path: |
+            package.json
+            bun.lock
+          if-no-files-found: error
+          retention-days: 2
