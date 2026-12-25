@@ -22,10 +22,10 @@ export function AIAvatar({
   if (model.avatar === "openai") {
     return (
       <img
-        src="https://upload.wikimedia.org/wikipedia/commons/e/ef/ChatGPT-Logo.svg"
+        src="https://upload.wikimedia.org/wikipedia/commons/6/66/OpenAI_logo_2025_%28symbol%29.svg"
         alt=""
         aria-hidden="true"
-        title="OpenAI model, accessed through Lumquo"
+        title="OpenAI GPT model, accessed through Lumquo"
         className={cn("shrink-0 object-contain dark:invert", className)}
         loading="lazy"
         referrerPolicy="no-referrer"
