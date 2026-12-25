@@ -99,3 +99,18 @@ A package manager's lifecycle scripts are executable untrusted code. If dependen
 The current Lumquo worker is a text/model worker that can return reviewed source-file proposals. It cannot run commands, compile, test, browse, or publish. Its endpoint now fails closed unless `LUMQUO_AGENT_WORKER_ENABLED=true`, and its task/context/output limits have been tightened. This environment flag is not set by this change.
 
 The Vercel Sandbox SDK has not been added as a dependency. No sandbox, drive, snapshot, network, or billing resource has been created or changed. The next implementation step is the budget ledger and a dry-run planner that estimates the resource profile without provisioning a VM.
+
+
+## Usage budget ledger (schema implemented, activation disabled)
+
+The migration `20261225140000_agent_usage_budget.sql` adds:
+- Per-user budget records with disabled-by-default per-run, daily, and monthly limits (micro-USD).
+- Atomic reservation records for model and sandbox operations, with idempotency keys and expiry.
+- A per-user budget-row lock so concurrent reservations cannot both pass the same remaining budget.
+- Service-role-only RPCs to reserve, settle actual usage, and release a reservation.
+- RLS read access for the owner; users cannot raise their own limits through client-side writes.
+- Idempotent retries return the existing active reservation. Reusing an idempotency key with different parameters or after it has been consumed is rejected.
+- Expired reservations are released during the next reservation attempt.
+- Actual usage is settled separately from the reserved maximum; an overrun is recorded rather than hidden.
+
+All budgets are disabled with zero limits by default. No user has been provisioned a budget, and no model or sandbox endpoint currently reserves or spends against this ledger. A trusted server-side planner must calculate the maximum cost using verified provider rates, reserve that amount before work starts, and settle/release it on every completion/failure path before any paid worker or sandbox is enabled.
