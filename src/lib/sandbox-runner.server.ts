@@ -1,5 +1,3 @@
-import "server-only";
-
 export const SANDBOX_RUNNER_CONFIG = {
   region: "fra1",
   vcpus: 1,
@@ -43,7 +41,7 @@ export function validateSandboxFiles(files: SandboxInputFile[]) {
     const segments = path.split("/");
     const bytes = encoder.encode(file.content).byteLength;
     if (
-      !path || path.startsWith("/") || path.includes("\\\\") || path.includes(":") ||
+      !path || path.startsWith("/") || path.includes("\\") || path.includes(":") ||
       /[\x00-\x1f\x7f]/.test(path) ||
       segments.some((segment) => !segment || segment === "." || segment === "..") ||
       seen.has(path) || bytes > SANDBOX_RUNNER_CONFIG.maxFileBytes
