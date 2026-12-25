@@ -1,0 +1,513 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workflow } from "lucide-react";
+import { LumquoMark } from "@/components/lumquo-logo";
+import { AIAvatar } from "@/components/ai-avatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { supabase } from "@/integrations/supabase/client";
+
+type Project = {
+  id: string;
+  title: string;
+  description: string;
+  status: "active" | "archived";
+  created_at: string;
+  updated_at: string;
+};
+
+type Task = {
+  id: string;
+  project_id: string;
+  title: string;
+  description: string;
+  status: "queued" | "claimed" | "in_progress" | "blocked" | "review" | "completed" | "cancelled";
+  assigned_to: string;
+  priority: number;
+  input: Record<string, unknown>;
+  output: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+type ProjectFile = { id: string; project_id: string; task_id: string; path: string; content: string; version: number; created_at: string };
+type WorkspaceData = { projects: Project[]; tasks: Task[]; files: ProjectFile[] };
+
+export const Route = createFileRoute("/_authenticated/workspace")({
+  head: () => ({ meta: [{ title: "Studio workspace — Lumquo AI" }] }),
+  component: SharedWorkspace,
+});
+
+function statusLabel(status: Task["status"]) {
+  return status.replaceAll("_", " ");
+}
+
+function SharedWorkspace() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [files, setFiles] = useState<ProjectFile[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [projectTitle, setProjectTitle] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskDescription, setTaskDescription] = useState("");
+  const [assignee, setAssignee] = useState("lumquo");
+  const [priority, setPriority] = useState("3");
+  const [outputMode, setOutputMode] = useState<"text" | "code">("text");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notReady, setNotReady] = useState(false);
+
+  const callApi = useCallback(async (method: "GET" | "POST", body?: Record<string, unknown>) => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch("/api/agent/workspace", {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = await response.json() as WorkspaceData & { error?: string; code?: string };
+    if (!response.ok) {
+      if (data.code === "WORKSPACE_NOT_READY") setNotReady(true);
+      throw new Error(data.error || "The workspace request failed.");
+    }
+    return data;
+  }, []);
+
+  const loadWorkspace = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await callApi("GET");
+      setProjects(data.projects ?? []);
+      setTasks(data.tasks ?? []);
+      setFiles(data.files ?? []);
+      setNotReady(false);
+      setSelectedProjectId((current) =>
+        data.projects?.some((project) => project.id === current)
+          ? current
+          : (data.projects?.[0]?.id ?? ""),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The workspace could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [callApi]);
+
+  useEffect(() => { void loadWorkspace(); }, [loadWorkspace]);
+
+  const selectedProject = useMemo(
+    () => projects.find((project) => project.id === selectedProjectId) ?? null,
+    [projects, selectedProjectId],
+  );
+  const projectTasks = useMemo(
+    () => tasks.filter((task) => task.project_id === selectedProjectId),
+    [tasks, selectedProjectId],
+  );
+  const projectFiles = useMemo(
+    () => files.filter((file) => file.project_id === selectedProjectId),
+    [files, selectedProjectId],
+  );
+
+  async function submitProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!projectTitle.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "create_project",
+        title: projectTitle.trim(),
+        description: projectDescription.trim(),
+        confirmed: true,
+      });
+      setProjectTitle("");
+      setProjectDescription("");
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The project could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitTask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedProjectId || !taskTitle.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "create_task",
+        project_id: selectedProjectId,
+        title: taskTitle.trim(),
+        description: taskDescription.trim(),
+        assigned_to: assignee,
+        priority: Number(priority),
+        output_mode: assignee === "lumquo" ? outputMode : "text",
+        confirmed: true,
+      });
+      setTaskTitle("");
+      setTaskDescription("");
+      setOutputMode("text");
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The task could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runLumquoTask(taskId: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Please sign in again.");
+      const response = await fetch("/api/agent/run", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ task_id: taskId, confirmed: true }),
+      });
+      const data = await response.json() as { error?: string; code?: string };
+      if (!response.ok) {
+        if (data.code === "WORKSPACE_NOT_READY") setNotReady(true);
+        throw new Error(data.error || "Lumquo could not run this task.");
+      }
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Lumquo could not run this task.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function downloadProjectFile(path: string, content: string) {
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = path.replaceAll("/", "__");
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function reviewTask(taskId: string, decision: "accept" | "rework") {
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", { action: "review_task", task_id: taskId, decision, confirmed: true });
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The task review could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="min-h-screen bg-background">
+      <header className="border-b border-border/70 bg-card/60">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <LumquoMark className="size-8 text-primary" />
+            <div>
+              <p className="text-sm font-semibold">Lumquo Studio</p>
+              <p className="text-xs text-muted-foreground">Shared AI workspace</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link to="/chat/" className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent">Chat</Link>
+            <Link to="/integrations" className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent">Integrations</Link>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl px-5 py-8">
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <Link to="/integrations" className="mb-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+              <ArrowLeft className="size-3.5" /> Back to integrations
+            </Link>
+            <h1 className="text-2xl font-semibold tracking-tight">Your project workspace</h1>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              Create a project, queue tasks for Lumquo or ChatGPT, and review submitted results in one place.
+            </p>
+          </div>
+          <button type="button" onClick={() => void loadWorkspace()} disabled={loading || busy}
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent disabled:opacity-50">
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </button>
+        </div>
+
+        {error && (
+          <div role="alert" className="mb-5 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+            {error}
+          </div>
+        )}
+
+        {notReady ? (
+          <section className="rounded-2xl border border-dashed border-border bg-card/40 p-8 text-center">
+            <Workflow className="mx-auto size-9 text-primary" />
+            <h2 className="mt-4 text-lg font-semibold">Shared workspace is not deployed yet</h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
+              The project and task system is in the development branch. Its database migration must be reviewed and enabled before this page can save or load projects.
+            </p>
+          </section>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+            <aside className="space-y-5">
+              <section className="rounded-2xl border border-border bg-card p-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold">Projects</h2>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{projects.length}</span>
+                </div>
+                {loading ? (
+                  <p className="py-4 text-xs text-muted-foreground">Loading projects…</p>
+                ) : projects.length ? (
+                  <div className="space-y-2">
+                    {projects.map((project) => (
+                      <button key={project.id} type="button" onClick={() => setSelectedProjectId(project.id)}
+                        className={`w-full rounded-xl border p-3 text-left transition-colors ${selectedProjectId === project.id ? "border-primary/40 bg-primary/5" : "border-border hover:bg-accent/60"}`}>
+                        <span className="block truncate text-sm font-medium">{project.title}</span>
+                        <span className="mt-1 block line-clamp-2 text-[11px] leading-4 text-muted-foreground">{project.description || "No description"}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-3 text-xs leading-5 text-muted-foreground">No projects yet. Create one below to start coordinating work.</p>
+                )}
+
+                <form onSubmit={submitProject} className="mt-5 space-y-2 border-t border-border pt-4">
+                  <label className="block text-xs font-medium" htmlFor="project-title">New project</label>
+                  <input id="project-title" value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)}
+                    placeholder="e.g. Open-world survival game" maxLength={160} required
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
+                  <textarea value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)}
+                    placeholder="What are we creating?" rows={3} maxLength={8000}
+                    className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary" />
+                  <button type="submit" disabled={busy || !projectTitle.trim()}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">
+                    <Plus className="size-3.5" /> Create project
+                  </button>
+                </form>
+              </section>
+
+              <section className="rounded-2xl border border-border bg-card p-5">
+                <div className="flex items-center gap-2 text-primary"><Bot className="size-4" /><h2 className="text-sm font-semibold text-foreground">Collaborators</h2></div>
+                <div className="mt-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex items-center gap-2 text-xs"><AIAvatar modelId="lumquo-1" className="size-5" />Lumquo</span>
+                    <span className="text-[10px] text-muted-foreground">On-demand worker</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex items-center gap-2 text-xs"><AIAvatar modelId="astra-6-3" className="size-5" />ChatGPT</span>
+                    <span className="text-[10px] text-muted-foreground">MCP collaborator</span>
+                  </div>
+                </div>
+                <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
+                  Run a queued Lumquo task on demand to generate a text result or source-file proposal. Code files stay in review until you accept them into the project. Compilation, test execution, background automation, browser control, and media production are not connected yet. ChatGPT can claim its tasks when its MCP client is invoked.
+                </p>
+              </section>
+            </aside>
+
+            <section className="min-w-0 space-y-5">
+              <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+                {selectedProject ? (
+                  <>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-primary">Selected project</p>
+                        <h2 className="mt-1 truncate text-xl font-semibold">{selectedProject.title}</h2>
+                        {selectedProject.description && <p className="mt-1 text-sm text-muted-foreground">{selectedProject.description}</p>}
+                      </div>
+                      <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] text-muted-foreground">{projectTasks.length} tasks</span>
+                    </div>
+                    <form onSubmit={submitTask} className="mt-6 grid gap-3 border-t border-border pt-5 md:grid-cols-2">
+                      <div className="md:col-span-2">
+                        <label htmlFor="task-title" className="mb-1.5 block text-xs font-medium">Task title</label>
+                        <input id="task-title" value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)}
+                          placeholder="e.g. Design the survival inventory system" maxLength={200} required
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label htmlFor="task-description" className="mb-1.5 block text-xs font-medium">Instructions and acceptance criteria</label>
+                        <textarea id="task-description" value={taskDescription} onChange={(event) => setTaskDescription(event.target.value)}
+                          placeholder="Describe what the collaborator should deliver…" rows={3} maxLength={12000}
+                          className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" />
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium" htmlFor="task-assignee">Assign to</label>
+                        <Select value={assignee} onValueChange={(value) => {
+                          setAssignee(value);
+                          if (value !== "lumquo") setOutputMode("text");
+                        }}>
+                          <SelectTrigger id="task-assignee" className="w-full bg-background">
+                            <SelectValue>
+                              <span className="flex items-center gap-2 text-xs">
+                                {assignee === "lumquo" ? <AIAvatar modelId="lumquo-1" className="size-5" /> : assignee === "chatgpt" ? <AIAvatar modelId="astra-6-3" className="size-5" /> : <span className="grid size-5 place-items-center rounded-full bg-muted text-[10px]">Me</span>}
+                                {assignee === "lumquo" ? "Lumquo (queued)" : assignee === "chatgpt" ? "ChatGPT" : "Me"}
+                              </span>
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent align="start">
+                            <SelectItem value="lumquo"><span className="flex items-center gap-2"><AIAvatar modelId="lumquo-1" className="size-6" />Lumquo (queued)</span></SelectItem>
+                            <SelectItem value="chatgpt"><span className="flex items-center gap-2"><AIAvatar modelId="astra-6-3" className="size-6" />ChatGPT</span></SelectItem>
+                            <SelectItem value="human"><span className="flex items-center gap-2"><span className="grid size-6 place-items-center rounded-full bg-muted text-[10px]">Me</span>Me</span></SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <label htmlFor="task-output-mode" className="mb-1.5 block text-xs font-medium">Deliverable</label>
+                        <select id="task-output-mode" value={outputMode} disabled={assignee !== "lumquo"} onChange={(event) => setOutputMode(event.target.value as "text" | "code")}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
+                          <option value="text">Text response</option>
+                          <option value="code">Generate project files</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="task-priority" className="mb-1.5 block text-xs font-medium">Priority</label>
+                        <select id="task-priority" value={priority} onChange={(event) => setPriority(event.target.value)}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
+                          <option value="5">Urgent</option><option value="4">High</option><option value="3">Normal</option>
+                          <option value="2">Low</option><option value="1">Very low</option><option value="0">Backlog</option>
+                        </select>
+                      </div>
+                      <div className="md:col-span-2">
+                        <button type="submit" disabled={busy || !taskTitle.trim()}
+                          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:opacity-50">
+                          <Plus className="size-3.5" /> Add task
+                        </button>
+                      </div>
+                    </form>
+                  </>
+                ) : (
+                  <div className="py-10 text-center">
+                    <Sparkles className="mx-auto size-8 text-primary" />
+                    <h2 className="mt-3 text-lg font-semibold">Start your first project</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Create a project on the left, then divide the work between Lumquo and ChatGPT.</p>
+                  </div>
+                )}
+              </div>
+
+              {selectedProject && (
+                <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h2 className="text-sm font-semibold">Project files</h2>
+                    <span className="text-[10px] text-muted-foreground">{projectFiles.length} current files</span>
+                  </div>
+                  {projectFiles.length ? (
+                    <div className="space-y-2">
+                      {projectFiles.map((file) => (
+                        <details key={file.id} className="overflow-hidden rounded-lg border border-border">
+                          <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+                            {file.path} <span className="ml-2 text-[10px] text-muted-foreground">v{file.version}</span>
+                          </summary>
+                          <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
+                            <span className="text-[10px] text-muted-foreground">Version {file.version}</span>
+                            <button type="button" onClick={() => downloadProjectFile(file.path, file.content)}
+                              className="text-[10px] font-medium text-primary hover:underline">Download file</button>
+                          </div>
+                          <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
+                        </details>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">No accepted source files yet. Generate a code proposal and accept it to create the first project files.</p>
+                  )}
+                </section>
+              )}
+
+              <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold">Task board</h2>
+                  <span className="text-[10px] text-muted-foreground">Shared progress</span>
+                </div>
+                {loading ? <p className="py-8 text-center text-xs text-muted-foreground">Loading tasks…</p>
+                  : !selectedProject ? <p className="py-8 text-center text-xs text-muted-foreground">Select or create a project to see its tasks.</p>
+                  : projectTasks.length === 0 ? <p className="py-8 text-center text-xs text-muted-foreground">No tasks yet. Add the first task above.</p>
+                  : <div className="space-y-3">
+                    {projectTasks.map((task) => {
+                      const summary = typeof task.output?.summary === "string" ? task.output.summary : "";
+                      return (
+                        <article key={task.id} className="rounded-xl border border-border bg-background/60 p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-semibold">{task.title}</h3>
+                              {task.description && <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{task.description}</p>}
+                            </div>
+                            <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-medium capitalize text-muted-foreground">{statusLabel(task.status)}</span>
+                          </div>
+                          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] text-muted-foreground">
+                            <span className="inline-flex items-center gap-1.5">
+                              {task.assigned_to === "lumquo" ? <AIAvatar modelId="lumquo-1" className="size-4" /> : task.assigned_to === "chatgpt" ? <AIAvatar modelId="astra-6-3" className="size-4" /> : <Bot className="size-3" />}
+                              {task.assigned_to === "human" ? "Me" : task.assigned_to}
+                            </span>
+                            <span className="inline-flex items-center gap-1"><Clock3 className="size-3" /> Priority {task.priority}</span>
+                            <span>Updated {new Date(task.updated_at).toLocaleString()}</span>
+                          </div>
+                          {task.assigned_to === "lumquo" && task.status === "queued" && (
+                            <div className="mt-3">
+                              <button type="button" disabled={busy} onClick={() => void runLumquoTask(task.id)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
+                                <Sparkles className="size-3.5" /> Run with Lumquo
+                              </button>
+                              <p className="mt-1.5 text-[10px] text-muted-foreground">Starts one text-generation run using the configured Muso model. Provider usage charges may apply. The result will wait for your review.</p>
+                            </div>
+                          )}
+                          {summary && (
+                            <div className="mt-3 rounded-lg border border-border bg-card p-3">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">
+                                {task.output?.mode === "code" ? "Code proposal" : "Submitted result"}
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap text-xs leading-5">{summary}</p>
+                            </div>
+                          )}
+                          {Array.isArray(task.output?.files) && task.output.files.length > 0 && (
+                            <div className="mt-3 space-y-2">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Proposed files · {task.output.files.length}</p>
+                              {task.output.files.map((file, index) => {
+                                if (!file || typeof file !== "object" || typeof file.path !== "string" || typeof file.content !== "string") return null;
+                                return (
+                                  <details key={file.path + index} className="overflow-hidden rounded-lg border border-border bg-card">
+                                    <summary className="cursor-pointer px-3 py-2 text-xs font-medium">{file.path}</summary>
+                                    <div className="flex justify-end border-t border-border px-3 py-2">
+                                      <button type="button" onClick={() => downloadProjectFile(file.path, file.content)}
+                                        className="text-[10px] font-medium text-primary hover:underline">Download proposal</button>
+                                    </div>
+                                    <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
+                                  </details>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {task.status === "review" && (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <button type="button" disabled={busy} onClick={() => void reviewTask(task.id, "accept")}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
+                                <CheckCircle2 className="size-3.5" /> {task.output?.mode === "code" ? "Accept files into project" : "Accept result"}
+                              </button>
+                              <button type="button" disabled={busy} onClick={() => void reviewTask(task.id, "rework")}
+                                className="rounded-lg border border-border px-3 py-2 text-[11px] font-medium hover:bg-accent disabled:opacity-50">
+                                Send back to Lumquo
+                              </button>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>}
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}

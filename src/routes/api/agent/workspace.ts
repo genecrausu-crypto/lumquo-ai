@@ -1,0 +1,221 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createClient } from "@supabase/supabase-js";
+import { z } from "zod";
+
+type AuthenticatedClient = {
+  supabase: ReturnType<typeof createClient>;
+  userId: string;
+};
+
+async function getAuthenticatedClient(request: Request): Promise<AuthenticatedClient | Response> {
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
+  if (!url || !key || !token || token.split(".").length !== 3)
+    return Response.json({ error: "Please sign in again." }, { status: 401 });
+
+  const supabase = createClient(url, key, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await supabase.auth.getClaims(token);
+  const userId = data?.claims?.sub;
+  if (error || typeof userId !== "string")
+    return Response.json({ error: "Please sign in again." }, { status: 401 });
+
+  return { supabase, userId };
+}
+
+function schemaUnavailable(error: { code?: string } | null) {
+  return error?.code === "PGRST205" || error?.code === "42P01";
+}
+
+const createProjectSchema = z.object({
+  action: z.literal("create_project"),
+  title: z.string().trim().min(1).max(160),
+  description: z.string().max(8000).default(""),
+  confirmed: z.literal(true),
+});
+
+const createTaskSchema = z.object({
+  action: z.literal("create_task"),
+  project_id: z.string().uuid(),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(12000).default(""),
+  assigned_to: z.enum(["lumquo", "chatgpt", "browser", "coding", "design", "research", "qa", "human"]),
+  priority: z.number().int().min(0).max(5).default(3),
+  output_mode: z.enum(["text", "code"]).default("text"),
+  confirmed: z.literal(true),
+});
+
+const addDependencySchema = z.object({
+  action: z.literal("add_dependency"),
+  task_id: z.string().uuid(),
+  depends_on_task_id: z.string().uuid(),
+  confirmed: z.literal(true),
+});
+
+const reviewTaskSchema = z.object({
+  action: z.literal("review_task"),
+  task_id: z.string().uuid(),
+  decision: z.enum(["accept", "rework"]),
+  confirmed: z.literal(true),
+});
+
+const actionSchema = z.discriminatedUnion("action", [
+  createProjectSchema,
+  createTaskSchema,
+  addDependencySchema,
+  reviewTaskSchema,
+]);
+
+export const Route = createFileRoute("/api/agent/workspace")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const auth = await getAuthenticatedClient(request);
+        if (auth instanceof Response) return auth;
+
+        const [projectsResult, tasksResult, filesResult] = await Promise.all([
+          auth.supabase.from("agent_projects")
+            .select("id,title,description,status,created_at,updated_at")
+            .order("updated_at", { ascending: false }).limit(50),
+          auth.supabase.from("agent_tasks")
+            .select("id,project_id,title,description,status,assigned_to,priority,input,output,lease_owner,lease_expires_at,created_at,updated_at")
+            .order("priority", { ascending: false }).order("created_at", { ascending: false }).limit(100),
+          auth.supabase.from("agent_project_files")
+            .select("id,project_id,task_id,path,content,version,created_at")
+            .eq("is_current", true).order("path").limit(40),
+        ]);
+
+        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error)) {
+          return Response.json(
+            { error: "The shared workspace database migration has not been enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" },
+            { status: 503, headers: { "Cache-Control": "no-store" } },
+          );
+        }
+        if (projectsResult.error || tasksResult.error || filesResult.error) {
+          return Response.json({ error: "The shared workspace could not be loaded." }, { status: 500 });
+        }
+
+        return Response.json(
+          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [] },
+          { headers: { "Cache-Control": "private, no-store" } },
+        );
+      },
+
+      POST: async ({ request }) => {
+        const auth = await getAuthenticatedClient(request);
+        if (auth instanceof Response) return auth;
+
+        let raw: unknown;
+        try {
+          raw = await request.json();
+        } catch {
+          return Response.json({ error: "Invalid request body." }, { status: 400 });
+        }
+        const parsed = actionSchema.safeParse(raw);
+        if (!parsed.success) {
+          return Response.json({ error: "The workspace action is invalid or missing explicit confirmation." }, { status: 400 });
+        }
+
+        const action = parsed.data;
+        if (action.action === "create_project") {
+          const { data, error } = await auth.supabase.from("agent_projects")
+            .insert({ user_id: auth.userId, title: action.title, description: action.description })
+            .select("id,title,description,status,created_at,updated_at").single();
+          if (schemaUnavailable(error)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !data) return Response.json({ error: "The project could not be created." }, { status: 500 });
+          return Response.json({ project: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "create_task") {
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .select("id").eq("id", action.project_id).maybeSingle();
+          if (schemaUnavailable(projectError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+
+          const { data, error } = await auth.supabase.from("agent_tasks")
+            .insert({
+              user_id: auth.userId, project_id: action.project_id, title: action.title,
+              description: action.description, assigned_to: action.assigned_to, priority: action.priority,
+              input: { output_mode: action.output_mode },
+            })
+            .select("id,project_id,title,description,status,assigned_to,priority,created_at,updated_at").single();
+          if (schemaUnavailable(error)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !data) return Response.json({ error: "The task could not be created." }, { status: 500 });
+
+          await auth.supabase.from("agent_task_events").insert({
+            user_id: auth.userId, project_id: action.project_id, task_id: data.id,
+            actor: "human", event_type: "created", payload: { title: action.title, assigned_to: action.assigned_to },
+          });
+          return Response.json({ task: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "add_dependency") {
+          const { data: tasks, error: tasksError } = await auth.supabase.from("agent_tasks")
+            .select("id,project_id").in("id", [action.task_id, action.depends_on_task_id]);
+          if (schemaUnavailable(tasksError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (tasksError || !tasks || tasks.length !== 2)
+            return Response.json({ error: "Both tasks must belong to your workspace." }, { status: 404 });
+          const task = tasks.find((item) => item.id === action.task_id);
+          const dependency = tasks.find((item) => item.id === action.depends_on_task_id);
+          if (!task || !dependency || task.project_id !== dependency.project_id)
+            return Response.json({ error: "Dependencies must be between tasks in the same project." }, { status: 400 });
+
+          const { error } = await auth.supabase.from("agent_task_dependencies").insert({
+            user_id: auth.userId, project_id: task.project_id,
+            task_id: action.task_id, depends_on_task_id: action.depends_on_task_id,
+          });
+          if (error?.code === "23505") return Response.json({ error: "That dependency already exists." }, { status: 409 });
+          if (error) return Response.json({ error: error.message.includes("cycle") ? "That dependency would create a cycle." : "The dependency could not be saved." }, { status: 400 });
+          await auth.supabase.from("agent_task_events").insert({
+            user_id: auth.userId, project_id: task.project_id, task_id: action.task_id,
+            actor: "human", event_type: "dependency_added", payload: { depends_on_task_id: action.depends_on_task_id },
+          });
+          return Response.json({ success: true }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.decision === "accept") {
+          const { data: taskForReview, error: taskLookupError } = await auth.supabase.from("agent_tasks")
+            .select("id,input").eq("id", action.task_id).eq("status", "review").maybeSingle();
+          if (schemaUnavailable(taskLookupError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (taskLookupError || !taskForReview)
+            return Response.json({ error: "That task is no longer waiting for review." }, { status: 409 });
+
+          if (taskForReview.input && typeof taskForReview.input === "object" && !Array.isArray(taskForReview.input)
+              && taskForReview.input.output_mode === "code") {
+            const { data: accepted, error: acceptError } = await auth.supabase.rpc("accept_agent_code_task", { p_task_id: action.task_id });
+            if (acceptError || !accepted)
+              return Response.json({ error: "The code files could not be accepted. Check the proposal and try again." }, { status: 409 });
+            const { data: updatedTask, error: updatedTaskError } = await auth.supabase.from("agent_tasks")
+              .select("id,project_id,title,status,assigned_to,output,updated_at")
+              .eq("id", action.task_id).maybeSingle();
+            if (updatedTaskError || !updatedTask)
+              return Response.json({ error: "The files were accepted, but the task summary could not be refreshed." }, { status: 500 });
+            return Response.json({ task: updatedTask, accepted }, { headers: { "Cache-Control": "no-store" } });
+          }
+        }
+
+        const nextStatus = action.decision === "accept" ? "completed" : "queued";
+        const update = await auth.supabase.from("agent_tasks")
+          .update({
+            status: nextStatus,
+            ...(action.decision === "rework" ? { assigned_to: "lumquo" } : {}),
+            lease_owner: null,
+            lease_expires_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", action.task_id).eq("status", "review")
+          .select("id,project_id,title,status,assigned_to,output,updated_at").maybeSingle();
+        if (schemaUnavailable(update.error)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+        if (update.error || !update.data) return Response.json({ error: "That task is no longer waiting for review." }, { status: 409 });
+        await auth.supabase.from("agent_task_events").insert({
+          user_id: auth.userId, project_id: update.data.project_id, task_id: update.data.id,
+          actor: "human", event_type: "reviewed", payload: { decision: action.decision },
+        });
+        return Response.json({ task: update.data }, { headers: { "Cache-Control": "no-store" } });
+      },
+    },
+  },
+});

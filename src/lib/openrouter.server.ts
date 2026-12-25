@@ -107,6 +107,7 @@ export async function* streamOpenRouterChat(input: {
   maxOutputTokens: number;
   reasoningEffort: "low" | "medium" | "high";
   signal: AbortSignal;
+  onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void;
 }): AsyncGenerator<string> {
   let response: Response;
   try {
@@ -120,6 +121,7 @@ export async function* streamOpenRouterChat(input: {
         stream: true,
         max_tokens: input.maxOutputTokens,
         reasoning: { effort: input.reasoningEffort },
+        stream_options: { include_usage: true },
       }),
     });
   } catch (error) {
@@ -156,6 +158,19 @@ export async function* streamOpenRouterChat(input: {
           continue;
         }
         if (typeof event !== "object" || event === null) continue;
+        if ("usage" in event && typeof event.usage === "object" && event.usage !== null) {
+          const usage = event.usage;
+          const promptTokens = "prompt_tokens" in usage ? usage.prompt_tokens : undefined;
+          const completionTokens = "completion_tokens" in usage ? usage.completion_tokens : undefined;
+          if (
+            typeof promptTokens === "number" &&
+            Number.isSafeInteger(promptTokens) &&
+            promptTokens >= 0 &&
+            typeof completionTokens === "number" &&
+            Number.isSafeInteger(completionTokens) &&
+            completionTokens >= 0
+          ) input.onUsage?.({ inputTokens: promptTokens, outputTokens: completionTokens });
+        }
         if ("error" in event) {
           const detail = event.error;
           const message =
