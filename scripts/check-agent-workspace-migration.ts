@@ -26,6 +26,7 @@ try {
   const projectId = randomUUID();
   const dependencyId = randomUUID();
   const taskId = randomUUID();
+  const codeTaskId = randomUUID();
   await sql`INSERT INTO auth.users (id) VALUES (${userId}), (${otherUserId})`;
 
   await sql.begin(async (tx) => {
@@ -60,10 +61,39 @@ try {
 
   await sql.begin(async (tx) => {
     await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
+      VALUES (
+        ${codeTaskId}, ${projectId}, ${userId}, 'Generate a source file', 'lumquo', 'review',
+        '{"output_mode":"code"}'::jsonb,
+        '{"mode":"code","files":[{"path":"src/main.ts","content":"export const ready = true;"}]}'::jsonb
+      )
+    `;
+    const accepted = await tx`SELECT public.accept_agent_code_task(${codeTaskId}::uuid) AS result`;
+    if (accepted[0]?.result?.status !== "completed" || accepted[0]?.result?.files?.length !== 1)
+      throw new Error("The code proposal was not atomically accepted.");
+    const files = await tx`
+      SELECT path, content, version, is_current
+      FROM public.agent_project_files
+      WHERE project_id = ${projectId} AND user_id = ${userId}
+    `;
+    if (files.length !== 1 || files[0].path !== "src/main.ts" || files[0].content !== "export const ready = true;" || files[0].version !== 1 || files[0].is_current !== true)
+      throw new Error("The accepted source file was not persisted correctly.");
+    const completed = await tx`SELECT status FROM public.agent_tasks WHERE id = ${codeTaskId}`;
+    if (completed[0]?.status !== "completed")
+      throw new Error("Accepting code did not complete its task.");
+  });
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
     await tx`SELECT set_config('request.jwt.claim.sub', ${otherUserId}, true)`;
     const visible = await tx`SELECT id FROM public.agent_projects`;
     if (visible.length !== 0)
       throw new Error("RLS exposed another user's project.");
+    const visibleFiles = await tx`SELECT id FROM public.agent_project_files`;
+    if (visibleFiles.length !== 0)
+      throw new Error("RLS exposed another user's project files.");
   });
 
   let cycleRejected = false;
@@ -82,7 +112,7 @@ try {
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
 
-  console.log("Shared workspace migration passed: schema, RLS isolation, dependency ordering, cycle prevention and atomic ChatGPT leases.");
+  console.log("Shared workspace migration passed: schema, RLS isolation, dependency ordering, cycle prevention, atomic ChatGPT leases, versioned project files and code-result acceptance.");
 } finally {
   await sql.end();
 }
