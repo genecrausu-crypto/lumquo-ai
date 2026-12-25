@@ -44,6 +44,7 @@ const createTaskSchema = z.object({
   description: z.string().max(12000).default(""),
   assigned_to: z.enum(["lumquo", "chatgpt", "browser", "coding", "design", "research", "qa", "human"]),
   priority: z.number().int().min(0).max(5).default(3),
+  output_mode: z.enum(["text", "code"]).default("text"),
   confirmed: z.literal(true),
 });
 
@@ -135,6 +136,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
             .insert({
               user_id: auth.userId, project_id: action.project_id, title: action.title,
               description: action.description, assigned_to: action.assigned_to, priority: action.priority,
+              input: { output_mode: action.output_mode },
             })
             .select("id,project_id,title,description,status,assigned_to,priority,created_at,updated_at").single();
           if (schemaUnavailable(error)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
