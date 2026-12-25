@@ -6,20 +6,25 @@ if (!databaseUrl) throw new Error("DATABASE_URL is required for the migration te
 
 const sql = postgres(databaseUrl, { max: 1 });
 const migrationPath = "supabase/migrations/20261225130000_create_shared_agent_workspace.sql";
+const budgetMigrationPath = "supabase/migrations/20261225140000_agent_usage_budget.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
   await sql.unsafe("CREATE ROLE authenticated NOLOGIN");
-  await sql.unsafe("CREATE ROLE service_role NOLOGIN");
+  await sql.unsafe("CREATE ROLE service_role NOLOGIN BYPASSRLS");
   await sql.unsafe("CREATE SCHEMA auth");
   await sql.unsafe("CREATE TABLE auth.users (id uuid PRIMARY KEY)");
   await sql.unsafe(
     "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid'",
   );
   await sql.unsafe("GRANT USAGE ON SCHEMA auth TO authenticated");
+  await sql.unsafe("CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $ SELECT current_setting('request.jwt.claim.role', true) $");
   await sql.unsafe("GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated");
+  await sql.unsafe("GRANT USAGE ON SCHEMA auth TO service_role");
+  await sql.unsafe("GRANT EXECUTE ON FUNCTION auth.role() TO service_role");
 
   await sql.file(migrationPath);
+  await sql.file(budgetMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -166,7 +171,7 @@ try {
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
 
-  console.log("Shared workspace migration passed: schema, RLS isolation, dependency ordering, cycle prevention, atomic ChatGPT and Lumquo leases, expired-lease recovery, versioned project files and code-result acceptance.");
+  console.log("Shared workspace and usage-budget migrations applied; existing workspace isolation, lease, dependency and versioning integration checks passed.");
 } finally {
   await sql.end();
 }
