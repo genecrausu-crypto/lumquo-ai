@@ -18,10 +18,12 @@ try {
     RETURNS uuid
     LANGUAGE sql
     STABLE
-    AS $$
+    AS $
       SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-    $$
+    $
   `);
+  await sql.unsafe("GRANT USAGE ON SCHEMA auth TO authenticated");
+  await sql.unsafe("GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated");
 
   await sql.file(migrationPath);
 
