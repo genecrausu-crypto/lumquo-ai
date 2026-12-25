@@ -114,14 +114,19 @@ Treat ChatGPT as a first-class collaborator and Lumquo as a first-class tool/wor
 
 ## ChatGPT integration boundary and shared execution model
 
-The current remote MCP connection is directional: ChatGPT can call Lumquo's authenticated tools. It does not let Lumquo invoke the user's active ChatGPT conversation or reuse a ChatGPT subscription as an API credential.
+The current remote MCP connection is directional: ChatGPT can call Lumquo's authenticated tools. It does not let Lumquo invoke the user's active ChatGPT conversation, inspect ChatGPT memories, or read ChatGPT conversation history.
+
+There is a separate official option for using a user's ChatGPT plan to power eligible AI requests inside an app: **Sign in with ChatGPT plan usage**. It uses an OAuth-authorized Responses API token; it is not access to the user's ChatGPT conversation. OpenAI's current documentation makes this available to open-source and locally hosted apps, while paid or remotely hosted apps must request access through OpenAI before offering it. Lumquo is currently a remotely hosted web app, so this route is blocked pending OpenAI approval. Do not implement or advertise plan usage as available before approval.
 
 Keep these paths distinct:
 
 1. **ChatGPT → Lumquo:** ChatGPT connects to Lumquo's MCP server using OAuth and can use the tools allowed by the user's grant.
-2. **Lumquo → model API:** Lumquo may call an OpenAI model through an explicitly configured API provider. API usage is separate from a ChatGPT subscription and may incur separate charges; do not enable paid calls without the user's approval.
-3. **Shared task collaboration:** Both sides should use a durable, per-user task and artifact queue. Lumquo can publish scoped tasks and artifacts; ChatGPT can claim or complete them when its MCP client is actively invoked. Lumquo can then consume the returned work, review it and continue execution.
-4. **Always-on parallel work:** A ChatGPT consumer session is not a background worker that Lumquo can wake up. Continuous autonomous collaboration requires a separately deployed agent/runtime or model API integration. Do not describe a task waiting in the queue as active ChatGPT work.
+2. **Lumquo → ChatGPT plan usage:** If OpenAI approves Lumquo's hosted-app integration, users may separately authorize eligible Responses API requests against their ChatGPT plan allowance. This does not grant access to their ChatGPT conversation or memories. Respect the user's app usage limits and never enable credit use or paid fallback automatically.
+3. **Local open-source companion:** A separately installed, locally/self-hosted Lumquo agent may be eligible for the open-source Sign in with ChatGPT plan-usage flow, subject to OpenAI's current requirements. Keep tokens protected on the host and connect it to the web workspace with short-lived, per-user authorization.
+4. **OpenAI API key:** If plan usage is unavailable or not approved, Lumquo may call an OpenAI model API only when the user separately configures and approves API credentials. API usage is billed separately from a ChatGPT subscription.
+5. **Shared task collaboration:** Both sides should use a durable, per-user task and artifact queue. Lumquo can publish scoped tasks and artifacts; ChatGPT can claim or complete them when its MCP client is actively invoked. Lumquo can then consume the returned work, review it and continue execution.
+
+A ChatGPT consumer session is not a background worker that Lumquo can wake up. Continuous autonomous collaboration requires an approved plan-usage integration, a separately deployed agent/runtime, or an API provider. Do not describe a task waiting in the queue as active ChatGPT work.
 
 The shared task protocol must include collaborator identity, task leases/expiry, dependencies, input/output artifact references, version checks, review state, event history and cost/permission metadata. Task writes should be scoped to the authenticated user. External account actions and paid execution remain behind the appropriate approval gates.
 
