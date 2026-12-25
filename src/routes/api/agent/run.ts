@@ -152,7 +152,7 @@ export const Route = createFileRoute("/api/agent/run")({
         for (const file of currentFiles) {
           const remaining = 40_000 - existingFileContext.length;
           if (remaining <= 0) break;
-          existingFileContext += "\\n\\nFILE: " + file.path + "\\n" + file.content.slice(0, Math.min(12_000, remaining));
+          existingFileContext += "\n\nFILE: " + file.path + "\n" + file.content.slice(0, Math.min(12_000, remaining));
         }
         const messages = [
           { role: "system" as const, content: systemPrompt },
@@ -165,7 +165,7 @@ export const Route = createFileRoute("/api/agent/run")({
               "INSTRUCTIONS AND ACCEPTANCE CRITERIA: " + (task.description || "(none supplied)"),
               "STRUCTURED TASK INPUT: " + taskInput,
               "CURRENT PROJECT FILES (preserve existing conventions and return complete replacement contents only for changed files): " + (existingFileContext || "(no current source files)"),
-            ].join("\\n\\n"),
+            ].join("\n\n"),
           },
         ];
 
