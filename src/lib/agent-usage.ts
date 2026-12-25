@@ -40,3 +40,32 @@ export function estimateMaximumModelCostMicroUsd(input: {
   }
   return Number(total);
 }
+
+export function calculateModelUsageCostMicroUsd(input: {
+  inputTokens: number;
+  outputTokens: number;
+  inputPriceMicroUsdPerMillion: number;
+  outputPriceMicroUsdPerMillion: number;
+}): number {
+  const values = [
+    input.inputTokens,
+    input.outputTokens,
+    input.inputPriceMicroUsdPerMillion,
+    input.outputPriceMicroUsdPerMillion,
+  ];
+  if (values.some((value) => !Number.isSafeInteger(value) || value < 0)) {
+    throw new RangeError("Token usage and provider rates must be non-negative safe integers.");
+  }
+  const million = 1_000_000n;
+  const inputCost = (
+    BigInt(input.inputTokens) * BigInt(input.inputPriceMicroUsdPerMillion) + million - 1n
+  ) / million;
+  const outputCost = (
+    BigInt(input.outputTokens) * BigInt(input.outputPriceMicroUsdPerMillion) + million - 1n
+  ) / million;
+  const total = inputCost + outputCost;
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError("The actual usage cost exceeds the safe integer range.");
+  }
+  return Number(total);
+}
