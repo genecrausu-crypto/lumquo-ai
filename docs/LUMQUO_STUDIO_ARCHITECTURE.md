@@ -123,6 +123,7 @@ The development branch now contains a first database and MCP vertical slice for 
 - RLS ownership policies on every table; task events are append-only for authenticated users.
 - A SECURITY INVOKER SQL function atomically leases queued tasks assigned to ChatGPT, with a bounded 30–3600 second lease.
 - MCP tools to list/create projects and tasks, add dependencies, claim a ChatGPT task, submit a result for review, list artifact metadata and inspect task history.
+- An authenticated workspace API and first Studio board UI to create projects/tasks, assign collaborators, view status and accept or return submitted results. The API uses the user's JWT and RLS rather than a service-role shortcut.
 
 **Status:** source files are committed to the feature branch only. The migration has not been applied to Supabase, and the MCP Edge Function has not been redeployed. The tools will not work against the live service until those steps are reviewed, applied and verified. The current UI integration card is intentionally labelled "In development".
 
