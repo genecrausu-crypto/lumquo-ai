@@ -21,12 +21,14 @@ type Task = {
   status: "queued" | "claimed" | "in_progress" | "blocked" | "review" | "completed" | "cancelled";
   assigned_to: string;
   priority: number;
+  input: Record<string, unknown>;
   output: Record<string, unknown>;
   created_at: string;
   updated_at: string;
 };
 
-type WorkspaceData = { projects: Project[]; tasks: Task[] };
+type ProjectFile = { id: string; project_id: string; task_id: string; path: string; content: string; version: number; created_at: string };
+type WorkspaceData = { projects: Project[]; tasks: Task[]; files: ProjectFile[] };
 
 export const Route = createFileRoute("/_authenticated/workspace")({
   head: () => ({ meta: [{ title: "Studio workspace — Lumquo AI" }] }),
@@ -40,6 +42,7 @@ function statusLabel(status: Task["status"]) {
 function SharedWorkspace() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [files, setFiles] = useState<ProjectFile[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [projectTitle, setProjectTitle] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -47,6 +50,7 @@ function SharedWorkspace() {
   const [taskDescription, setTaskDescription] = useState("");
   const [assignee, setAssignee] = useState("lumquo");
   const [priority, setPriority] = useState("3");
+  const [outputMode, setOutputMode] = useState<"text" | "code">("text");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -79,6 +83,7 @@ function SharedWorkspace() {
       const data = await callApi("GET");
       setProjects(data.projects ?? []);
       setTasks(data.tasks ?? []);
+      setFiles(data.files ?? []);
       setNotReady(false);
       setSelectedProjectId((current) =>
         data.projects?.some((project) => project.id === current)
@@ -101,6 +106,10 @@ function SharedWorkspace() {
   const projectTasks = useMemo(
     () => tasks.filter((task) => task.project_id === selectedProjectId),
     [tasks, selectedProjectId],
+  );
+  const projectFiles = useMemo(
+    () => files.filter((file) => file.project_id === selectedProjectId),
+    [files, selectedProjectId],
   );
 
   async function submitProject(event: FormEvent<HTMLFormElement>) {
@@ -138,10 +147,12 @@ function SharedWorkspace() {
         description: taskDescription.trim(),
         assigned_to: assignee,
         priority: Number(priority),
+        output_mode: outputMode,
         confirmed: true,
       });
       setTaskTitle("");
       setTaskDescription("");
+      setOutputMode("text");
       await loadWorkspace();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The task could not be created.");
@@ -280,14 +291,14 @@ function SharedWorkspace() {
                 <div className="flex items-center gap-2 text-primary"><Bot className="size-4" /><h2 className="text-sm font-semibold text-foreground">Collaborators</h2></div>
                 <div className="mt-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs">Lumquo</span><span className="text-[10px] text-muted-foreground">On-demand text worker</span>
+                    <span className="text-xs">Lumquo</span><span className="text-[10px] text-muted-foreground">On-demand text & code proposals</span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs">ChatGPT</span><span className="text-[10px] text-muted-foreground">MCP-connected collaborator</span>
                   </div>
                 </div>
                 <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
-                  Assignments are stored here. Run a queued Lumquo task on demand to generate a text result, or let ChatGPT claim its assigned tasks when its MCP client is invoked. Background execution, code editing, browser control, and media production are not connected yet.
+                  Run a queued Lumquo task on demand to generate a text result or source-file proposal. Code files stay in review until you accept them into the project. Compilation, test execution, background automation, browser control, and media production are not connected yet. ChatGPT can claim its tasks when its MCP client is invoked.
                 </p>
               </section>
             </aside>
@@ -325,6 +336,14 @@ function SharedWorkspace() {
                         </select>
                       </div>
                       <div>
+                        <label htmlFor="task-output-mode" className="mb-1.5 block text-xs font-medium">Deliverable</label>
+                        <select id="task-output-mode" value={outputMode} onChange={(event) => setOutputMode(event.target.value as "text" | "code")}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
+                          <option value="text">Text response</option>
+                          <option value="code">Generate project files</option>
+                        </select>
+                      </div>
+                      <div>
                         <label htmlFor="task-priority" className="mb-1.5 block text-xs font-medium">Priority</label>
                         <select id="task-priority" value={priority} onChange={(event) => setPriority(event.target.value)}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
@@ -348,6 +367,29 @@ function SharedWorkspace() {
                   </div>
                 )}
               </div>
+
+              {selectedProject && (
+                <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h2 className="text-sm font-semibold">Project files</h2>
+                    <span className="text-[10px] text-muted-foreground">{projectFiles.length} current files</span>
+                  </div>
+                  {projectFiles.length ? (
+                    <div className="space-y-2">
+                      {projectFiles.map((file) => (
+                        <details key={file.id} className="overflow-hidden rounded-lg border border-border">
+                          <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+                            {file.path} <span className="ml-2 text-[10px] text-muted-foreground">v{file.version}</span>
+                          </summary>
+                          <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
+                        </details>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">No accepted source files yet. Generate a code proposal and accept it to create the first project files.</p>
+                  )}
+                </section>
+              )}
 
               <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
                 <div className="mb-4 flex items-center justify-between gap-3">
@@ -385,15 +427,31 @@ function SharedWorkspace() {
                           )}
                           {summary && (
                             <div className="mt-3 rounded-lg border border-border bg-card p-3">
-                              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Submitted result</p>
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">
+                                {task.output?.mode === "code" ? "Code proposal" : "Submitted result"}
+                              </p>
                               <p className="mt-1 whitespace-pre-wrap text-xs leading-5">{summary}</p>
+                            </div>
+                          )}
+                          {Array.isArray(task.output?.files) && task.output.files.length > 0 && (
+                            <div className="mt-3 space-y-2">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Proposed files · {task.output.files.length}</p>
+                              {task.output.files.map((file, index) => {
+                                if (!file || typeof file !== "object" || typeof file.path !== "string" || typeof file.content !== "string") return null;
+                                return (
+                                  <details key={file.path + index} className="overflow-hidden rounded-lg border border-border bg-card">
+                                    <summary className="cursor-pointer px-3 py-2 text-xs font-medium">{file.path}</summary>
+                                    <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
+                                  </details>
+                                );
+                              })}
                             </div>
                           )}
                           {task.status === "review" && (
                             <div className="mt-3 flex flex-wrap gap-2">
                               <button type="button" disabled={busy} onClick={() => void reviewTask(task.id, "accept")}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
-                                <CheckCircle2 className="size-3.5" /> Accept result
+                                <CheckCircle2 className="size-3.5" /> {task.output?.mode === "code" ? "Accept files into project" : "Accept result"}
                               </button>
                               <button type="button" disabled={busy} onClick={() => void reviewTask(task.id, "rework")}
                                 className="rounded-lg border border-border px-3 py-2 text-[11px] font-medium hover:bg-accent disabled:opacity-50">
