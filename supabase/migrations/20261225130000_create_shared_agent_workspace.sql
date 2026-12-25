@@ -324,7 +324,7 @@ BEGIN
 
     IF file_path IS NULL
        OR char_length(file_path) NOT BETWEEN 1 AND 240
-       OR file_path ~ '(^/|(^|/)\.\.?( /|$)|\\\\|:|[[:cntrl:]])'
+       OR file_path ~ '(^/|(^|/)\.\.?(/|$)|\\\\|:|[[:cntrl:]])'
        OR file_content IS NULL
        OR octet_length(file_content) > 131072 THEN
       RAISE EXCEPTION 'A proposed file has an invalid path or content size';
