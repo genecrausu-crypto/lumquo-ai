@@ -98,7 +98,7 @@ export const Route = createFileRoute("/api/agent/run")({
           .select("id,project_id,title,description,input")
           .eq("id", input.task_id)
           .eq("assigned_to", "lumquo")
-          .eq("status", "queued")
+          .in("status", ["queued", "claimed"])
           .maybeSingle();
         if (taskError?.code === "PGRST205" || taskError?.code === "42P01")
           return Response.json({ error: "The shared workspace database migration has not been enabled.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
@@ -114,20 +114,6 @@ export const Route = createFileRoute("/api/agent/run")({
           task.description.length > MAX_TASK_DESCRIPTION_CHARS
         ) {
           return Response.json({ error: "This task is too large for the current worker limits. Shorten its instructions and structured input." }, { status: 413 });
-        }
-
-        const { data: links, error: dependencyError } = await supabase.from("agent_task_dependencies")
-          .select("depends_on_task_id").eq("task_id", task.id);
-        if (dependencyError)
-          return Response.json({ error: "Task dependencies could not be checked." }, { status: 500 });
-
-        const dependencyIds = (links ?? []).map((link) => link.depends_on_task_id);
-        if (dependencyIds.length) {
-          const { data: dependencies, error } = await supabase.from("agent_tasks")
-            .select("id,status").in("id", dependencyIds);
-          if (error) return Response.json({ error: "Task dependencies could not be checked." }, { status: 500 });
-          if ((dependencies ?? []).length !== dependencyIds.length || dependencies?.some((item) => item.status !== "completed"))
-            return Response.json({ error: "Complete the task's dependencies before running it." }, { status: 409 });
         }
 
         const { data: project, error: projectError } = await supabase.from("agent_projects")
@@ -149,18 +135,13 @@ export const Route = createFileRoute("/api/agent/run")({
           currentFiles = (data ?? []) as Array<{ path: string; content: string }>;
         }
 
-        const leaseExpiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
-        const { data: claimed, error: claimError } = await supabase.from("agent_tasks")
-          .update({
-            status: "claimed",
-            lease_owner: "lumquo",
-            lease_expires_at: leaseExpiresAt,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", task.id).eq("assigned_to", "lumquo").eq("status", "queued")
-          .select("id").maybeSingle();
+        const { data: claimRows, error: claimError } = await supabase.rpc(
+          "claim_lumquo_agent_task",
+          { p_task_id: task.id, p_lease_seconds: 300 },
+        );
+        const claimed = claimRows?.[0];
         if (claimError || !claimed)
-          return Response.json({ error: "Another worker has already claimed this task. Refresh the workspace." }, { status: 409 });
+          return Response.json({ error: "The task is not ready to run, its dependencies are incomplete, or another worker has claimed it." }, { status: 409 });
 
         await supabase.from("agent_task_events").insert({
           user_id: userId, project_id: task.project_id, task_id: task.id,
