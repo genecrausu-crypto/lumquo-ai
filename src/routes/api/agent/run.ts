@@ -110,6 +110,17 @@ export const Route = createFileRoute("/api/agent/run")({
         if (projectError || !project)
           return Response.json({ error: "The parent project could not be loaded." }, { status: 404 });
 
+        const isCodeTask = task.input && typeof task.input === "object" && !Array.isArray(task.input)
+          && task.input.output_mode === "code";
+        let currentFiles: Array<{ path: string; content: string }> = [];
+        if (isCodeTask) {
+          const { data, error } = await supabase.from("agent_project_files")
+            .select("path,content").eq("project_id", task.project_id)
+            .eq("is_current", true).order("path").limit(30);
+          if (error) return Response.json({ error: "Current project files could not be loaded." }, { status: 500 });
+          currentFiles = (data ?? []) as Array<{ path: string; content: string }>;
+        }
+
         // Bound stored task content before constructing a paid-model prompt.
         // Old or manually-created rows must obey the same limits as new UI input.
         const taskInput = task.input && typeof task.input === "object" && !Array.isArray(task.input)
@@ -137,6 +148,12 @@ export const Route = createFileRoute("/api/agent/run")({
               "If the task requires unavailable tools, provide the most useful honest draft or plan possible and clearly identify the blocked execution step.",
               "Return a concise but complete result with headings where useful, concrete next steps, and any assumptions.",
             ].join("\n");
+        let existingFileContext = "";
+        for (const file of currentFiles) {
+          const remaining = 40_000 - existingFileContext.length;
+          if (remaining <= 0) break;
+          existingFileContext += "\\n\\nFILE: " + file.path + "\\n" + file.content.slice(0, Math.min(12_000, remaining));
+        }
         const messages = [
           { role: "system" as const, content: systemPrompt },
           {
@@ -147,7 +164,8 @@ export const Route = createFileRoute("/api/agent/run")({
               "TASK: " + task.title,
               "INSTRUCTIONS AND ACCEPTANCE CRITERIA: " + (task.description || "(none supplied)"),
               "STRUCTURED TASK INPUT: " + taskInput,
-            ].join("\n\n"),
+              "CURRENT PROJECT FILES (preserve existing conventions and return complete replacement contents only for changed files): " + (existingFileContext || "(no current source files)"),
+            ].join("\\n\\n"),
           },
         ];
 
