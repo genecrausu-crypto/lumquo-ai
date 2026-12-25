@@ -13,15 +13,9 @@ try {
   await sql.unsafe("CREATE ROLE service_role NOLOGIN");
   await sql.unsafe("CREATE SCHEMA auth");
   await sql.unsafe("CREATE TABLE auth.users (id uuid PRIMARY KEY)");
-  await sql.unsafe(`
-    CREATE FUNCTION auth.uid()
-    RETURNS uuid
-    LANGUAGE sql
-    STABLE
-    AS $
-      SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-    $
-  `);
+  await sql.unsafe(
+    "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid'",
+  );
   await sql.unsafe("GRANT USAGE ON SCHEMA auth TO authenticated");
   await sql.unsafe("GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated");
 
