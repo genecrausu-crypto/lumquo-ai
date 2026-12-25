@@ -20,7 +20,7 @@ CREATE TABLE public.agent_project_files (
   FOREIGN KEY (project_id, user_id)
     REFERENCES public.agent_projects (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (task_id, project_id, user_id)
-    REFERENCES public.agent_tasks (id, project_id, user_id) ON DELETE SET NULL,
+    REFERENCES public.agent_tasks (id, project_id, user_id) ON DELETE SET NULL (task_id),
   UNIQUE (project_id, path, version)
 );
 
