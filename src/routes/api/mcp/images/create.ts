@@ -157,13 +157,16 @@ export const Route = createFileRoute("/api/mcp/images/create")({
               thread_id: input.threadId,
               user_id: userId,
               role: "assistant",
-              parts: [{
-                type: "file",
-                uploadId: id,
-                kind: "photo",
-                name: fileName,
-                mediaType,
-              }],
+              parts: [
+                { type: "text", text: "", modelId: "lumquo-image" },
+                {
+                  type: "file",
+                  uploadId: id,
+                  kind: "photo",
+                  name: fileName,
+                  mediaType,
+                },
+              ],
             });
             if (assistantMessageError) throw new Error("The generated image could not be added to this conversation.");
             await supabase.from("threads").update({ updated_at: new Date().toISOString() })
