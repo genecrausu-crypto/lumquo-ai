@@ -62,7 +62,18 @@ const connectors: Connector[] = [
     icon: Bot,
     accent: "text-primary",
     detail:
-      "The remote MCP server and OAuth consent flow are deployed. ChatGPT can access Lumquo; Lumquo-to-ChatGPT collaboration and shared task execution are still in development.",
+      "The remote MCP server and OAuth consent flow are deployed, so ChatGPT can call Lumquo tools. Letting Lumquo use your ChatGPT plan requires a separate OpenAI approval for remotely hosted apps; shared task execution is still in development.",
+  },
+  {
+    id: "chatgpt-plan",
+    name: "ChatGPT plan usage",
+    description: "Let Lumquo use eligible ChatGPT plan allowance for its AI requests.",
+    category: "Web apps",
+    status: "Planned",
+    icon: Bot,
+    accent: "text-primary",
+    detail:
+      "OpenAI supports plan usage for eligible open-source/local apps. Remotely hosted apps like Lumquo must request approval first. This does not give Lumquo access to ChatGPT conversations or memories.",
   },
   {
     id: "browser",
