@@ -1,3 +1,8 @@
+import {
+  reserveAgentSandboxUsage,
+  settleAgentSandboxUsage,
+} from "@/lib/agent-usage.server";
+
 export const SANDBOX_RUNNER_CONFIG = {
   region: "fra1",
   vcpus: 1,
@@ -22,6 +27,7 @@ export type SandboxRunResult = {
   checks: SandboxCheckResult[];
   skipped: string[];
   durationMs: number;
+  provisionedDurationMs: number | null;
   activeCpuDurationMs: number | null;
   networkTransferBytes: number | null;
 };
@@ -89,8 +95,10 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
     ports: [],
   });
 
+  const sessionHandle = sandbox.currentSession();
   const checks: SandboxCheckResult[] = [];
   const skipped: string[] = [];
+  let provisionedDurationMs: number | null = null;
   let activeCpuDurationMs: number | null = null;
   let networkTransferBytes: number | null = null;
   try {
@@ -133,14 +141,15 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
   } finally {
     try {
       const stopped = await sandbox.stop();
-      const session = stopped?.session ?? stopped;
-      activeCpuDurationMs = typeof session?.activeCpuDurationMs === "number" ? session.activeCpuDurationMs : null;
-      const ingress = session?.networkTransfer?.ingress;
-      const egress = session?.networkTransfer?.egress;
+      activeCpuDurationMs = typeof stopped?.activeCpuDurationMs === "number" ? stopped.activeCpuDurationMs : null;
+      provisionedDurationMs = typeof sessionHandle?.duration === "number" ? sessionHandle.duration : null;
+      const ingress = stopped?.networkTransfer?.ingress;
+      const egress = stopped?.networkTransfer?.egress;
       networkTransferBytes = typeof ingress === "number" && typeof egress === "number"
         ? ingress + egress
         : null;
     } catch {
+      provisionedDurationMs = null;
       activeCpuDurationMs = null;
       networkTransferBytes = null;
     }
@@ -150,16 +159,12 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
     checks,
     skipped,
     durationMs: Date.now() - startedAt,
+    provisionedDurationMs,
     activeCpuDurationMs,
     networkTransferBytes,
   };
 }
 
-
-import {
-  reserveAgentSandboxUsage,
-  settleAgentSandboxUsage,
-} from "@/lib/agent-usage.server";
 
 /**
  * Budgeted entry point. Pricing and the user's enabled budget are checked before
@@ -192,11 +197,12 @@ export async function runBudgetedSandboxStaticChecks(input: {
   try {
     const result = await runSandboxStaticChecks(input.files);
     const metrics = result.activeCpuDurationMs !== null &&
-      result.durationMs <= SANDBOX_RUNNER_CONFIG.timeoutMs &&
-      result.activeCpuDurationMs <= result.durationMs
+      result.provisionedDurationMs !== null &&
+      result.provisionedDurationMs <= SANDBOX_RUNNER_CONFIG.timeoutMs &&
+      result.activeCpuDurationMs <= result.provisionedDurationMs
       ? {
           activeCpuDurationMs: result.activeCpuDurationMs,
-          provisionedDurationMs: result.durationMs,
+          provisionedDurationMs: result.provisionedDurationMs,
         }
       : null;
     await settleAgentSandboxUsage(reservation, metrics);
