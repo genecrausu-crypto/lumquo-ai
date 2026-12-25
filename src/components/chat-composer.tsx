@@ -21,7 +21,9 @@ import {
   type UploadStatus,
 } from "@/lib/upload-rules";
 import { cn } from "@/lib/utils";
-import { CHAT_MODELS, type ChatModelId } from "@/lib/chat-models";
+import { AIAvatar } from "@/components/ai-avatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CHAT_MODELS, resolveChatModel, type ChatModelId } from "@/lib/chat-models";
 
 export type SentAttachment = {
   id: string;
@@ -288,20 +290,36 @@ export function ChatComposer({
           >
             <Sparkles className="size-4" />Create image
           </PromptInputButton>
-          <label className="flex h-9 shrink-0 items-center gap-2 rounded-xl border border-border px-2 text-xs text-muted-foreground">
+          <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border px-2 text-xs text-muted-foreground">
             <span className="hidden sm:inline">AI</span>
-            <select
-              aria-label="Choose AI model"
+            <Select
               value={modelId}
+              onValueChange={(value) => onModelChange(value as ChatModelId)}
               disabled={disabled || busy}
-              onChange={(event) => onModelChange(event.target.value as ChatModelId)}
-              className="max-w-32 bg-transparent text-xs text-foreground outline-none sm:max-w-40"
             >
-              {CHAT_MODELS.map((model) => (
-                <option key={model.id} value={model.id}>{model.label}</option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger aria-label="Choose AI model" className="h-8 w-auto min-w-28 gap-2 border-0 bg-transparent px-1.5 shadow-none focus:ring-0">
+                <SelectValue>
+                  <span className="flex items-center gap-2">
+                    <AIAvatar modelId={modelId} className="size-5" />
+                    <span className="max-w-28 truncate text-xs text-foreground">{resolveChatModel(modelId).label}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end" className="min-w-60">
+                {CHAT_MODELS.map((model) => (
+                  <SelectItem key={model.id} value={model.id} className="py-2.5">
+                    <span className="flex items-center gap-2.5">
+                      <AIAvatar modelId={model.id} className="size-7" />
+                      <span className="flex min-w-0 flex-col items-start">
+                        <span className="font-medium text-foreground">{model.label}</span>
+                        <span className="text-[10px] text-muted-foreground">{model.description} · {model.provider}</span>
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <p
             role={notice ? "alert" : undefined}
             className={cn(
