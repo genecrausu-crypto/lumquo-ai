@@ -26,6 +26,8 @@ try {
   const projectId = randomUUID();
   const dependencyId = randomUUID();
   const taskId = randomUUID();
+  const lumquoDependencyId = randomUUID();
+  const lumquoTaskId = randomUUID();
   const codeTaskId = randomUUID();
   const codeTaskV2Id = randomUUID();
   await sql`INSERT INTO auth.users (id) VALUES (${userId}), (${otherUserId})`;
@@ -58,6 +60,38 @@ try {
     `;
     if (claim.length !== 1 || claim[0].lease_owner !== "chatgpt")
       throw new Error("The atomic ChatGPT task lease did not work.");
+
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to)
+      VALUES
+        (${lumquoDependencyId}, ${projectId}, ${userId}, 'Lumquo dependency', 'human'),
+        (${lumquoTaskId}, ${projectId}, ${userId}, 'Lumquo task', 'lumquo')
+    `;
+    await tx`
+      INSERT INTO public.agent_task_dependencies (project_id, user_id, task_id, depends_on_task_id)
+      VALUES (${projectId}, ${userId}, ${lumquoTaskId}, ${lumquoDependencyId})
+    `;
+    const blockedLumquoClaim = await tx`
+      SELECT * FROM public.claim_lumquo_agent_task(${lumquoTaskId}::uuid, 300)
+    `;
+    if (blockedLumquoClaim.length !== 0)
+      throw new Error("Lumquo claimed a task before its dependency completed.");
+    await tx`UPDATE public.agent_tasks SET status = 'completed' WHERE id = ${lumquoDependencyId}`;
+    const lumquoClaim = await tx`
+      SELECT * FROM public.claim_lumquo_agent_task(${lumquoTaskId}::uuid, 300)
+    `;
+    if (lumquoClaim.length !== 1 || lumquoClaim[0].lease_owner !== "lumquo")
+      throw new Error("The atomic Lumquo task lease did not work.");
+    await tx`
+      UPDATE public.agent_tasks
+      SET lease_expires_at = now() - interval '1 second'
+      WHERE id = ${lumquoTaskId}
+    `;
+    const recoveredLease = await tx`
+      SELECT * FROM public.claim_lumquo_agent_task(${lumquoTaskId}::uuid, 300)
+    `;
+    if (recoveredLease.length !== 1 || recoveredLease[0].lease_owner !== "lumquo")
+      throw new Error("Lumquo could not reclaim its expired task lease.");
   });
 
   await sql.begin(async (tx) => {
@@ -132,7 +166,7 @@ try {
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
 
-  console.log("Shared workspace migration passed: schema, RLS isolation, dependency ordering, cycle prevention, atomic ChatGPT leases, versioned project files and code-result acceptance.");
+  console.log("Shared workspace migration passed: schema, RLS isolation, dependency ordering, cycle prevention, atomic ChatGPT and Lumquo leases, expired-lease recovery, versioned project files and code-result acceptance.");
 } finally {
   await sql.end();
 }
