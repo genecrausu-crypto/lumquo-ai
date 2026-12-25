@@ -18,7 +18,7 @@ try {
     "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid'",
   );
   await sql.unsafe("GRANT USAGE ON SCHEMA auth TO authenticated");
-  await sql.unsafe("CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $ SELECT current_setting('request.jwt.claim.role', true) $");
+  await sql.unsafe("CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $role$ SELECT current_setting('request.jwt.claim.role', true) $role$");
   await sql.unsafe("GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated");
   await sql.unsafe("GRANT USAGE ON SCHEMA auth TO service_role");
   await sql.unsafe("GRANT EXECUTE ON FUNCTION auth.role() TO service_role");
