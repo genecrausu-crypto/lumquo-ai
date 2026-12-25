@@ -147,6 +147,19 @@ A ChatGPT consumer session is not a background worker that Lumquo can wake up. C
 
 The shared task protocol must include collaborator identity, task leases/expiry, dependencies, input/output artifact references, version checks, review state, event history and cost/permission metadata. Task writes should be scoped to the authenticated user. External account actions and paid execution remain behind the appropriate approval gates.
 
+## Browser operator design
+
+The first browser bridge should be a local Chrome extension rather than immediately paying for a hosted browser provider:
+
+- One-time extension installation and Lumquo pairing, then Lumquo can issue scoped browser tasks through the shared task queue.
+- Use Manifest V3, per-domain optional host permissions, an authenticated device token with revocation, short polling leases and an append-only action log.
+- Support Google Search, navigation, page reading, clicking, typing, scrolling, downloads and uploads within domains the user has authorized.
+- Do not read/export browser passwords or cookies. Use the user's existing logged-in page session only through normal browser page interaction.
+- Hand MFA/CAPTCHA challenges to the user. Require explicit confirmation for purchases, payments, sending messages, account/security changes, deletion and publishing.
+- A hosted isolated Chromium worker can be added later for unattended jobs, but it needs separate infrastructure and possibly paid browser capacity. Keep it optional and budget-gated.
+
+This design gives the user a one-time setup rather than requiring them to manually operate the browser for every task. It does not imply the extension exists yet.
+
 ## Additional implementation phases
 
 7. **Browser operator:** isolated Chromium/Playwright worker, session authorization, browser action API, screenshots/action history, safe permission model and confirmation gates.
