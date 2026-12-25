@@ -397,6 +397,7 @@ export const Route = createFileRoute("/api/chat")({
             const send = (event: unknown) =>
               controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
             let fullText = "";
+            let responseModelId = resolveChatModel(input.model, "lumquo-1").id;
             let editedPhoto: EditedPhotoPart | null = null;
             try {
               if (editSource) {
@@ -411,7 +412,8 @@ export const Route = createFileRoute("/api/chat")({
                 fullText = "Here’s your edited photo. You can download it below. Check any changed text or dates before using it.";
                 send({ type: "response.output_text.delta", delta: fullText });
               } else {
-                const selectedModel = resolveChatModel(input.model);
+                const selectedModel = resolveChatModel(input.model, "lumquo-1");
+                responseModelId = selectedModel.id;
                 const model = hasVideo
                   ? process.env["OPENROUTER_VIDEO_MODEL"]
                   : selectedModel.model;
@@ -442,7 +444,7 @@ export const Route = createFileRoute("/api/chat")({
                   thread_id: input.threadId,
                   user_id: userId,
                   role: "assistant",
-                  parts: [{ type: "text", text: fullText }, ...(editedPhoto ? [editedPhoto] : [])],
+                  parts: [{ type: "text", text: fullText, modelId: responseModelId }, ...(editedPhoto ? [editedPhoto] : [])],
                 })
                 .select("id")
                 .single();
