@@ -69,3 +69,48 @@ export function calculateModelUsageCostMicroUsd(input: {
   }
   return Number(total);
 }
+
+export const SANDBOX_RUNNER_LIMITS = {
+  vcpus: 1,
+  memoryGb: 2,
+  maxSessionMs: 5 * 60_000,
+  networkPolicy: "deny-all",
+  persistent: false,
+} as const;
+
+export function estimateMaximumSandboxCostMicroUsd(input: {
+  cpuMicroUsdPerVcpuHour: number;
+  memoryMicroUsdPerGbHour: number;
+  creationMicroUsd: number;
+  durationMs?: number;
+}): number {
+  const durationMs = input.durationMs ?? SANDBOX_RUNNER_LIMITS.maxSessionMs;
+  const values = [
+    input.cpuMicroUsdPerVcpuHour,
+    input.memoryMicroUsdPerGbHour,
+    input.creationMicroUsd,
+    durationMs,
+  ];
+  if (values.some((value) => !Number.isSafeInteger(value) || value < 0) || durationMs === 0) {
+    throw new RangeError("Sandbox rates and duration must be non-negative safe integers.");
+  }
+  if (durationMs > SANDBOX_RUNNER_LIMITS.maxSessionMs) {
+    throw new RangeError("Sandbox duration exceeds the initial five-minute profile.");
+  }
+  const hourMs = 3_600_000n;
+  const billableMemoryMs = BigInt(Math.max(durationMs, 60_000));
+  const cpuCost = (
+    BigInt(SANDBOX_RUNNER_LIMITS.vcpus) * BigInt(durationMs) *
+    BigInt(input.cpuMicroUsdPerVcpuHour) + hourMs - 1n
+  ) / hourMs;
+  const memoryCost = (
+    BigInt(SANDBOX_RUNNER_LIMITS.memoryGb) * billableMemoryMs *
+    BigInt(input.memoryMicroUsdPerGbHour) + hourMs - 1n
+  ) / hourMs;
+  const baseCost = cpuCost + memoryCost + BigInt(input.creationMicroUsd);
+  const total = (baseCost * 120n + 99n) / 100n;
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError("The estimated sandbox cost exceeds the safe integer range.");
+  }
+  return Number(total);
+}
