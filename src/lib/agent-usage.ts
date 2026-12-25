@@ -24,14 +24,19 @@ export function estimateMaximumModelCostMicroUsd(input: {
   const outputTokens = input.outputMode === "code"
     ? AGENT_WORKER_LIMITS.maxCodeOutputTokens
     : AGENT_WORKER_LIMITS.maxTextOutputTokens;
-  const inputCost = Math.ceil(
-    (AGENT_WORKER_LIMITS.maxInputTokens * input.inputPriceMicroUsdPerMillion) / 1_000_000,
-  );
-  const outputCost = Math.ceil(
-    (outputTokens * input.outputPriceMicroUsdPerMillion) / 1_000_000,
-  );
+  const million = 1_000_000n;
+  const inputCost = (
+    BigInt(AGENT_WORKER_LIMITS.maxInputTokens) * BigInt(input.inputPriceMicroUsdPerMillion) +
+    million - 1n
+  ) / million;
+  const outputCost = (
+    BigInt(outputTokens) * BigInt(input.outputPriceMicroUsdPerMillion) +
+    million - 1n
+  ) / million;
   const baseCost = inputCost + outputCost;
-  return Math.ceil(
-    (baseCost * (100 + AGENT_WORKER_LIMITS.safetyMarginPercent)) / 100,
-  );
+  const total = (baseCost * BigInt(100 + AGENT_WORKER_LIMITS.safetyMarginPercent) + 99n) / 100n;
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError("The estimated usage cost exceeds the safe integer range.");
+  }
+  return Number(total);
 }
