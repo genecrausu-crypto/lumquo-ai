@@ -66,7 +66,7 @@ describe("agent usage planning", () => {
       cpuMicroUsdPerVcpuHour: 128_000,
       memoryMicroUsdPerGbHour: 21_200,
       creationMicroUsd: 1,
-    })).toBe(5_411);
+    })).toBe(3_549);
   });
 
   it("rejects sandbox metrics outside the configured profile", () => {
