@@ -76,27 +76,30 @@ export const Route = createFileRoute("/api/agent/workspace")({
         const auth = await getAuthenticatedClient(request);
         if (auth instanceof Response) return auth;
 
-        const [projectsResult, tasksResult] = await Promise.all([
+        const [projectsResult, tasksResult, filesResult] = await Promise.all([
           auth.supabase.from("agent_projects")
             .select("id,title,description,status,created_at,updated_at")
             .order("updated_at", { ascending: false }).limit(50),
           auth.supabase.from("agent_tasks")
             .select("id,project_id,title,description,status,assigned_to,priority,input,output,lease_owner,lease_expires_at,created_at,updated_at")
             .order("priority", { ascending: false }).order("created_at", { ascending: false }).limit(100),
+          auth.supabase.from("agent_project_files")
+            .select("id,project_id,task_id,path,content,version,created_at")
+            .eq("is_current", true).order("path").limit(200),
         ]);
 
-        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error)) {
+        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error)) {
           return Response.json(
             { error: "The shared workspace database migration has not been enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" },
             { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
-        if (projectsResult.error || tasksResult.error) {
+        if (projectsResult.error || tasksResult.error || filesResult.error) {
           return Response.json({ error: "The shared workspace could not be loaded." }, { status: 500 });
         }
 
         return Response.json(
-          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [] },
+          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [] },
           { headers: { "Cache-Control": "private, no-store" } },
         );
       },
@@ -171,6 +174,27 @@ export const Route = createFileRoute("/api/agent/workspace")({
             actor: "human", event_type: "dependency_added", payload: { depends_on_task_id: action.depends_on_task_id },
           });
           return Response.json({ success: true }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.decision === "accept") {
+          const { data: taskForReview, error: taskLookupError } = await auth.supabase.from("agent_tasks")
+            .select("id,input").eq("id", action.task_id).eq("status", "review").maybeSingle();
+          if (schemaUnavailable(taskLookupError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (taskLookupError || !taskForReview)
+            return Response.json({ error: "That task is no longer waiting for review." }, { status: 409 });
+
+          if (taskForReview.input && typeof taskForReview.input === "object" && !Array.isArray(taskForReview.input)
+              && taskForReview.input.output_mode === "code") {
+            const { data: accepted, error: acceptError } = await auth.supabase.rpc("accept_agent_code_task", { p_task_id: action.task_id });
+            if (acceptError || !accepted)
+              return Response.json({ error: "The code files could not be accepted. Check the proposal and try again." }, { status: 409 });
+            const { data: updatedTask, error: updatedTaskError } = await auth.supabase.from("agent_tasks")
+              .select("id,project_id,title,status,assigned_to,output,updated_at")
+              .eq("id", action.task_id).maybeSingle();
+            if (updatedTaskError || !updatedTask)
+              return Response.json({ error: "The files were accepted, but the task summary could not be refreshed." }, { status: 500 });
+            return Response.json({ task: updatedTask, accepted }, { headers: { "Cache-Control": "no-store" } });
+          }
         }
 
         const nextStatus = action.decision === "accept" ? "completed" : "queued";
