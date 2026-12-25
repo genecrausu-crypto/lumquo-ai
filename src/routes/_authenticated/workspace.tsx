@@ -189,7 +189,7 @@ function SharedWorkspace() {
             </Link>
             <h1 className="text-2xl font-semibold tracking-tight">Your project workspace</h1>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Create a project, assign work to Lumquo or ChatGPT, and review results in one place.
+              Create a project, queue tasks for Lumquo or ChatGPT, and review submitted results in one place.
             </p>
           </div>
           <button type="button" onClick={() => void loadWorkspace()} disabled={loading || busy}
@@ -255,14 +255,14 @@ function SharedWorkspace() {
                 <div className="flex items-center gap-2 text-primary"><Bot className="size-4" /><h2 className="text-sm font-semibold text-foreground">Collaborators</h2></div>
                 <div className="mt-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs">Lumquo</span><span className="text-[10px] text-muted-foreground">Workspace agent</span>
+                    <span className="text-xs">Lumquo</span><span className="text-[10px] text-muted-foreground">Worker in development</span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs">ChatGPT</span><span className="text-[10px] text-muted-foreground">MCP-connected collaborator</span>
                   </div>
                 </div>
                 <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
-                  Assignments are shared here. ChatGPT works when its connected MCP client is invoked; it is not a permanently running background worker.
+                  Assignments are stored here. ChatGPT can claim work when its connected MCP client is invoked. Lumquo's autonomous task runner is still being built, so tasks assigned to Lumquo remain queued for now.
                 </p>
               </section>
             </aside>
@@ -296,10 +296,7 @@ function SharedWorkspace() {
                         <label htmlFor="task-assignee" className="mb-1.5 block text-xs font-medium">Assign to</label>
                         <select id="task-assignee" value={assignee} onChange={(event) => setAssignee(event.target.value)}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
-                          <option value="lumquo">Lumquo</option><option value="chatgpt">ChatGPT</option>
-                          <option value="browser">Browser operator</option><option value="coding">Coding specialist</option>
-                          <option value="design">Design specialist</option><option value="research">Research specialist</option>
-                          <option value="qa">QA specialist</option><option value="human">Me</option>
+                          <option value="lumquo">Lumquo (queued)</option><option value="chatgpt">ChatGPT</option><option value="human">Me</option>
                         </select>
                       </div>
                       <div>
