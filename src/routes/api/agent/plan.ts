@@ -102,7 +102,7 @@ export const Route = createFileRoute("/api/agent/plan")({
           supabase.from("agent_usage_reservations")
             .select("status,reserved_micro_usd,actual_micro_usd,expires_at,created_at")
             .gte("created_at", new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString())
-            .in("status", ["reserved", "settled"]),
+            .in("status", ["reserved", "settled"]).limit(1000),
         ]);
         if (schemaUnavailable(budgetResult.error) || schemaUnavailable(usageResult.error)) {
           return Response.json({ error: "The usage budget migration is not enabled on this deployment.", code: "BUDGET_NOT_READY" }, { status: 503 });
@@ -144,9 +144,11 @@ export const Route = createFileRoute("/api/agent/plan")({
         }
 
         const budget = budgetResult.data;
-        const dailyRemaining = budget ? Math.max(0, Number(budget.daily_limit_micro_usd) - dailyCommitted) : 0;
-        const monthlyRemaining = budget ? Math.max(0, Number(budget.monthly_limit_micro_usd) - monthlyCommitted) : 0;
-        const reasons: string[] = [];
+        const usageHistoryComplete = (usageResult.data?.length ?? 0) < 1000;
+        const dailyRemaining = budget && usageHistoryComplete ? Math.max(0, Number(budget.daily_limit_micro_usd) - dailyCommitted) : 0;
+        const monthlyRemaining = budget && usageHistoryComplete ? Math.max(0, Number(budget.monthly_limit_micro_usd) - monthlyCommitted) : 0;
+        const reasons: string[] = ["execution_gate_closed"];
+        if (!usageHistoryComplete) reasons.push("usage_history_requires_pagination");
         if (!dependenciesReady) reasons.push("dependencies_incomplete");
         if (!budget?.enabled) reasons.push("budget_disabled");
         if (estimatedMaximumMicroUsd === null) reasons.push("provider_pricing_not_configured");
