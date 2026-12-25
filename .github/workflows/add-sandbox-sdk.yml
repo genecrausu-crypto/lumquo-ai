@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   add-dependency:
-    if: ${{ github.event.head_commit.message != 'chore: add Vercel Sandbox SDK dependency' }}
+    if: "${{ github.event.head_commit.message != 'chore: add Vercel Sandbox SDK dependency' }}"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
