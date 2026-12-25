@@ -135,9 +135,11 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
       const stopped = await sandbox.stop();
       const session = stopped?.session ?? stopped;
       activeCpuDurationMs = typeof session?.activeCpuDurationMs === "number" ? session.activeCpuDurationMs : null;
-      const ingress = typeof session?.networkTransfer?.ingress === "number" ? session.networkTransfer.ingress : 0;
-      const egress = typeof session?.networkTransfer?.egress === "number" ? session.networkTransfer.egress : 0;
-      networkTransferBytes = ingress + egress;
+      const ingress = session?.networkTransfer?.ingress;
+      const egress = session?.networkTransfer?.egress;
+      networkTransferBytes = typeof ingress === "number" && typeof egress === "number"
+        ? ingress + egress
+        : null;
     } catch {
       activeCpuDurationMs = null;
       networkTransferBytes = null;
@@ -155,7 +157,6 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
 
 
 import {
-  releaseAgentSandboxUsage,
   reserveAgentSandboxUsage,
   settleAgentSandboxUsage,
 } from "@/lib/agent-usage.server";
