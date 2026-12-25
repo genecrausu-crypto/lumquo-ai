@@ -109,7 +109,7 @@ export const Route = createFileRoute("/api/agent/run")({
           ? JSON.stringify(task.input)
           : "{}";
         if (
-          taskInputValue.length > MAX_TASK_INPUT_BYTES ||
+          new TextEncoder().encode(taskInputValue).length > MAX_TASK_INPUT_BYTES ||
           task.title.length > 200 ||
           task.description.length > MAX_TASK_DESCRIPTION_CHARS
         ) {
