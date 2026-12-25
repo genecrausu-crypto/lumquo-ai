@@ -30,6 +30,7 @@ import {
 } from "@/lib/chat-history";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlanConfig, type PlanId } from "@/lib/plans";
+import { DEFAULT_CHAT_MODEL, type ChatModelId } from "@/lib/chat-models";
 import { ProfileDialog } from "@/components/profile-dialog";
 import { getProfile, type Profile } from "@/lib/profiles";
 import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
@@ -45,6 +46,17 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [plan, setPlan] = useState<PlanId>("standard");
+  const [modelId, setModelId] = useState<ChatModelId>(DEFAULT_CHAT_MODEL);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("lumquo.chatModel");
+    if (saved === "muso" || saved === "lumquo-1" || saved === "astra-6-3") setModelId(saved);
+  }, []);
+
+  const changeModel = (next: ChatModelId) => {
+    setModelId(next);
+    window.localStorage.setItem("lumquo.chatModel", next);
+  };
   const [status, setStatus] = useState<ChatStatus>("ready");
   const [editingPhoto, setEditingPhoto] = useState(false);
   const [loading, setLoading] = useState(!guest);
@@ -153,7 +165,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     );
   }
 
-  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false, createImage = false) {
+  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false, createImage = false, selectedModel: ChatModelId = modelId) {
     if (guest) {
       void navigate({ to: "/auth" });
       return;
@@ -218,7 +230,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ threadId, text, editPhoto, attachments: attachments.map((file) => file.id) }),
+        body: JSON.stringify({ threadId, text, editPhoto, model: selectedModel, attachments: attachments.map((file) => file.id) }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -396,6 +408,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                 </h2>
                 <ChatComposer
                   status={status}
+                  modelId={modelId}
+                  onModelChange={changeModel}
                   onSend={sendMessage}
                   onStop={() => abortRef.current?.abort()}
                   uploadStatus={uploadStatus}
