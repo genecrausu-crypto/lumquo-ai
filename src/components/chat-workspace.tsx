@@ -19,6 +19,7 @@ import { ChatComposer, type SentAttachment } from "@/components/chat-composer";
 import { getUploadStatus, getUploadUrls } from "@/lib/uploads.functions";
 import type { UploadStatus } from "@/lib/upload-rules";
 import { LumquoLogo, LumquoMark } from "@/components/lumquo-logo";
+import { AIAvatar } from "@/components/ai-avatar";
 import {
   ensureThread,
   getAccountPlan,
@@ -30,7 +31,7 @@ import {
 } from "@/lib/chat-history";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlanConfig, type PlanId } from "@/lib/plans";
-import { DEFAULT_CHAT_MODEL, type ChatModelId } from "@/lib/chat-models";
+import { DEFAULT_CHAT_MODEL, resolveChatModel, type ChatModelId } from "@/lib/chat-models";
 import { ProfileDialog } from "@/components/profile-dialog";
 import { getProfile, type Profile } from "@/lib/profiles";
 import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
@@ -191,7 +192,11 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
           ...(text ? [{ type: "text" as const, text }] : []),
         ],
       },
-      { id: localAssistantId, role: "assistant", parts: [{ type: "text", text: "" }] },
+      {
+        id: localAssistantId,
+        role: "assistant",
+        parts: [{ type: "text", text: "", modelId: editPhoto || createImage ? "lumquo-1" : selectedModel }],
+      },
     ];
     setMessages((current) => [...current, ...optimistic]);
     setStatus("submitted");
@@ -429,6 +434,11 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                   const editedPhotos = message.parts.flatMap((part) =>
                     part.type === "file" && part.url.startsWith(EDITED_PHOTO_PREFIX)
                       ? [part.url.slice(EDITED_PHOTO_PREFIX.length)] : []);
+                  const storedModelId = message.parts.reduce<string | undefined>((found, part) => {
+                    if (found || part.type !== "text" || !("modelId" in part) || typeof part.modelId !== "string") return found;
+                    return part.modelId;
+                  }, undefined);
+                  const responseModel = resolveChatModel(storedModelId, "lumquo-1");
                   if (message.role === "assistant" && !text && !editedPhotos.length) return null;
                   const files = message.parts.flatMap((part) => {
                     if (part.type !== "file") return [];
@@ -448,8 +458,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                     >
                       {message.role === "assistant" && (
                         <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
-                          <LumquoMark className="size-5" />
-                          Lumquo
+                          <AIAvatar modelId={responseModel.id} className="size-5" />
+                          {responseModel.label}
                         </div>
                       )}
                       {editedPhotos.map((id) => <EditedPhoto key={id} messageId={id} threadId={threadId} />)}
@@ -498,8 +508,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                 })}
                 {status === "submitted" && (
                   <div role="status" aria-live="polite" className="lumquo-thinking my-2 flex w-fit items-center gap-3 rounded-2xl border border-primary/15 bg-primary/[0.06] px-4 py-3 text-sm text-foreground/85">
-                    <span className="lumquo-thinking-mark"><LumquoMark className="size-5 text-primary" /></span>
-                    <span className="font-medium">{editingPhoto ? "Working on your image" : "Thinking"}</span>
+                    <span className="lumquo-thinking-mark"><AIAvatar modelId={editingPhoto ? "lumquo-1" : modelId} className="size-5" /></span>
+                    <span className="font-medium">{editingPhoto ? "Working on your image" : `Thinking with ${resolveChatModel(modelId).label}`}</span>
                     <span className="lumquo-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                   </div>
                 )}
