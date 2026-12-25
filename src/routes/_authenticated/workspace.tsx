@@ -186,6 +186,16 @@ function SharedWorkspace() {
     }
   }
 
+  function downloadProjectFile(path: string, content: string) {
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = path.replaceAll("/", "__");
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function reviewTask(taskId: string, decision: "accept" | "rework") {
     setBusy(true);
     setError("");
@@ -384,6 +394,11 @@ function SharedWorkspace() {
                           <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
                             {file.path} <span className="ml-2 text-[10px] text-muted-foreground">v{file.version}</span>
                           </summary>
+                          <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
+                            <span className="text-[10px] text-muted-foreground">Version {file.version}</span>
+                            <button type="button" onClick={() => downloadProjectFile(file.path, file.content)}
+                              className="text-[10px] font-medium text-primary hover:underline">Download file</button>
+                          </div>
                           <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
                         </details>
                       ))}
@@ -444,6 +459,10 @@ function SharedWorkspace() {
                                 return (
                                   <details key={file.path + index} className="overflow-hidden rounded-lg border border-border bg-card">
                                     <summary className="cursor-pointer px-3 py-2 text-xs font-medium">{file.path}</summary>
+                                    <div className="flex justify-end border-t border-border px-3 py-2">
+                                      <button type="button" onClick={() => downloadProjectFile(file.path, file.content)}
+                                        className="text-[10px] font-medium text-primary hover:underline">Download proposal</button>
+                                    </div>
                                     <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
                                   </details>
                                 );
