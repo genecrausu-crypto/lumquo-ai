@@ -245,7 +245,7 @@ RETURNS SETOF public.agent_tasks
 LANGUAGE sql
 SECURITY INVOKER
 SET search_path = ''
-AS $
+AS $lumquo$
   UPDATE public.agent_tasks
   SET status = 'claimed',
       lease_owner = 'lumquo',
@@ -271,7 +271,7 @@ AS $
         AND dependency_task.status <> 'completed'
     )
   RETURNING *;
-$;
+$lumquo$;
 
 REVOKE ALL ON FUNCTION public.claim_lumquo_agent_task(uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.claim_lumquo_agent_task(uuid, integer) TO authenticated;
