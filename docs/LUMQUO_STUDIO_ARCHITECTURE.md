@@ -84,3 +84,36 @@ Use exactly these distinctions:
 - **Planned:** not implemented.
 
 Never say an AI model can create, edit, run, test, publish or export something unless the corresponding connected tool/provider and workflow exist. Model selection alone does not provide these capabilities.
+
+
+## Autonomous browser and desktop operations
+
+Lumquo should provide a first-class browser operator so users can state an outcome and Lumquo performs the authorized steps. The browser operator should use an isolated, observable browser session (for example, Playwright/Chromium in a sandboxed worker), with:
+- Google/web search, navigation, page interaction, downloads/uploads and form completion;
+- optional user-authorized sign-in through a secure session handoff; credentials and cookies remain encrypted and server-side;
+- per-user browser profiles and strict tenant isolation;
+- visible action logs, screenshots/previews, cancellation, timeouts and recovery from page errors;
+- domain and action permissions, with least privilege and no access to unrelated local files;
+- explicit confirmation before purchases, payments, sending messages, account/security changes, deleting data, publishing, or other consequential actions;
+- respect for site terms, robots/access controls and anti-abuse protections. Do not bypass MFA, CAPTCHA, paywalls or access controls; ask the user to complete challenges that require their participation.
+
+The user should not have to manually click through ordinary steps after granting the required access. However, initial account authorization, MFA/CAPTCHA challenges, and high-impact confirmations remain deliberate user approval points. Browser automation is an execution tool, not permission to act on every account or website.
+
+## Bidirectional Lumquo ↔ ChatGPT collaboration
+
+Treat ChatGPT as a first-class collaborator and Lumquo as a first-class tool/workspace—not merely as a one-way model endpoint.
+
+- Lumquo exposes a secure remote MCP/tool interface that ChatGPT can connect to, with OAuth, per-user identity, tenant isolation and scoped tools. Start read-only; add writes behind explicit confirmation and audit logs.
+- Lumquo can also invoke ChatGPT through an authorized ChatGPT integration/connector when available. This is separate from using an OpenAI model API for ordinary chat completions.
+- Both directions use a shared collaboration protocol: project ID, task ID, brief, acceptance criteria, scoped file references, status, outputs, provenance and approval state.
+- Either side can create/delegate tasks to the other, inspect progress, return artifacts and request review. Neither side should impersonate the other or share credentials.
+- Support concurrent work. Assign each collaborator a leased task and isolated branch/worktree or artifact namespace; use file locks or optimistic concurrency, interface contracts and merge/review checks to prevent overwrites.
+- Keep a durable event log so both sides see task starts, progress, blockers, results and review feedback. The orchestrator integrates completed work and reruns relevant tests.
+- A connected ChatGPT tool does not mean ChatGPT is continuously running in the background. Collaboration occurs when the connected app/tool is invoked or an authorized workflow is running; do not promise always-on autonomous ChatGPT activity unless the platform supports it.
+- Track model/provider, permissions, token/tool usage and cost budgets. Require approval before paid work, sensitive account actions, destructive changes or external publishing.
+
+## Additional implementation phases
+
+7. **Browser operator:** isolated Chromium/Playwright worker, session authorization, browser action API, screenshots/action history, safe permission model and confirmation gates.
+8. **Two-way collaboration:** stabilize Lumquo's remote MCP server for ChatGPT; implement the authorized reverse invocation path for Lumquo; define shared task/artifact contracts, concurrent task leases, event updates and conflict-safe integration.
+9. **Joint project workflow:** demonstrate a single project where Lumquo and ChatGPT receive separate scoped tasks concurrently, exchange artifacts/reviews, integrate changes and pass shared acceptance tests.
