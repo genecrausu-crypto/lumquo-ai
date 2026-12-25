@@ -445,7 +445,10 @@ function SharedWorkspace() {
                             <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-medium capitalize text-muted-foreground">{statusLabel(task.status)}</span>
                           </div>
                           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] text-muted-foreground">
-                            <span className="inline-flex items-center gap-1"><Bot className="size-3" /> {task.assigned_to}</span>
+                            <span className="inline-flex items-center gap-1.5">
+                              {task.assigned_to === "lumquo" ? <AIAvatar modelId="lumquo-1" className="size-4" /> : task.assigned_to === "chatgpt" ? <AIAvatar modelId="astra-6-3" className="size-4" /> : <Bot className="size-3" />}
+                              {task.assigned_to === "human" ? "Me" : task.assigned_to}
+                            </span>
                             <span className="inline-flex items-center gap-1"><Clock3 className="size-3" /> Priority {task.priority}</span>
                             <span>Updated {new Date(task.updated_at).toLocaleString()}</span>
                           </div>
