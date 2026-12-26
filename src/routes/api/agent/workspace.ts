@@ -350,7 +350,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
 
         if (action.decision === "accept"
             && taskForReview.input && typeof taskForReview.input === "object" && !Array.isArray(taskForReview.input)
-            && taskForReview.input.output_mode === "code") {
+            && taskForReview.input["output_mode"] === "code") {
           const { data: accepted, error: acceptError } = await auth.supabase.rpc("accept_agent_code_task", { p_task_id: action.task_id });
           if (acceptError || !accepted)
             return Response.json({ error: "The code files could not be accepted. Check the proposal and try again." }, { status: 409 });
