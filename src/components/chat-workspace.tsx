@@ -620,7 +620,23 @@ export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId
                               : "w-full text-[15px] leading-7"
                           }
                         >
-                          <div onClickCapture={handleCodeActionCapture}><MessageResponse>{text}</MessageResponse></div>
+                          <div onClickCapture={handleCodeActionCapture}>
+                            <MessageResponse
+                              animated={{
+                                animation: "fadeIn",
+                                duration: 70,
+                                easing: "ease-out",
+                                sep: "char",
+                              }}
+                              isAnimating={
+                                message.role === "assistant" &&
+                                status === "streaming" &&
+                                message.id === messages[messages.length - 1]?.id
+                              }
+                            >
+                              {text}
+                            </MessageResponse>
+                          </div>
                         </MessageContent>
                       )}
                     </Message>
