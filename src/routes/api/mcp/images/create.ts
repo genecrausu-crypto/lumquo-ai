@@ -132,7 +132,8 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         try {
           const generateImage = useCloudflare ? generateImageWithCloudflare : generateImageWithOpenRouter;
           const bytes = await generateImage({
-            prompt: `Create one original, high-quality image from this user prompt. Make the composition clear, visually coherent, and polished. Do not add captions, watermarks, logos, or signatures unless the user specifically asks for text as part of the artwork. Prompt: ${input.prompt}. Follow applicable safety rules; do not create sexual or exploitative content, non-consensual intimate imagery, graphic violence, fraudulent documents, or deceptive impersonations.`,
+            // Keep policy wording out of the provider prompt: FLUX can misread negated safety terms as NSFW content.
+            prompt: input.prompt,
             signal: request.signal,
           });
           const { error: uploadError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
