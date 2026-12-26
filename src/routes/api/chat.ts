@@ -432,7 +432,9 @@ export const Route = createFileRoute("/api/chat")({
                 for await (const delta of streamOpenRouterChat({
                   model,
                   messages: toOpenRouterMessages(input.codeMode ? `${instructions}\n\n${CODE_MODE_INSTRUCTIONS}` : instructions, turns),
-                  maxOutputTokens: planConfig.maxOutputTokens,
+                  maxOutputTokens: input.codeMode && planConfig.id === "standard"
+                    ? Math.min(planConfig.maxOutputTokens, 650)
+                    : planConfig.maxOutputTokens,
                   reasoningEffort: planConfig.reasoningEffort,
                   signal: request.signal,
                 })) {
