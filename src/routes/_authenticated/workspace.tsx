@@ -6,6 +6,7 @@ import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
 import { groupProjectArtifacts } from "@/lib/project-artifacts";
+import { createProjectSourceZip } from "@/lib/project-source-export";
 import { PROJECT_ARTIFACT_UPLOAD_ACCEPT } from "@/lib/project-artifact-upload";
 import {
   prepareProjectArtifactUpload,
@@ -187,6 +188,7 @@ function SharedWorkspace() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [restoringFileId, setRestoringFileId] = useState<string | null>(null);
+  const [exportingProjectFiles, setExportingProjectFiles] = useState(false);
   const [compareFileRevisionId, setCompareFileRevisionId] = useState<string | null>(null);
   const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
   const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
@@ -296,6 +298,10 @@ function SharedWorkspace() {
   const projectFiles = useMemo(
     () => files.filter((file) => file.project_id === selectedProjectId),
     [files, selectedProjectId],
+  );
+  const currentProjectFiles = useMemo(
+    () => projectFiles.filter((file) => file.is_current),
+    [projectFiles],
   );
   const projectFilePaths = useMemo(() => {
     const grouped = new Map<string, ProjectFile[]>();
@@ -837,6 +843,29 @@ function SharedWorkspace() {
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function exportProjectSourceFiles() {
+    if (!selectedProject || !currentProjectFiles.length || exportingProjectFiles) return;
+    setExportingProjectFiles(true);
+    setError("");
+    try {
+      const archive = createProjectSourceZip({
+        projectTitle: selectedProject.title,
+        projectId: selectedProject.id,
+        files: currentProjectFiles.map((file) => ({
+          path: file.path,
+          content: file.content,
+          version: file.version,
+          is_current: file.is_current,
+        })),
+      });
+      await deliverFile(archive.blob, archive.filename);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The project source ZIP could not be created.");
+    } finally {
+      setExportingProjectFiles(false);
     }
   }
 
@@ -1698,11 +1727,18 @@ function SharedWorkspace() {
                   )}
                 </section>
                 <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <h2 className="text-sm font-semibold">Project files</h2>
-                    <span className="text-[10px] text-muted-foreground">
-                      {projectFilePaths.length} files · {projectFiles.length} revisions
-                    </span>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm font-semibold">Project files</h2>
+                      <span className="text-[10px] text-muted-foreground">
+                        {projectFilePaths.length} files · {projectFiles.length} revisions
+                      </span>
+                    </div>
+                    <button type="button" onClick={() => void exportProjectSourceFiles()}
+                      disabled={!currentProjectFiles.length || exportingProjectFiles}
+                      className="rounded-md border border-border px-3 py-1.5 text-[10px] font-semibold text-primary hover:bg-muted disabled:opacity-50">
+                      {exportingProjectFiles ? "Preparing ZIP…" : "Download current files as ZIP"}
+                    </button>
                   </div>
                   {projectFilePaths.length ? (
                     <div className="space-y-2">

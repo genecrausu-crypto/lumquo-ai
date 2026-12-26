@@ -32,8 +32,8 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "Project workspace and memory",
     category: "core",
     status: "available",
-    summary: "Store project briefs, target platforms, style guides, structured requirements with acceptance criteria, immutable decisions, tasks, dependencies, private source/document/ZIP uploads, artifact revisions and versioned code files.",
-    boundary: "Private source/document/ZIP uploads require the project-artifact storage migration on each deployment. The workspace is a coordination layer and does not automatically execute every assigned task.",
+    summary: "Store project briefs, target platforms, style guides, structured requirements with acceptance criteria, immutable decisions, tasks, dependencies, private source/document/ZIP uploads, versioned artifacts, source history and portable project ZIP exports.",
+    boundary: "Private source/document/ZIP uploads require the project-artifact storage migration on each deployment. ZIP export contains current saved source revisions; it does not mean a project was run or tested in its target engine.",
   },
   {
     id: "shorts_factory",
