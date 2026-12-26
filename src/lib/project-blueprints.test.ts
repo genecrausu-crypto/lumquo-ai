@@ -50,10 +50,10 @@ describe("project blueprints", () => {
 
   it("does not inject an empty brief or mutate the source template dependencies", () => {
     const blueprintId: ProjectBlueprintId = "general_project";
-    const original = getProjectBlueprint(blueprintId).steps[1].dependsOn.slice();
+    const original = getProjectBlueprint(blueprintId).steps[1]!.dependsOn.slice();
     const tasks = instantiateProjectBlueprint(blueprintId, "  ");
-    tasks[1].dependsOn.push(99);
-    expect(tasks[1].description).not.toContain("Project brief (source of truth)");
-    expect(getProjectBlueprint(blueprintId).steps[1].dependsOn).toEqual(original);
+    tasks[1]!.dependsOn.push(99);
+    expect(tasks[1]!.description).not.toContain("Project brief (source of truth)");
+    expect(getProjectBlueprint(blueprintId).steps[1]!.dependsOn).toEqual(original);
   });
 });
