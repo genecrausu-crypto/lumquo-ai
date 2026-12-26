@@ -816,60 +816,83 @@ function SharedWorkspace() {
                     <section className="mt-6 rounded-xl border border-border p-4">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <h3 className="text-sm font-semibold">Project memory</h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-semibold">Project memory</h3>
+                            <span className={selectedProject?.status === "archived"
+                              ? "rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground"
+                              : "rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary"}>
+                              {selectedProject?.status === "archived" ? "Archived · read-only" : "Active"}
+                            </span>
+                          </div>
                           <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
                             Shared context that stays with this project across task and model handoffs.
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {memorySaved && <span role="status" className="text-[11px] font-medium text-primary">Saved</span>}
                           <button type="button" onClick={() => void openProjectChat()} disabled={busy || loading}
                             className="rounded-lg border border-border bg-background px-3 py-1.5 text-[10px] font-semibold hover:bg-accent disabled:opacity-50">
                             Open project chat
                           </button>
+                          <button type="button" onClick={() => void updateProjectStatus(selectedProject?.status === "archived" ? "active" : "archived")}
+                            disabled={busy || loading}
+                            className="rounded-lg border border-border bg-background px-3 py-1.5 text-[10px] font-semibold hover:bg-accent disabled:opacity-50">
+                            {selectedProject?.status === "archived" ? "Restore project" : "Archive project"}
+                          </button>
                         </div>
                       </div>
                       <div className="grid gap-3 md:grid-cols-2">
+                        <label className="md:col-span-2">
+                          <span className="mb-1.5 block text-xs font-medium">Project name</span>
+                          <input value={memoryTitle} onChange={(event) => { setMemoryTitle(event.target.value); setMemorySaved(false); }}
+                            maxLength={160} disabled={selectedProject?.status === "archived"}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary disabled:opacity-60" />
+                        </label>
                         <label>
                           <span className="mb-1.5 block text-xs font-medium">Project template</span>
                           <select value={blueprintId} onChange={(event) => { setBlueprintId(event.target.value as ProjectBlueprintId); setMemorySaved(false); }}
-                            disabled={projectTasks.length > 0}
+                            disabled={selectedProject?.status === "archived" || projectTasks.length > 0}
                             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs">
                             {PROJECT_BLUEPRINTS.map((blueprint) => <option key={blueprint.id} value={blueprint.id}>{blueprint.label}</option>)}
                           </select>
                         </label>
                         <label>
                           <span className="mb-1.5 block text-xs font-medium">Short visual style</span>
-                          <select value={shortVisualStyle} onChange={(event) => { setShortVisualStyle(event.target.value as typeof shortVisualStyle); setMemorySaved(false); }}
-                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs">
+                          <select value={shortVisualStyle} disabled={selectedProject?.status === "archived"}
+                            onChange={(event) => { setShortVisualStyle(event.target.value as typeof shortVisualStyle); setMemorySaved(false); }}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs disabled:opacity-60">
                             <option value="illustrated">Illustrated</option><option value="storybook-3d">Storybook 3D</option>
                             <option value="paper">Paper collage</option><option value="clay">Clay</option><option value="motion">Motion graphic</option>
                           </select>
                         </label>
                         <label className="md:col-span-2">
                           <span className="mb-1.5 block text-xs font-medium">Project brief</span>
-                          <textarea value={memoryBrief} onChange={(event) => { setMemoryBrief(event.target.value); setMemorySaved(false); }}
+                          <textarea value={memoryBrief} disabled={selectedProject?.status === "archived"}
+                            onChange={(event) => { setMemoryBrief(event.target.value); setMemorySaved(false); }}
                             maxLength={8000} rows={3} placeholder="What are we creating, and what should the finished result achieve?"
-                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary disabled:opacity-60" />
                         </label>
                         <label>
                           <span className="mb-1.5 block text-xs font-medium">Target platform / engine</span>
-                          <input value={memoryTargetPlatform} onChange={(event) => { setMemoryTargetPlatform(event.target.value); setMemorySaved(false); }}
+                          <input value={memoryTargetPlatform} disabled={selectedProject?.status === "archived"}
+                            onChange={(event) => { setMemoryTargetPlatform(event.target.value); setMemorySaved(false); }}
                             maxLength={200} placeholder="e.g. Roblox / Luau, YouTube Shorts, web"
-                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary" />
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary disabled:opacity-60" />
                         </label>
                         <label>
                           <span className="mb-1.5 block text-xs font-medium">Visual style guide</span>
-                          <textarea value={memoryStyleGuide} onChange={(event) => { setMemoryStyleGuide(event.target.value); setMemorySaved(false); }}
+                          <textarea value={memoryStyleGuide} disabled={selectedProject?.status === "archived"}
+                            onChange={(event) => { setMemoryStyleGuide(event.target.value); setMemorySaved(false); }}
                             maxLength={8000} rows={2} placeholder="Colors, tone, references, character consistency…"
-                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary disabled:opacity-60" />
                         </label>
                         {blueprintId === "youtube_short" && (
                         <label className="md:col-span-2">
                           <span className="mb-1.5 block text-xs font-medium">YouTube Short narration — one scene per line</span>
-                          <textarea value={shortScript} onChange={(event) => { setShortScript(event.target.value); setMemorySaved(false); }}
+                          <textarea value={shortScript} disabled={selectedProject?.status === "archived"}
+                            onChange={(event) => { setShortScript(event.target.value); setMemorySaved(false); }}
                             maxLength={12000} rows={5} placeholder={"A mysterious glow appears deep beneath the ocean.\nScientists discover strange fish making their own light.\nBut the reason they glow is even stranger."}
-                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary disabled:opacity-60" />
                           <span className="mt-1 block text-[10px] text-muted-foreground">
                             Each non-empty line becomes one scene. Save the project memory before generating scene visuals.
                           </span>
@@ -877,20 +900,22 @@ function SharedWorkspace() {
                         )}
                         <label>
                           <span className="mb-1.5 block text-xs font-medium">Success criteria</span>
-                          <textarea value={memorySuccessCriteria} onChange={(event) => { setMemorySuccessCriteria(event.target.value); setMemorySaved(false); }}
+                          <textarea value={memorySuccessCriteria} disabled={selectedProject?.status === "archived"}
+                            onChange={(event) => { setMemorySuccessCriteria(event.target.value); setMemorySaved(false); }}
                             maxLength={4000} rows={2} placeholder="How will we know the project is finished?"
-                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary disabled:opacity-60" />
                         </label>
                         <label>
                           <span className="mb-1.5 block text-xs font-medium">Constraints and decisions</span>
-                          <textarea value={memoryConstraints} onChange={(event) => { setMemoryConstraints(event.target.value); setMemorySaved(false); }}
+                          <textarea value={memoryConstraints} disabled={selectedProject?.status === "archived"}
+                            onChange={(event) => { setMemoryConstraints(event.target.value); setMemorySaved(false); }}
                             maxLength={4000} rows={2} placeholder="Budget, scope, technical limits, decisions not to change…"
-                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary disabled:opacity-60" />
                         </label>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                         <p className="text-[10px] text-muted-foreground">Saved to the project record; no provider call is made.</p>
-                        <button type="button" onClick={() => void saveProjectMemory()} disabled={busy || loading}
+                        <button type="button" onClick={() => void saveProjectMemory()} disabled={busy || loading || selectedProject?.status === "archived" || !memoryTitle.trim()}
                           className="rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50">
                           Save project memory
                         </button>
