@@ -192,13 +192,17 @@ export const Route = createFileRoute("/api/agent/workspace")({
             .order("created_at", { ascending: false }).limit(200),
         ]);
 
-        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error) || schemaUnavailable(artifactsResult.error) || schemaUnavailable(dependenciesResult.error) || schemaUnavailable(eventsResult.error) || schemaUnavailable(projectHistoryResult.error) || schemaUnavailable(requirementsResult.error) || schemaUnavailable(decisionsResult.error)) {
+        const requirementsSchemaMissing = schemaUnavailable(requirementsResult.error);
+        const decisionsSchemaMissing = schemaUnavailable(decisionsResult.error);
+        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error) || schemaUnavailable(artifactsResult.error) || schemaUnavailable(dependenciesResult.error) || schemaUnavailable(eventsResult.error) || schemaUnavailable(projectHistoryResult.error)) {
           return Response.json(
             { error: "The shared workspace database migration has not been enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" },
             { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
-        if (projectsResult.error || tasksResult.error || filesResult.error || artifactsResult.error || dependenciesResult.error || eventsResult.error || projectHistoryResult.error || requirementsResult.error || decisionsResult.error) {
+        if (projectsResult.error || tasksResult.error || filesResult.error || artifactsResult.error || dependenciesResult.error || eventsResult.error || projectHistoryResult.error
+          || (requirementsResult.error && !requirementsSchemaMissing)
+          || (decisionsResult.error && !decisionsSchemaMissing)) {
           return Response.json({ error: "The shared workspace could not be loaded." }, { status: 500 });
         }
 
@@ -226,7 +230,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
         });
 
         return Response.json(
-          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: safeArtifacts, dependencies: dependenciesResult.data ?? [], events: eventsResult.data ?? [], projectHistory: projectHistoryResult.data ?? [], requirements: requirementsResult.data ?? [], decisions: decisionsResult.data ?? [] },
+          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: safeArtifacts, dependencies: dependenciesResult.data ?? [], events: eventsResult.data ?? [], projectHistory: projectHistoryResult.data ?? [], requirements: requirementsSchemaMissing ? [] : requirementsResult.data ?? [], decisions: decisionsSchemaMissing ? [] : decisionsResult.data ?? [], requirementsReady: !requirementsSchemaMissing && !decisionsSchemaMissing },
           { headers: { "Cache-Control": "private, no-store" } },
         );
       },
