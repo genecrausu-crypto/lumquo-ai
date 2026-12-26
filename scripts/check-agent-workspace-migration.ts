@@ -195,6 +195,75 @@ try {
       throw new Error("Project file versioning did not preserve the previous version and promote the new one.");
   });
 
+  const unsafeProposalPaths = [
+    "/absolute.ts",
+    "../escape.ts",
+    "src/../escape.ts",
+    "src/.env",
+    "src/.env.local",
+    "node_modules/pkg/index.js",
+    "src/node_modules/pkg/index.js",
+    "src/.git/config",
+    "src//main.ts",
+    "src/",
+  ];
+  for (const [index, invalidPath] of unsafeProposalPaths.entries()) {
+    const invalidTaskId = randomUUID();
+    let rejected = false;
+    try {
+      await sql.begin(async (tx) => {
+        await tx.unsafe("SET LOCAL ROLE authenticated");
+        await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+        const output = JSON.stringify({
+          mode: "code",
+          files: [{ path: invalidPath, content: "export const unsafe = true;" }],
+        });
+        await tx`
+          INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
+          VALUES (
+            ${invalidTaskId}, ${projectId}, ${userId}, ${"Reject unsafe path " + index}, 'chatgpt', 'review',
+            '{"output_mode":"code"}'::jsonb, ${output}::jsonb
+          )
+        `;
+        await tx`SELECT public.accept_agent_code_task(${invalidTaskId}::uuid)`;
+      });
+    } catch (error) {
+      rejected = error instanceof Error && error.message.includes("invalid path or content size");
+      if (!rejected) throw error;
+    }
+    if (!rejected) throw new Error("An unsafe project file path was accepted: " + invalidPath);
+  }
+
+  const duplicatePathTaskId = randomUUID();
+  let duplicatePathsRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+      const output = JSON.stringify({
+        mode: "code",
+        files: [
+          { path: "src/Main.ts", content: "export const first = true;" },
+          { path: "src/main.ts", content: "export const second = true;" },
+        ],
+      });
+      await tx`
+        INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
+        VALUES (
+          ${duplicatePathTaskId}, ${projectId}, ${userId}, 'Reject duplicate paths', 'chatgpt', 'review',
+          '{"output_mode":"code"}'::jsonb, ${output}::jsonb
+        )
+      `;
+      await tx`SELECT public.accept_agent_code_task(${duplicatePathTaskId}::uuid)`;
+    });
+  } catch (error) {
+    duplicatePathsRejected = error instanceof Error
+      && error.message.includes("same file path more than once");
+    if (!duplicatePathsRejected) throw error;
+  }
+  if (!duplicatePathsRejected)
+    throw new Error("A code proposal with case-insensitive duplicate paths was accepted.");
+
   await sql.begin(async (tx) => {
     await tx.unsafe("SET LOCAL ROLE authenticated");
     await tx`SELECT set_config('request.jwt.claim.sub', ${otherUserId}, true)`;
@@ -274,7 +343,7 @@ try {
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
 
-  console.log("Shared workspace, project-history and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, file versioning, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
+  console.log("Shared workspace, project-history and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, safe code-file paths, duplicate-path rejection, file versioning, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
 } finally {
   await sql.end();
 }
