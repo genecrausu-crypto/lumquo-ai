@@ -62,12 +62,22 @@ type ProjectArtifact = {
   created_at: string;
 };
 type TaskDependency = { project_id: string; task_id: string; depends_on_task_id: string; created_at: string };
+type TaskEvent = {
+  id: string;
+  project_id: string;
+  task_id: string;
+  actor: "lumquo" | "chatgpt" | "browser" | "human" | "system";
+  event_type: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+};
 type WorkspaceData = {
   projects: Project[];
   tasks: Task[];
   files: ProjectFile[];
   artifacts: ProjectArtifact[];
   dependencies: TaskDependency[];
+  events: TaskEvent[];
   project?: Project;
 };
 
@@ -80,6 +90,26 @@ function statusLabel(status: Task["status"]) {
   return status.replaceAll("_", " ");
 }
 
+function taskEventLabel(eventType: string) {
+  const labels: Record<string, string> = {
+    created: "Task created",
+    claimed: "Task claimed",
+    result_submitted: "Result submitted",
+    status_changed: "Status changed",
+    dependency_added: "Dependency added",
+    artifact_added: "Artifact added",
+    note: "Note added",
+    reviewed: "Task reviewed",
+    failed: "Task failed",
+    cancelled: "Task cancelled",
+  };
+  return labels[eventType] ?? eventType.replaceAll("_", " ");
+}
+
+function taskActorLabel(actor: TaskEvent["actor"]) {
+  return actor === "human" ? "You" : actor === "chatgpt" ? "ChatGPT" : actor === "lumquo" ? "Lumquo" : actor === "browser" ? "Browser" : "System";
+}
+
 function SharedWorkspace() {
   const navigate = useNavigate();
   const createStoryboardVideo = useServerFn(createVideo);
@@ -88,6 +118,7 @@ function SharedWorkspace() {
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
   const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
+  const [events, setEvents] = useState<TaskEvent[]>([]);
   const [artifactName, setArtifactName] = useState("");
   const [artifactUrl, setArtifactUrl] = useState("");
   const [artifactKind, setArtifactKind] = useState<ProjectArtifact["kind"]>("other");
@@ -146,6 +177,7 @@ function SharedWorkspace() {
       setFiles(data.files ?? []);
       setArtifacts(data.artifacts ?? []);
       setDependencies(data.dependencies ?? []);
+      setEvents(data.events ?? []);
       setNotReady(false);
       setSelectedProjectId((current) =>
         data.projects?.some((project) => project.id === current)
@@ -180,6 +212,10 @@ function SharedWorkspace() {
   const projectDependencies = useMemo(
     () => dependencies.filter((dependency) => dependency.project_id === selectedProjectId),
     [dependencies, selectedProjectId],
+  );
+  const projectEvents = useMemo(
+    () => events.filter((event) => event.project_id === selectedProjectId).slice(0, 20),
+    [events, selectedProjectId],
   );
   const completedTasks = projectTasks.filter((task) => task.status === "completed").length;
   const activeTasks = projectTasks.filter((task) => task.status === "claimed" || task.status === "in_progress").length;
@@ -1165,6 +1201,42 @@ function SharedWorkspace() {
                     })}
                   </div>}
               </div>
+
+              <section className="mt-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold">Project activity</h2>
+                    <p className="mt-1 text-[10px] text-muted-foreground">Recent task events and review history.</p>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground">{projectEvents.length} recent events</span>
+                </div>
+                {projectEvents.length > 0 ? (
+                  <ol className="mt-4 space-y-3">
+                    {projectEvents.map((event) => {
+                      const task = projectTasks.find((item) => item.id === event.task_id);
+                      const decision = typeof event.payload?.decision === "string" ? event.payload.decision : "";
+                      return (
+                        <li key={event.id} className="flex gap-3">
+                          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary/70" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="text-xs font-medium">{taskEventLabel(event.event_type)}</span>
+                              <span className="text-[10px] text-muted-foreground">by {taskActorLabel(event.actor)}</span>
+                              {decision && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] capitalize">{decision}</span>}
+                              <time className="ml-auto text-[10px] text-muted-foreground" dateTime={event.created_at}>
+                                {new Date(event.created_at).toLocaleString()}
+                              </time>
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{task?.title ?? "Project task"}</p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : (
+                  <p className="mt-4 text-xs text-muted-foreground">No task activity has been recorded for this project yet.</p>
+                )}
+              </section>
             </section>
           </div>
         )}
