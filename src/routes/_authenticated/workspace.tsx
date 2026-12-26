@@ -1156,7 +1156,7 @@ function SharedWorkspace() {
                               </button>
                               <button type="button" disabled={busy} onClick={() => void reviewTask(task.id, "rework")}
                                 className="rounded-lg border border-border px-3 py-2 text-[11px] font-medium hover:bg-accent disabled:opacity-50">
-                                Send back to Lumquo
+                                {task.assigned_to === "chatgpt" ? "Send back to ChatGPT" : task.assigned_to === "lumquo" ? "Send back to Lumquo" : "Reopen task"}
                               </button>
                             </div>
                           )}
