@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Workflow } from "lucide-react";
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
-import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type ProjectBlueprintId } from "@/lib/project-blueprints";
+import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
 import { getCapabilityCounts, LUMQUO_CAPABILITIES } from "@/lib/capability-registry";
 import { deliverFile } from "@/lib/download";
 import { createShortManifest, createShortSrt, exportFileBaseName, splitShortScenes } from "@/lib/shorts-export";
@@ -150,6 +150,7 @@ function SharedWorkspace() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [restoringFileId, setRestoringFileId] = useState<string | null>(null);
+  const [compareFileRevisionId, setCompareFileRevisionId] = useState<string | null>(null);
   const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
   const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
   const [events, setEvents] = useState<TaskEvent[]>([]);
@@ -174,6 +175,7 @@ function SharedWorkspace() {
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [assignee, setAssignee] = useState("lumquo");
+  const [specialistRole, setSpecialistRole] = useState<BlueprintSpecialistRole>("builder");
   const [priority, setPriority] = useState("3");
   const [outputMode, setOutputMode] = useState<"text" | "code">("text");
   const [blueprintId, setBlueprintId] = useState<ProjectBlueprintId>("youtube_short");
@@ -481,12 +483,14 @@ function SharedWorkspace() {
         title: taskTitle.trim(),
         description: taskDescription.trim(),
         assigned_to: assignee,
+        specialist_role: specialistRole,
         priority: Number(priority),
-        output_mode: assignee === "lumquo" ? outputMode : "text",
+        output_mode: assignee === "chatgpt" ? outputMode : "text",
         confirmed: true,
       });
       setTaskTitle("");
       setTaskDescription("");
+      setSpecialistRole("builder");
       setOutputMode("text");
       await loadWorkspace();
     } catch (cause) {
@@ -1025,7 +1029,7 @@ function SharedWorkspace() {
                         <label className="mb-1.5 block text-xs font-medium" htmlFor="task-assignee">Assign to</label>
                         <Select value={assignee} onValueChange={(value) => {
                           setAssignee(value);
-                          if (value !== "lumquo") setOutputMode("text");
+                          if (value !== "chatgpt") setOutputMode("text");
                         }}>
                           <SelectTrigger id="task-assignee" className="w-full bg-background">
                             <SelectValue>
@@ -1044,10 +1048,33 @@ function SharedWorkspace() {
                       </div>
                       <div>
                         <label htmlFor="task-output-mode" className="mb-1.5 block text-xs font-medium">Deliverable</label>
-                        <select id="task-output-mode" value={outputMode} disabled={assignee !== "lumquo"} onChange={(event) => setOutputMode(event.target.value as "text" | "code")}
+                        <select id="task-output-mode" value={outputMode} disabled={assignee !== "chatgpt"} onChange={(event) => setOutputMode(event.target.value as "text" | "code")}
                           className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
                           <option value="text">Text response</option>
                           <option value="code">Generate project files</option>
+                        </select>
+                        <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">
+                          Code proposals are sent to ChatGPT for review. Files enter the project only after you accept them. Lumquo's paid worker remains paused.
+                        </p>
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium" htmlFor="task-specialist-role">Specialist role</label>
+                        <select id="task-specialist-role" value={specialistRole}
+                          onChange={(event) => setSpecialistRole(event.target.value as BlueprintSpecialistRole)}
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm">
+                          <option value="planner">Planner</option>
+                          <option value="writer">Writer</option>
+                          <option value="researcher">Researcher</option>
+                          <option value="designer">Designer</option>
+                          <option value="illustrator">Illustrator</option>
+                          <option value="architect">Architect</option>
+                          <option value="coder">Coder</option>
+                          <option value="audio_producer">Audio producer</option>
+                          <option value="video_editor">Video editor</option>
+                          <option value="integrator">Integrator</option>
+                          <option value="qa">Quality assurance</option>
+                          <option value="publisher">Publisher</option>
+                          <option value="builder">General builder</option>
                         </select>
                       </div>
                       <div>
@@ -1219,6 +1246,9 @@ function SharedWorkspace() {
                   : <div className="space-y-3">
                     {projectTasks.map((task) => {
                       const summary = typeof task.output?.summary === "string" ? task.output.summary : "";
+                      const role = typeof task.input?.specialist_role === "string"
+                        ? task.input.specialist_role.replaceAll("_", " ")
+                        : "";
                       const prerequisites = projectDependencies
                         .filter((dependency) => dependency.task_id === task.id)
                         .map((dependency) => projectTasks.find((item) => item.id === dependency.depends_on_task_id))
@@ -1261,6 +1291,7 @@ function SharedWorkspace() {
                                 {task.input.specialist_role.replaceAll("_", " ")} role
                               </span>
                             )}
+                            {role && <span className="capitalize">Role: {role}</span>}
                             <span className="inline-flex items-center gap-1"><Clock3 className="size-3" /> Priority {task.priority}</span>
                             <span>Updated {new Date(task.updated_at).toLocaleString()}</span>
                           </div>
