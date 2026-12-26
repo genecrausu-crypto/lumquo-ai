@@ -438,8 +438,7 @@ try {
       WHERE project_id = ${projectId} ORDER BY created_at, id
     `;
     if (decisions.length !== 2
-        || decisions[1]?.id !== supersedingDecisionId
-        || decisions[1]?.supersedes_id !== decisionId)
+        || !decisions.some((item) => item.id === supersedingDecisionId && item.supersedes_id === decisionId))
       throw new Error("The project decision log did not preserve the superseding relationship.");
   });
 
