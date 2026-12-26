@@ -116,7 +116,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
             .select("id,project_id,task_id,path,content,version,created_at")
             .eq("is_current", true).order("path").limit(40),
           auth.supabase.from("agent_artifacts")
-            .select("id,project_id,task_id,name,kind,media_type,external_url,version,checksum,created_by,metadata,created_at")
+            .select("id,project_id,task_id,name,kind,media_type,external_url,storage_path,version,checksum,created_by,metadata,created_at")
             .order("created_at", { ascending: false }).limit(100),
           auth.supabase.from("agent_task_dependencies")
             .select("project_id,task_id,depends_on_task_id,created_at")
@@ -133,8 +133,31 @@ export const Route = createFileRoute("/api/agent/workspace")({
           return Response.json({ error: "The shared workspace could not be loaded." }, { status: 500 });
         }
 
+        const artifactRows = artifactsResult.data ?? [];
+        const privateArtifactPaths = artifactRows.flatMap((artifact) =>
+          artifact.storage_path ? [{ id: artifact.id, path: artifact.storage_path }] : [],
+        );
+        const signedArtifacts = privateArtifactPaths.length
+          ? await auth.supabase.storage.from("chat-uploads").createSignedUrls(
+              privateArtifactPaths.map((artifact) => artifact.path),
+              60 * 60,
+            )
+          : { data: [], error: null };
+        const signedUrlByPath = new Map(
+          (signedArtifacts.data ?? []).flatMap((item) =>
+            item.path && item.signedUrl ? [[item.path, item.signedUrl] as const] : [],
+          ),
+        );
+        const safeArtifacts = artifactRows.map((artifact) => {
+          const { storage_path, ...visible } = artifact;
+          return {
+            ...visible,
+            signed_url: storage_path ? signedUrlByPath.get(storage_path) ?? null : null,
+          };
+        });
+
         return Response.json(
-          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: artifactsResult.data ?? [], dependencies: dependenciesResult.data ?? [] },
+          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: safeArtifacts, dependencies: dependenciesResult.data ?? [] },
           { headers: { "Cache-Control": "private, no-store" } },
         );
       },
