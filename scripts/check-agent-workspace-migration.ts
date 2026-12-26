@@ -56,24 +56,14 @@ try {
       INSERT INTO public.agent_projects (id, user_id, title)
       VALUES (${projectId}, ${userId}, 'Migration test project')
     `;
-    const blueprintPlan = [
-      { title: "Blueprint planning", description: "Plan the work.", assigned_to: "chatgpt", priority: 5, input: { output_mode: "text", specialist_role: "planner" }, depends_on: [] },
-      { title: "Blueprint implementation", description: "Create the first proposal.", assigned_to: "chatgpt", priority: 5, input: { output_mode: "code", specialist_role: "coder" }, depends_on: [0] },
-      { title: "Blueprint review", description: "Review the proposal.", assigned_to: "human", priority: 4, input: { output_mode: "text", specialist_role: "qa" }, depends_on: [1] },
-    ];
-    const blueprintPlanPayload = blueprintPlan.map((task) => ({
-      title: task.title,
-      description: task.description,
-      assigned_to: task.assigned_to,
-      priority: task.priority,
-      output_mode: task.input.output_mode,
-      specialist_role: task.input.specialist_role,
-      depends_on: task.depends_on,
-    }));
     const atomicPlan = await tx`
       SELECT public.create_agent_blueprint_plan(
         ${projectId}::uuid,
-        ${sql.json(blueprintPlanPayload)}
+        '[
+          {"title":"Blueprint planning","description":"Plan the work.","assigned_to":"chatgpt","priority":5,"output_mode":"text","specialist_role":"planner","depends_on":[]},
+          {"title":"Blueprint implementation","description":"Create the first proposal.","assigned_to":"chatgpt","priority":5,"output_mode":"code","specialist_role":"coder","depends_on":[0]},
+          {"title":"Blueprint review","description":"Review the proposal.","assigned_to":"human","priority":4,"output_mode":"text","specialist_role":"qa","depends_on":[1]}
+        ]'::jsonb
       ) AS result
     `;
     const planResult = atomicPlan[0]?.result;
