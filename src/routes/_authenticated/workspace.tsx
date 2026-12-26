@@ -554,7 +554,7 @@ function SharedWorkspace() {
         description: requirementDescription.trim(),
         category: requirementCategory,
         priority: requirementPriority,
-        acceptance_criteria: requirementCriteria.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean),
+        acceptance_criteria: requirementCriteria.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
         confirmed: true,
       });
       setRequirementTitle("");
@@ -604,7 +604,7 @@ function SharedWorkspace() {
         title: decisionTitle.trim(),
         decision: decisionText.trim(),
         rationale: decisionRationale.trim(),
-        alternatives: decisionAlternatives.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean),
+        alternatives: decisionAlternatives.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
         ...(supersedesDecisionId ? { supersedes_id: supersedesDecisionId } : {}),
         confirmed: true,
       });
