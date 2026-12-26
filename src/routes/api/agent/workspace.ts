@@ -82,6 +82,12 @@ const createTaskSchema = z.object({
   confirmed: z.literal(true),
 });
 
+const restoreProjectFileSchema = z.object({
+  action: z.literal("restore_project_file"),
+  file_id: z.string().uuid(),
+  confirmed: z.literal(true),
+});
+
 const addDependencySchema = z.object({
   action: z.literal("add_dependency"),
   task_id: z.string().uuid(),
@@ -100,6 +106,7 @@ const actionSchema = z.discriminatedUnion("action", [
   createProjectSchema,
   updateProjectSchema,
   addArtifactSchema,
+  restoreProjectFileSchema,
   createTaskSchema,
   addDependencySchema,
   reviewTaskSchema,
@@ -120,8 +127,8 @@ export const Route = createFileRoute("/api/agent/workspace")({
             .select("id,project_id,title,description,status,assigned_to,priority,input,output,lease_owner,lease_expires_at,created_at,updated_at")
             .order("priority", { ascending: false }).order("created_at", { ascending: false }).limit(100),
           auth.supabase.from("agent_project_files")
-            .select("id,project_id,task_id,path,content,version,created_at")
-            .eq("is_current", true).order("path").limit(40),
+            .select("id,project_id,task_id,path,content,version,is_current,created_at")
+            .order("path").order("version", { ascending: false }).limit(80),
           auth.supabase.from("agent_artifacts")
             .select("id,project_id,task_id,name,kind,media_type,external_url,storage_path,version,checksum,created_by,metadata,created_at")
             .order("created_at", { ascending: false }).limit(100),
@@ -292,6 +299,22 @@ export const Route = createFileRoute("/api/agent/workspace")({
           if (schemaUnavailable(error)) return Response.json({ error: "The artifact table is not enabled on this deployment.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
           if (error || !data) return Response.json({ error: "The artifact reference could not be saved." }, { status: 500 });
           return Response.json({ artifact: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "restore_project_file") {
+          const { data, error } = await auth.supabase.rpc("restore_agent_project_file", {
+            p_file_id: action.file_id,
+          });
+          if (schemaUnavailable(error) || error?.code === "PGRST202") {
+            return Response.json({
+              error: "Project file revision restore is not available on this deployment yet.",
+              code: "WORKSPACE_NOT_READY",
+            }, { status: 503 });
+          }
+          if (error || !data) {
+            return Response.json({ error: "That project file revision could not be restored." }, { status: 404 });
+          }
+          return Response.json({ file: data }, { headers: { "Cache-Control": "no-store" } });
         }
 
         if (action.action === "add_dependency") {
