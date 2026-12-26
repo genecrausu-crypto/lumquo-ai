@@ -26,6 +26,7 @@ import type { Profile } from "@/lib/profiles";
 export function ThreadSidebar({
   threads,
   activeThreadId,
+  projectId,
   plan,
   user,
   profile,
@@ -36,6 +37,7 @@ export function ThreadSidebar({
 }: {
   threads: ChatThread[];
   activeThreadId?: string;
+  projectId?: string;
   plan: PlanId;
   user: User | null;
   profile: Profile | null;
@@ -51,7 +53,11 @@ export function ThreadSidebar({
 
   function newChat() {
     onClose?.();
-    void navigate({ to: "/chat/$threadId", params: { threadId: crypto.randomUUID() } });
+    void navigate({
+      to: "/chat/$threadId",
+      params: { threadId: crypto.randomUUID() },
+      ...(projectId ? { search: { projectId } } : {}),
+    });
   }
 
   async function deleteChat(threadId: string) {
@@ -165,6 +171,7 @@ export function ThreadSidebar({
                 <Link
                   to="/chat/$threadId"
                   params={{ threadId: thread.id }}
+                  search={projectId ? { projectId } : {}}
                   onClick={onClose}
                   className="min-w-0 flex-1 truncate px-3 py-2.5 text-[13px] text-sidebar-foreground/70 transition-colors group-hover:text-sidebar-accent-foreground"
                 >
