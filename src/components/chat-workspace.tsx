@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import type { User } from "@supabase/supabase-js";
 import type { ChatStatus, UIMessage } from "ai";
@@ -37,6 +37,8 @@ import { getProfile, type Profile } from "@/lib/profiles";
 import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
 import { refreshSubscription } from "@/lib/billing.functions";
 import { EDITED_PHOTO_PREFIX } from "@/lib/photo-edits";
+import { deliverFile } from "@/lib/download";
+import { toast } from "sonner";
 import { EditedPhoto } from "@/components/edited-photo";
 
 export function ChatWorkspace({ threadId, guest = false }: { threadId: string; guest?: boolean }) {
@@ -82,6 +84,95 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
   const [uploadStatus, setUploadStatus] = useState<UploadStatus | null>(null);
   const [fileUrls, setFileUrls] = useState<Record<string, string>>({});
   const requestedFiles = useRef(new Set<string>());
+
+  const handleCodeActionCapture = useCallback(async (event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const button = target.closest<HTMLButtonElement>(
+      '[data-streamdown="code-block-copy-button"], [data-streamdown="code-block-download-button"]',
+    );
+    if (!button) return;
+
+    const action = button.getAttribute("data-streamdown");
+    const codeBlock = button.closest<HTMLElement>('[data-streamdown="code-block"]');
+    const code = codeBlock?.querySelector("pre code, code")?.textContent ?? "";
+    if (!codeBlock || !code) return;
+
+    // Handle these controls here so clipboard and file delivery have reliable fallbacks.
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (action === "code-block-copy-button") {
+      try {
+        let copied = false;
+        if (navigator.clipboard?.writeText && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(code);
+            copied = true;
+          } catch {
+            // Fall through to the legacy clipboard path below.
+          }
+        }
+
+        if (!copied) {
+          const textarea = document.createElement("textarea");
+          textarea.value = code;
+          textarea.setAttribute("readonly", "");
+          textarea.style.position = "fixed";
+          textarea.style.left = "-9999px";
+          document.body.appendChild(textarea);
+          textarea.select();
+          copied = document.execCommand("copy");
+          textarea.remove();
+        }
+
+        if (!copied) throw new Error("The browser did not allow clipboard access.");
+        toast.success("Code copied to clipboard.");
+      } catch {
+        toast.error("Couldn’t copy the code. Check your browser clipboard permissions.");
+      }
+      return;
+    }
+
+    if (action === "code-block-download-button") {
+      const language = codeBlock.dataset.language?.toLowerCase() ?? "";
+      const extensions: Record<string, string> = {
+        lua: "lua",
+        luau: "luau",
+        javascript: "js",
+        js: "js",
+        typescript: "ts",
+        ts: "ts",
+        tsx: "tsx",
+        jsx: "jsx",
+        python: "py",
+        py: "py",
+        csharp: "cs",
+        "c#": "cs",
+        cpp: "cpp",
+        c: "c",
+        json: "json",
+        html: "html",
+        css: "css",
+        sql: "sql",
+        bash: "sh",
+        sh: "sh",
+        gdscript: "gd",
+        gd: "gd",
+      };
+      const extension = extensions[language] ?? "txt";
+      try {
+        await deliverFile(
+          new Blob([code], { type: "text/plain;charset=utf-8" }),
+          `lumquo-code.${extension}`,
+        );
+        toast.success("Code download is ready.");
+      } catch {
+        toast.error("Couldn’t download the code. Please try again.");
+      }
+    }
+  }, []);
 
   const reloadUploadStatus = useCallback(() => {
     void fetchUploadStatus()
@@ -527,7 +618,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                               : "w-full text-[15px] leading-7"
                           }
                         >
-                          <MessageResponse>{text}</MessageResponse>
+                          <MessageResponse onClickCapture={handleCodeActionCapture}>{text}</MessageResponse>
                         </MessageContent>
                       )}
                     </Message>
