@@ -78,22 +78,22 @@ async function refreshYouTubeCredentials(current: YouTubeCredentials): Promise<Y
     signal: AbortSignal.timeout(12_000),
   });
   const result = (await response.json()) as Record<string, unknown>;
-  if (!response.ok || typeof result.access_token !== "string") {
+  if (!response.ok || typeof result["access_token"] !== "string") {
     console.error("YouTube token refresh failed", {
       status: response.status,
-      error: result.error,
+      error: result["error"],
     });
     throw new Response("Your YouTube session expired. Disconnect and reconnect YouTube.", {
       status: 401,
     });
   }
-  const expiresIn = typeof result.expires_in === "number" ? result.expires_in : 3600;
+  const expiresIn = typeof result["expires_in"] === "number" ? result["expires_in"] : 3600;
   return {
     ...current,
-    access_token: result.access_token,
+    access_token: result["access_token"],
     expires_at: Date.now() + expiresIn * 1000,
-    token_type: typeof result.token_type === "string" ? result.token_type : current.token_type,
-    scope: typeof result.scope === "string" ? result.scope : current.scope,
+    token_type: typeof result["token_type"] === "string" ? result["token_type"] : current.token_type,
+    scope: typeof result["scope"] === "string" ? result["scope"] : current.scope,
   };
 }
 
@@ -112,7 +112,7 @@ export async function youtubeApi<T>(
     error?: { message?: string; errors?: Array<{ reason?: string }> };
   } & T;
   if (!response.ok) {
-    const reason = result.error?.errors?.[0]?.reason;
+    const reason = result["error"]?.errors?.[0]?.reason;
     console.error("YouTube Data API request failed", {
       resource,
       status: response.status,
