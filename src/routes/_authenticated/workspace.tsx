@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workflow } from "lucide-react";
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
@@ -81,6 +81,7 @@ function SharedWorkspace() {
   const [memorySuccessCriteria, setMemorySuccessCriteria] = useState("");
   const [memoryConstraints, setMemoryConstraints] = useState("");
   const [memorySaved, setMemorySaved] = useState(false);
+  const memoryProjectIdRef = useRef("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [assignee, setAssignee] = useState("lumquo");
@@ -154,6 +155,9 @@ function SharedWorkspace() {
   );
 
   useEffect(() => {
+    const nextProjectId = selectedProject?.id ?? "";
+    if (memoryProjectIdRef.current === nextProjectId) return;
+    memoryProjectIdRef.current = nextProjectId;
     setMemoryBrief(selectedProject?.description ?? "");
     setMemoryStyleGuide(selectedProject?.metadata?.style_guide ?? "");
     setMemoryTargetPlatform(selectedProject?.metadata?.target_platform ?? "");
