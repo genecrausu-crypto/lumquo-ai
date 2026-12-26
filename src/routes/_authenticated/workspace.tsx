@@ -538,6 +538,86 @@ function SharedWorkspace() {
     }
   }
 
+  async function submitRequirement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedProject || selectedProject.status !== "active" || !requirementTitle.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "create_requirement",
+        project_id: selectedProject.id,
+        title: requirementTitle.trim(),
+        description: requirementDescription.trim(),
+        category: requirementCategory,
+        priority: requirementPriority,
+        acceptance_criteria: requirementCriteria.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean),
+        confirmed: true,
+      });
+      setRequirementTitle("");
+      setRequirementDescription("");
+      setRequirementCriteria("");
+      setRequirementCategory("functional");
+      setRequirementPriority("should");
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The requirement could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateRequirement(
+    requirementId: string,
+    patch: Pick<ProjectRequirement, "status"> | Pick<ProjectRequirement, "priority">,
+  ) {
+    if (!selectedProject || selectedProject.status !== "active" || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "update_requirement",
+        requirement_id: requirementId,
+        ...patch,
+        confirmed: true,
+      });
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The requirement could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitDecision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedProject || selectedProject.status !== "active" || !decisionTitle.trim() || !decisionText.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "add_decision",
+        project_id: selectedProject.id,
+        title: decisionTitle.trim(),
+        decision: decisionText.trim(),
+        rationale: decisionRationale.trim(),
+        alternatives: decisionAlternatives.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean),
+        ...(supersedesDecisionId ? { supersedes_id: supersedesDecisionId } : {}),
+        confirmed: true,
+      });
+      setDecisionTitle("");
+      setDecisionText("");
+      setDecisionRationale("");
+      setDecisionAlternatives("");
+      setSupersedesDecisionId("");
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The decision could not be recorded.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitArtifact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedProject || selectedProject.status !== "active" || !artifactName.trim() || !artifactUrl.trim()) return;
