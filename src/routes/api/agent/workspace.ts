@@ -350,7 +350,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
           if (projectError || !project) return Response.json({ error: "The project could not be found." }, { status: 404 });
           if (project.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before changing dependencies." }, { status: 409 });
 
-          const { error } = await auth.supabase.from("agent_task_dependencies").insert({}
+          const { error } = await auth.supabase.from("agent_task_dependencies").insert({
             user_id: auth.userId, project_id: task.project_id,
             task_id: action.task_id, depends_on_task_id: action.depends_on_task_id,
           });
