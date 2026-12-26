@@ -131,3 +131,34 @@ AS $lumquo$
     )
   RETURNING *;
 $lumquo$;
+
+
+-- Prevent direct edits to the project record while archived. Changing status back to
+-- active is the deliberate restore action and may be combined with updated metadata.
+CREATE OR REPLACE FUNCTION public.prevent_archived_agent_project_edits()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $function$
+BEGIN
+  IF OLD.status = 'archived'
+     AND NEW.status <> 'active'
+     AND (
+       OLD.title IS DISTINCT FROM NEW.title
+       OR OLD.description IS DISTINCT FROM NEW.description
+       OR OLD.metadata IS DISTINCT FROM NEW.metadata
+     ) THEN
+    RAISE EXCEPTION 'ARCHIVED_PROJECT_READ_ONLY';
+  END IF;
+
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.prevent_archived_agent_project_edits() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER agent_projects_prevent_archived_edits
+  BEFORE UPDATE OF title, description, metadata
+  ON public.agent_projects
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_archived_agent_project_edits();
