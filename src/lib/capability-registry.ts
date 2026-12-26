@@ -32,8 +32,8 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "Project workspace and memory",
     category: "core",
     status: "available",
-    summary: "Store a project brief, target platform, style guide, success criteria, constraints, tasks and versioned code files.",
-    boundary: "The workspace is a coordination layer; it does not automatically execute every assigned task.",
+    summary: "Store project briefs, target platforms, style guides, structured requirements with acceptance criteria, immutable decisions, tasks, dependencies, artifacts and versioned code files.",
+    boundary: "The workspace is a coordination layer; its new structured-record features require the matching database migration on each deployment, and it does not automatically execute every assigned task.",
   },
   {
     id: "shorts_factory",
