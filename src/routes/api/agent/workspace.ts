@@ -85,6 +85,47 @@ const createTaskSchema = z.object({
   confirmed: z.literal(true),
 });
 
+const blueprintPlanTaskSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(12000),
+  assigned_to: z.enum(["lumquo", "chatgpt", "human"]),
+  priority: z.number().int().min(0).max(5),
+  output_mode: z.enum(["text", "code"]),
+  specialist_role: z.enum([
+    "planner", "writer", "researcher", "designer", "illustrator", "architect",
+    "coder", "audio_producer", "video_editor", "integrator", "qa", "publisher", "builder",
+  ]),
+  depends_on: z.array(z.number().int().min(0).max(29)).max(30),
+});
+
+const createBlueprintPlanSchema = z.object({
+  action: z.literal("create_blueprint_plan"),
+  project_id: z.string().uuid(),
+  tasks: z.array(blueprintPlanTaskSchema).min(1).max(30),
+  confirmed: z.literal(true),
+}).superRefine((value, context) => {
+  value.tasks.forEach((task, index) => {
+    const seen = new Set<number>();
+    for (const dependencyIndex of task.depends_on) {
+      if (dependencyIndex >= index) {
+        context.addIssue({
+          code: "custom",
+          path: ["tasks", index, "depends_on"],
+          message: "Blueprint dependencies must point to an earlier task.",
+        });
+      }
+      if (seen.has(dependencyIndex)) {
+        context.addIssue({
+          code: "custom",
+          path: ["tasks", index, "depends_on"],
+          message: "A blueprint task cannot repeat the same dependency.",
+        });
+      }
+      seen.add(dependencyIndex);
+    }
+  });
+});
+
 const restoreProjectFileSchema = z.object({
   action: z.literal("restore_project_file"),
   file_id: z.string().uuid(),
@@ -148,6 +189,7 @@ const actionSchema = z.discriminatedUnion("action", [
   addArtifactSchema,
   restoreProjectFileSchema,
   createTaskSchema,
+  createBlueprintPlanSchema,
   addDependencySchema,
   reviewTaskSchema,
   createRequirementSchema,
@@ -285,6 +327,29 @@ export const Route = createFileRoute("/api/agent/workspace")({
           if (schemaUnavailable(error)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
           if (error || !data) return Response.json({ error: "Project memory could not be saved." }, { status: 500 });
           return Response.json({ project: data }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "create_blueprint_plan") {
+          const { data, error } = await auth.supabase.rpc("create_agent_blueprint_plan", {
+            p_project_id: action.project_id,
+            p_tasks: action.tasks,
+          });
+          if (schemaUnavailable(error) || error?.code === "PGRST202") {
+            return Response.json({
+              error: "Atomic blueprint creation is not available on this deployment yet.",
+              code: "WORKSPACE_NOT_READY",
+            }, { status: 503 });
+          }
+          if (error) {
+            if (error.message.includes("ARCHIVED_PROJECT_READ_ONLY")) {
+              return Response.json({ error: "Archived projects are read-only. Restore the project before creating a plan." }, { status: 409 });
+            }
+            if (error.message.includes("AGENT_PROJECT_NOT_FOUND")) {
+              return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+            }
+            return Response.json({ error: "The complete project plan could not be saved. No partial task graph was committed." }, { status: 400 });
+          }
+          return Response.json({ plan: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
         }
 
         if (action.action === "create_task") {

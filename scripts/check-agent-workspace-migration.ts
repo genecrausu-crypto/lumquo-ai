@@ -12,6 +12,7 @@ const projectFileRestoreMigrationPath = "supabase/migrations/20261226200000_agen
 const projectArchiveGuardMigrationPath = "supabase/migrations/20261226210000_agent_project_archive_guards.sql";
 const projectRequirementsDecisionMigrationPath = "supabase/migrations/20261226220000_agent_project_requirements_decisions.sql";
 const artifactVersionGuardMigrationPath = "supabase/migrations/20261226230000_agent_artifact_version_guard.sql";
+const atomicBlueprintPlanMigrationPath = "supabase/migrations/20261226233000_agent_blueprint_atomic_plan.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -35,6 +36,7 @@ try {
   await sql.file(projectArchiveGuardMigrationPath);
   await sql.file(projectRequirementsDecisionMigrationPath);
   await sql.file(artifactVersionGuardMigrationPath);
+  await sql.file(atomicBlueprintPlanMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -54,6 +56,73 @@ try {
       INSERT INTO public.agent_projects (id, user_id, title)
       VALUES (${projectId}, ${userId}, 'Migration test project')
     `;
+    const blueprintPlan = [
+      { title: "Blueprint planning", description: "Plan the work.", assigned_to: "chatgpt", priority: 5, input: { output_mode: "text", specialist_role: "planner" }, depends_on: [] },
+      { title: "Blueprint implementation", description: "Create the first proposal.", assigned_to: "chatgpt", priority: 5, input: { output_mode: "code", specialist_role: "coder" }, depends_on: [0] },
+      { title: "Blueprint review", description: "Review the proposal.", assigned_to: "human", priority: 4, input: { output_mode: "text", specialist_role: "qa" }, depends_on: [1] },
+    ];
+    const atomicPlan = await tx`
+      SELECT public.create_agent_blueprint_plan(
+        ${projectId}::uuid,
+        ${JSON.stringify(blueprintPlan.map((task) => ({
+          title: task.title,
+          description: task.description,
+          assigned_to: task.assigned_to,
+          priority: task.priority,
+          output_mode: task.input.output_mode,
+          specialist_role: task.input.specialist_role,
+          depends_on: task.depends_on,
+        })))}::jsonb
+      ) AS result
+    `;
+    const planResult = atomicPlan[0]?.result;
+    if (planResult?.count !== 3 || !Array.isArray(planResult.tasks) || planResult.tasks.length !== 3)
+      throw new Error("The atomic blueprint RPC did not return all created tasks.");
+    const blueprintTaskIds = planResult.tasks.map((task: { id: string }) => task.id);
+    const savedBlueprintTasks = await tx`
+      SELECT title, assigned_to, input FROM public.agent_tasks
+      WHERE id = ANY(${blueprintTaskIds}::uuid[])
+    `;
+    if (savedBlueprintTasks.length !== 3
+        || !savedBlueprintTasks.some((task) => task.title === "Blueprint implementation"
+          && task.assigned_to === "chatgpt"
+          && task.input.output_mode === "code"
+          && task.input.specialist_role === "coder"))
+      throw new Error("The atomic blueprint plan did not preserve assignees and specialist output metadata.");
+    const blueprintDependencyCount = await tx`
+      SELECT count(*)::integer AS count FROM public.agent_task_dependencies
+      WHERE task_id = ANY(${blueprintTaskIds}::uuid[])
+    `;
+    if (blueprintDependencyCount[0]?.count !== 2)
+      throw new Error("The atomic blueprint plan did not create every prerequisite link.");
+    const blueprintCreatedEventCount = await tx`
+      SELECT count(*)::integer AS count FROM public.agent_task_events
+      WHERE task_id = ANY(${blueprintTaskIds}::uuid[]) AND event_type = 'created'
+    `;
+    if (blueprintCreatedEventCount[0]?.count !== 3)
+      throw new Error("The atomic blueprint plan did not create task audit events.");
+
+    let invalidBlueprintRejected = false;
+    try {
+      await tx`
+        SELECT public.create_agent_blueprint_plan(
+          ${projectId}::uuid,
+          '[{"title":"Must not persist","description":"","assigned_to":"chatgpt","priority":3,"output_mode":"text","specialist_role":"planner","depends_on":[0]}]'::jsonb
+        )
+      `;
+    } catch (error) {
+      invalidBlueprintRejected = error instanceof Error && error.message.includes("AGENT_BLUEPRINT_INVALID_DEPENDENCY");
+      if (!invalidBlueprintRejected) throw error;
+    }
+    if (!invalidBlueprintRejected)
+      throw new Error("The atomic blueprint RPC accepted a self-referencing dependency.");
+    const invalidPlanTaskCount = await tx`
+      SELECT count(*)::integer AS count FROM public.agent_tasks
+      WHERE project_id = ${projectId} AND title = 'Must not persist'
+    `;
+    if (invalidPlanTaskCount[0]?.count !== 0)
+      throw new Error("An invalid blueprint plan left behind a partial task.");
+
     const createdProjectEvents = await tx`
       SELECT actor, event_type, payload
       FROM public.agent_project_events

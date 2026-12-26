@@ -725,7 +725,6 @@ function SharedWorkspace() {
       blueprintId === "youtube_short" ? "SHORT VISUAL STYLE:\n" + shortVisualStyle : "",
     ].filter(Boolean).join("\n\n");
     const plan = instantiateProjectBlueprint(blueprintId, projectContext);
-    const createdTasks: Task[] = [];
     setBusy(true);
     setError("");
     try {
@@ -751,36 +750,20 @@ function SharedWorkspace() {
       }
       setMemorySaved(true);
 
-      for (const step of plan) {
-        const response = await callApi("POST", {
-          action: "create_task",
-          project_id: selectedProject.id,
+      await callApi("POST", {
+        action: "create_blueprint_plan",
+        project_id: selectedProject.id,
+        tasks: plan.map((step) => ({
           title: step.title,
           description: step.description,
           assigned_to: step.assigned_to,
           priority: step.priority,
           output_mode: step.output_mode,
           specialist_role: step.specialist_role,
-          confirmed: true,
-        });
-        const task = (response as unknown as { task?: Task }).task;
-        if (!task) throw new Error("The server did not return the newly created task.");
-        createdTasks.push(task);
-      }
-
-      for (let index = 0; index < plan.length; index += 1) {
-        const step = plan[index]!;
-        const task = createdTasks[index]!;
-        for (const dependencyIndex of step.dependsOn) {
-          const prerequisite = createdTasks[dependencyIndex]!;
-          await callApi("POST", {
-            action: "add_dependency",
-            task_id: task.id,
-            depends_on_task_id: prerequisite.id,
-            confirmed: true,
-          });
-        }
-      }
+          depends_on: step.dependsOn,
+        })),
+        confirmed: true,
+      });
 
       await loadWorkspace();
       setError("");
@@ -788,9 +771,7 @@ function SharedWorkspace() {
       const reason = cause instanceof Error ? cause.message : "The starter plan could not be completed.";
       await loadWorkspace();
       setError(
-        createdTasks.length > 0
-          ? `${blueprint.label}: ${createdTasks.length} of ${plan.length} tasks were saved. Some dependencies may still be missing. Refresh the workspace and inspect the task board before creating anything else. Last error: ${reason}`
-          : reason,
+        `${blueprint.label}: the plan uses one database transaction, so task creation cannot leave a partial graph. Refresh the task board before retrying. Project memory remains saved. Last error: ${reason}`,
       );
     } finally {
       setBusy(false);

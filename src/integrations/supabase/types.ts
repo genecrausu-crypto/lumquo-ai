@@ -768,6 +768,10 @@ export type Database = {
         Args: { p_file_id: string }
         Returns: Json
       }
+      create_agent_blueprint_plan: {
+        Args: { p_project_id: string; p_tasks: Json }
+        Returns: Json
+      }
       reserve_agent_usage: {
         Args: {
           p_user_id: string

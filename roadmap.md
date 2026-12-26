@@ -58,6 +58,7 @@
 
 - [x] Add reusable blueprints for YouTube Shorts, games, websites/apps and general projects.
 - [x] Create ordered task graphs with dependency links without invoking a model or consuming generation credits.
+- [x] Create each starter blueprint's tasks and dependency graph in one database transaction, with audit events and rollback on invalid dependencies.
 - [x] Separate specialist roles (writer, researcher, designer, coder, QA, etc.) from the actual task executor.
 - [x] Route game and app code proposals to ChatGPT MCP rather than the paused paid Lumquo worker.
 - [x] Define a safe code-proposal contract and retain owner approval before creating versioned project files.
