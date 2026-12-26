@@ -71,6 +71,18 @@ type TaskEvent = {
   payload: Record<string, unknown>;
   created_at: string;
 };
+type ProjectHistoryEvent = {
+  id: string;
+  project_id: string;
+  user_id: string;
+  actor: "human" | "system";
+  event_type: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+};
+type ProjectActivityEvent =
+  | (TaskEvent & { scope: "task" })
+  | (ProjectHistoryEvent & { task_id: null; scope: "project" });
 type WorkspaceData = {
   projects: Project[];
   tasks: Task[];
@@ -78,6 +90,7 @@ type WorkspaceData = {
   artifacts: ProjectArtifact[];
   dependencies: TaskDependency[];
   events: TaskEvent[];
+  projectHistory: ProjectHistoryEvent[];
   project?: Project;
 };
 
@@ -106,7 +119,18 @@ function taskEventLabel(eventType: string) {
   return labels[eventType] ?? eventType.replaceAll("_", " ");
 }
 
-function taskActorLabel(actor: TaskEvent["actor"]) {
+function projectEventLabel(eventType: string) {
+  const labels: Record<string, string> = {
+    created: "Project created",
+    memory_updated: "Project memory updated",
+    updated: "Project details updated",
+    archived: "Project archived",
+    restored: "Project restored",
+  };
+  return labels[eventType] ?? eventType.replaceAll("_", " ");
+}
+
+function taskActorLabel(actor: TaskEvent["actor"] | ProjectHistoryEvent["actor"]) {
   return actor === "human" ? "You" : actor === "chatgpt" ? "ChatGPT" : actor === "lumquo" ? "Lumquo" : actor === "browser" ? "Browser" : "System";
 }
 
@@ -119,6 +143,7 @@ function SharedWorkspace() {
   const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
   const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
   const [events, setEvents] = useState<TaskEvent[]>([]);
+  const [projectHistory, setProjectHistory] = useState<ProjectHistoryEvent[]>([]);
   const [artifactName, setArtifactName] = useState("");
   const [artifactUrl, setArtifactUrl] = useState("");
   const [artifactKind, setArtifactKind] = useState<ProjectArtifact["kind"]>("other");
@@ -178,6 +203,7 @@ function SharedWorkspace() {
       setArtifacts(data.artifacts ?? []);
       setDependencies(data.dependencies ?? []);
       setEvents(data.events ?? []);
+      setProjectHistory(data.projectHistory ?? []);
       setNotReady(false);
       setSelectedProjectId((current) =>
         data.projects?.some((project) => project.id === current)
@@ -213,9 +239,18 @@ function SharedWorkspace() {
     () => dependencies.filter((dependency) => dependency.project_id === selectedProjectId),
     [dependencies, selectedProjectId],
   );
-  const projectEvents = useMemo(
-    () => events.filter((event) => event.project_id === selectedProjectId).slice(0, 20),
-    [events, selectedProjectId],
+  const projectEvents = useMemo<ProjectActivityEvent[]>(
+    () => [
+      ...events
+        .filter((event) => event.project_id === selectedProjectId)
+        .map((event) => ({ ...event, scope: "task" as const })),
+      ...projectHistory
+        .filter((event) => event.project_id === selectedProjectId)
+        .map((event) => ({ ...event, task_id: null, scope: "project" as const })),
+    ]
+      .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
+      .slice(0, 20),
+    [events, projectHistory, selectedProjectId],
   );
   const completedTasks = projectTasks.filter((task) => task.status === "completed").length;
   const activeTasks = projectTasks.filter((task) => task.status === "claimed" || task.status === "in_progress").length;
@@ -1206,35 +1241,43 @@ function SharedWorkspace() {
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <h2 className="text-sm font-semibold">Project activity</h2>
-                    <p className="mt-1 text-[10px] text-muted-foreground">Recent task events and review history.</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">Project memory changes, task events and review history.</p>
                   </div>
                   <span className="text-[10px] text-muted-foreground">{projectEvents.length} recent events</span>
                 </div>
                 {projectEvents.length > 0 ? (
                   <ol className="mt-4 space-y-3">
                     {projectEvents.map((event) => {
-                      const task = projectTasks.find((item) => item.id === event.task_id);
+                      const task = event.scope === "task" && event.task_id
+                        ? projectTasks.find((item) => item.id === event.task_id)
+                        : null;
                       const decision = typeof event.payload?.decision === "string" ? event.payload.decision : "";
+                      const changedFields = event.scope === "project" && Array.isArray(event.payload?.changed_fields)
+                        ? event.payload.changed_fields.filter((field): field is string => typeof field === "string")
+                        : [];
+                      const detail = event.scope === "project"
+                        ? changedFields.length ? "Changed: " + changedFields.join(", ") : selectedProject?.title ?? "Project settings"
+                        : task?.title ?? "Project task";
                       return (
                         <li key={event.id} className="flex gap-3">
                           <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary/70" />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <span className="text-xs font-medium">{taskEventLabel(event.event_type)}</span>
+                              <span className="text-xs font-medium">{event.scope === "project" ? projectEventLabel(event.event_type) : taskEventLabel(event.event_type)}</span>
                               <span className="text-[10px] text-muted-foreground">by {taskActorLabel(event.actor)}</span>
                               {decision && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] capitalize">{decision}</span>}
                               <time className="ml-auto text-[10px] text-muted-foreground" dateTime={event.created_at}>
                                 {new Date(event.created_at).toLocaleString()}
                               </time>
                             </div>
-                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{task?.title ?? "Project task"}</p>
+                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{detail}</p>
                           </div>
                         </li>
                       );
                     })}
                   </ol>
                 ) : (
-                  <p className="mt-4 text-xs text-muted-foreground">No task activity has been recorded for this project yet.</p>
+                  <p className="mt-4 text-xs text-muted-foreground">No project or task activity has been recorded for this project yet.</p>
                 )}
               </section>
             </section>
