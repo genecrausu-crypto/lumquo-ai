@@ -736,7 +736,10 @@ function SharedWorkspace() {
                     {projects.map((project) => (
                       <button key={project.id} type="button" onClick={() => setSelectedProjectId(project.id)}
                         className={`w-full rounded-xl border p-3 text-left transition-colors ${selectedProjectId === project.id ? "border-primary/40 bg-primary/5" : "border-border hover:bg-accent/60"}`}>
-                        <span className="block truncate text-sm font-medium">{project.title}</span>
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="block min-w-0 truncate text-sm font-medium">{project.title}</span>
+                          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[9px] capitalize text-muted-foreground">{project.status}</span>
+                        </span>
                         <span className="mt-1 block line-clamp-2 text-[11px] leading-4 text-muted-foreground">{project.description || "No description"}</span>
                       </button>
                     ))}
@@ -990,7 +993,7 @@ function SharedWorkspace() {
                                       <p className="mt-1 text-[10px] text-muted-foreground">Image record pending provider completion.</p>
                                     )}
                                   </div>
-                                  <button type="button" disabled={generatingScene !== null || busy || !memorySaved}
+                                  <button type="button" disabled={generatingScene !== null || busy || selectedProject?.status !== "active" || !memorySaved}
                                     onClick={() => void generateShortSceneImage(scene, sceneNumber)}
                                     className="shrink-0 rounded-lg bg-primary px-3 py-2 text-[10px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">
                                     {isGenerating ? "Generating…" : sceneArtifact ? "Regenerate visual" : "Generate visual"}
@@ -1025,7 +1028,7 @@ function SharedWorkspace() {
                               Uses Lumquo Video Studio to turn the narration into its existing browser-drawn animation. It uses one normal daily video allowance, no paid AI video provider, and is not realistic AI footage.
                             </p>
                           </div>
-                          <button type="button" disabled={busy || generatingScene !== null || !memorySaved || !shortScript.trim()}
+                          <button type="button" disabled={busy || generatingScene !== null || selectedProject?.status !== "active" || !memorySaved || !shortScript.trim()}
                             onClick={() => void createShortStoryboardDraft()}
                             className="shrink-0 rounded-lg border border-primary/30 bg-background px-3 py-2 text-[10px] font-semibold text-primary hover:bg-primary/5 disabled:opacity-50">
                             {busy ? "Creating…" : "Create storyboard draft"}
@@ -1060,7 +1063,7 @@ function SharedWorkspace() {
                         <button
                           type="button"
                           onClick={() => void createBlueprintPlan()}
-                          disabled={busy || loading || projectTasks.length > 0}
+                          disabled={busy || loading || selectedProject?.status !== "active" || projectTasks.length > 0}
                           className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Workflow className="size-3.5" />
@@ -1153,7 +1156,7 @@ function SharedWorkspace() {
                         </select>
                       </div>
                       <div className="md:col-span-2">
-                        <button type="submit" disabled={busy || !taskTitle.trim()}
+                        <button type="submit" disabled={busy || selectedProject?.status !== "active" || !taskTitle.trim()}
                           className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:opacity-50">
                           <Plus className="size-3.5" /> Add task
                         </button>
