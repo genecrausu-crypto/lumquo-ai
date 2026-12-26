@@ -635,6 +635,7 @@ function SharedWorkspace() {
                             maxLength={8000} rows={2} placeholder="Colors, tone, references, character consistency…"
                             className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
                         </label>
+                        {blueprintId === "youtube_short" && (
                         <label className="md:col-span-2">
                           <span className="mb-1.5 block text-xs font-medium">YouTube Short narration — one scene per line</span>
                           <textarea value={shortScript} onChange={(event) => { setShortScript(event.target.value); setMemorySaved(false); }}
@@ -644,6 +645,7 @@ function SharedWorkspace() {
                             Each non-empty line becomes one scene. Save the project memory before generating scene visuals.
                           </span>
                         </label>
+                        )}
                         <label>
                           <span className="mb-1.5 block text-xs font-medium">Success criteria</span>
                           <textarea value={memorySuccessCriteria} onChange={(event) => { setMemorySuccessCriteria(event.target.value); setMemorySaved(false); }}
