@@ -360,7 +360,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     );
   const empty = messages.length === 0 && !loading;
   return (
-    <main className="flex h-dvh min-h-0 overflow-hidden bg-background">
+    <main className="flex h-dvh min-h-0 overflow-clip bg-background">
       <aside className="hidden w-64 shrink-0 border-r border-sidebar-border md:block">
         {sidebar()}
       </aside>
