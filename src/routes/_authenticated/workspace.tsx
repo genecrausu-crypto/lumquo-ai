@@ -18,6 +18,9 @@ type Project = {
     target_platform?: string;
     success_criteria?: string;
     constraints?: string;
+    blueprint_id?: ProjectBlueprintId;
+    short_script?: string;
+    short_visual_style?: "storybook-3d" | "illustrated" | "paper" | "clay" | "motion";
   };
   created_at: string;
   updated_at: string;
@@ -90,6 +93,9 @@ function SharedWorkspace() {
   const [memoryTargetPlatform, setMemoryTargetPlatform] = useState("");
   const [memorySuccessCriteria, setMemorySuccessCriteria] = useState("");
   const [memoryConstraints, setMemoryConstraints] = useState("");
+  const [shortScript, setShortScript] = useState("");
+  const [shortVisualStyle, setShortVisualStyle] = useState<"storybook-3d" | "illustrated" | "paper" | "clay" | "motion">("illustrated");
+  const [generatingScene, setGeneratingScene] = useState<number | null>(null);
   const [memorySaved, setMemorySaved] = useState(false);
   const memoryProjectIdRef = useRef("");
   const [taskTitle, setTaskTitle] = useState("");
@@ -182,6 +188,9 @@ function SharedWorkspace() {
     setMemoryTargetPlatform(selectedProject?.metadata?.target_platform ?? "");
     setMemorySuccessCriteria(selectedProject?.metadata?.success_criteria ?? "");
     setMemoryConstraints(selectedProject?.metadata?.constraints ?? "");
+    setBlueprintId(selectedProject?.metadata?.blueprint_id ?? "youtube_short");
+    setShortScript(selectedProject?.metadata?.short_script ?? "");
+    setShortVisualStyle(selectedProject?.metadata?.short_visual_style ?? "illustrated");
     setMemorySaved(false);
   }, [selectedProject]);
 
@@ -200,6 +209,9 @@ function SharedWorkspace() {
           target_platform: memoryTargetPlatform,
           success_criteria: memorySuccessCriteria,
           constraints: memoryConstraints,
+          blueprint_id: blueprintId,
+          short_script: shortScript,
+          short_visual_style: shortVisualStyle,
         },
         confirmed: true,
       });
@@ -325,13 +337,37 @@ function SharedWorkspace() {
       selectedProject.metadata?.target_platform ? "TARGET PLATFORM:\n" + selectedProject.metadata.target_platform : "",
       selectedProject.metadata?.style_guide ? "STYLE GUIDE:\n" + selectedProject.metadata.style_guide : "",
       selectedProject.metadata?.success_criteria ? "SUCCESS CRITERIA:\n" + selectedProject.metadata.success_criteria : "",
-      selectedProject.metadata?.constraints ? "CONSTRAINTS AND DECISIONS:\n" + selectedProject.metadata.constraints : "",
+      memoryConstraints ? "CONSTRAINTS AND DECISIONS:\n" + memoryConstraints : "",
+      shortScript ? "SHORT SCRIPT (one scene per line):\n" + shortScript : "",
+      "SELECTED PROJECT TEMPLATE:\n" + blueprint.label,
+      "SHORT VISUAL STYLE:\n" + shortVisualStyle,
     ].filter(Boolean).join("\n\n");
     const plan = instantiateProjectBlueprint(blueprintId, projectContext);
     const createdTasks: Task[] = [];
     setBusy(true);
     setError("");
     try {
+      const memoryResponse = await callApi("POST", {
+        action: "update_project",
+        project_id: selectedProject.id,
+        description: memoryBrief,
+        metadata: {
+          style_guide: memoryStyleGuide,
+          target_platform: memoryTargetPlatform,
+          success_criteria: memorySuccessCriteria,
+          constraints: memoryConstraints,
+          blueprint_id: blueprintId,
+          short_script: shortScript,
+          short_visual_style: shortVisualStyle,
+        },
+        confirmed: true,
+      });
+      if (memoryResponse.project) {
+        setProjects((current) => current.map((project) =>
+          project.id === memoryResponse.project?.id ? memoryResponse.project as Project : project,
+        ));
+      }
+
       for (const step of plan) {
         const response = await callApi("POST", {
           action: "create_task",
@@ -549,6 +585,22 @@ function SharedWorkspace() {
                         {memorySaved && <span role="status" className="text-[11px] font-medium text-primary">Saved</span>}
                       </div>
                       <div className="grid gap-3 md:grid-cols-2">
+                        <label>
+                          <span className="mb-1.5 block text-xs font-medium">Project template</span>
+                          <select value={blueprintId} onChange={(event) => { setBlueprintId(event.target.value as ProjectBlueprintId); setMemorySaved(false); }}
+                            disabled={projectTasks.length > 0}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs">
+                            {PROJECT_BLUEPRINTS.map((blueprint) => <option key={blueprint.id} value={blueprint.id}>{blueprint.label}</option>)}
+                          </select>
+                        </label>
+                        <label>
+                          <span className="mb-1.5 block text-xs font-medium">Short visual style</span>
+                          <select value={shortVisualStyle} onChange={(event) => { setShortVisualStyle(event.target.value as typeof shortVisualStyle); setMemorySaved(false); }}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs">
+                            <option value="illustrated">Illustrated</option><option value="storybook-3d">Storybook 3D</option>
+                            <option value="paper">Paper collage</option><option value="clay">Clay</option><option value="motion">Motion graphic</option>
+                          </select>
+                        </label>
                         <label className="md:col-span-2">
                           <span className="mb-1.5 block text-xs font-medium">Project brief</span>
                           <textarea value={memoryBrief} onChange={(event) => { setMemoryBrief(event.target.value); setMemorySaved(false); }}
@@ -566,6 +618,15 @@ function SharedWorkspace() {
                           <textarea value={memoryStyleGuide} onChange={(event) => { setMemoryStyleGuide(event.target.value); setMemorySaved(false); }}
                             maxLength={8000} rows={2} placeholder="Colors, tone, references, character consistency…"
                             className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                        </label>
+                        <label className="md:col-span-2">
+                          <span className="mb-1.5 block text-xs font-medium">YouTube Short narration — one scene per line</span>
+                          <textarea value={shortScript} onChange={(event) => { setShortScript(event.target.value); setMemorySaved(false); }}
+                            maxLength={12000} rows={5} placeholder={"A mysterious glow appears deep beneath the ocean.\nScientists discover strange fish making their own light.\nBut the reason they glow is even stranger."}
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                          <span className="mt-1 block text-[10px] text-muted-foreground">
+                            Each non-empty line becomes one scene. Save the project memory before generating scene visuals.
+                          </span>
                         </label>
                         <label>
                           <span className="mb-1.5 block text-xs font-medium">Success criteria</span>
