@@ -1185,26 +1185,29 @@ function SharedWorkspace() {
                   <form onSubmit={submitArtifact} className="grid gap-2 rounded-xl border border-border bg-background/50 p-3 sm:grid-cols-[1fr_1.5fr_auto]">
                     <label className="min-w-0">
                       <span className="mb-1 block text-[10px] font-medium">Artifact name</span>
-                      <input value={artifactName} onChange={(event) => { setArtifactName(event.target.value); setArtifactSaved(false); }}
+                      <input value={artifactName} disabled={selectedProject.status === "archived"}
+                        onChange={(event) => { setArtifactName(event.target.value); setArtifactSaved(false); }}
                         placeholder="e.g. Final thumbnail" maxLength={240} required
                         className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs outline-none focus:border-primary" />
                     </label>
                     <label className="min-w-0">
                       <span className="mb-1 block text-[10px] font-medium">HTTPS link</span>
-                      <input type="url" value={artifactUrl} onChange={(event) => { setArtifactUrl(event.target.value); setArtifactSaved(false); }}
+                      <input type="url" value={artifactUrl} disabled={selectedProject.status === "archived"}
+                        onChange={(event) => { setArtifactUrl(event.target.value); setArtifactSaved(false); }}
                         placeholder="https://…" maxLength={2000} required
                         className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs outline-none focus:border-primary" />
                     </label>
                     <div className="flex items-end gap-2">
                       <label className="min-w-0 flex-1">
                         <span className="mb-1 block text-[10px] font-medium">Type</span>
-                        <select value={artifactKind} onChange={(event) => setArtifactKind(event.target.value as ProjectArtifact["kind"])}
+                        <select value={artifactKind} disabled={selectedProject.status === "archived"}
+                          onChange={(event) => setArtifactKind(event.target.value as ProjectArtifact["kind"])}
                           className="w-full rounded-lg border border-border bg-background px-2 py-2 text-xs">
                           <option value="other">Other</option><option value="source">Source</option><option value="document">Document</option>
                           <option value="image">Image</option><option value="video">Video</option><option value="audio">Audio</option><option value="build">Build</option>
                         </select>
                       </label>
-                      <button type="submit" disabled={busy || !artifactName.trim() || !artifactUrl.trim()}
+                      <button type="submit" disabled={busy || selectedProject.status !== "active" || !artifactName.trim() || !artifactUrl.trim()}
                         className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">Add</button>
                     </div>
                   </form>
