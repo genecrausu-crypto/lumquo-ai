@@ -1283,9 +1283,9 @@ function SharedWorkspace() {
                   : projectTasks.length === 0 ? <p className="py-8 text-center text-xs text-muted-foreground">No tasks yet. Add the first task above.</p>
                   : <div className="space-y-3">
                     {projectTasks.map((task) => {
-                      const summary = typeof task.output?.["summary"] === "string" ? task.output.summary : "";
+                      const summary = typeof task.output?.["summary"] === "string" ? task.output["summary"] : "";
                       const role = typeof task.input?.["specialist_role"] === "string"
-                        ? task.input.specialist_role.replaceAll("_", " ")
+                        ? task.input["specialist_role"].replaceAll("_", " ")
                         : "";
                       const prerequisites = projectDependencies
                         .filter((dependency) => dependency.task_id === task.id)
@@ -1326,7 +1326,7 @@ function SharedWorkspace() {
                             </span>
                             {typeof task.input?.["specialist_role"] === "string" && (
                               <span className="rounded-full border border-border px-2 py-0.5 text-[10px] capitalize">
-                                {task.input.specialist_role.replaceAll("_", " ")} role
+                                {task.input["specialist_role"].replaceAll("_", " ")} role
                               </span>
                             )}
                             {role && <span className="capitalize">Role: {role}</span>}
@@ -1347,10 +1347,10 @@ function SharedWorkspace() {
                               <p className="mt-1 whitespace-pre-wrap text-xs leading-5">{summary}</p>
                             </div>
                           )}
-                          {Array.isArray(task.output?.["files"]) && task.output.files.length > 0 && (
+                          {Array.isArray(task.output?.["files"]) && task.output["files"].length > 0 && (
                             <div className="mt-3 space-y-2">
-                              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Proposed files · {task.output.files.length}</p>
-                              {task.output.files.map((file, index) => {
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Proposed files · {task.output["files"].length}</p>
+                              {task.output["files"].map((file, index) => {
                                 if (!file || typeof file !== "object" || typeof file.path !== "string" || typeof file.content !== "string") return null;
                                 return (
                                   <details key={file.path + index} className="overflow-hidden rounded-lg border border-border bg-card">
@@ -1397,9 +1397,9 @@ function SharedWorkspace() {
                       const task = event.scope === "task" && event.task_id
                         ? projectTasks.find((item) => item.id === event.task_id)
                         : null;
-                      const decision = typeof event.payload?.["decision"] === "string" ? event.payload.decision : "";
+                      const decision = typeof event.payload?.["decision"] === "string" ? event.payload["decision"] : "";
                       const changedFields = event.scope === "project" && Array.isArray(event.payload?.["changed_fields"])
-                        ? event.payload.changed_fields.filter((field): field is string => typeof field === "string")
+                        ? event.payload["changed_fields"].filter((field): field is string => typeof field === "string")
                         : [];
                       const detail = event.scope === "project"
                         ? changedFields.length ? "Changed: " + changedFields.join(", ") : selectedProject?.title ?? "Project settings"
