@@ -59,6 +59,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     window.localStorage.setItem("lumquo.chatModel", next);
   };
   const [status, setStatus] = useState<ChatStatus>("ready");
+  const [editPhotoMode, setEditPhotoMode] = useState(false);
+  const [createImageMode, setCreateImageMode] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState(false);
   const [loading, setLoading] = useState(!guest);
   const [error, setError] = useState<string | null>(null);
@@ -418,6 +420,10 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                   status={status}
                   modelId={modelId}
                   onModelChange={changeModel}
+                  editPhoto={editPhotoMode}
+                  onEditPhotoChange={setEditPhotoMode}
+                  createImage={createImageMode}
+                  onCreateImageChange={setCreateImageMode}
                   onSend={sendMessage}
                   onStop={() => abortRef.current?.abort()}
                   uploadStatus={uploadStatus}
@@ -541,6 +547,10 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
               status={status}
               modelId={modelId}
               onModelChange={changeModel}
+              editPhoto={editPhotoMode}
+              onEditPhotoChange={setEditPhotoMode}
+              createImage={createImageMode}
+              onCreateImageChange={setCreateImageMode}
               sendingDisabled={loading}
               onSend={sendMessage}
               onStop={() => abortRef.current?.abort()}
