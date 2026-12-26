@@ -36,6 +36,22 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     boundary: "The workspace is a coordination layer; it does not automatically execute every assigned task.",
   },
   {
+    id: "shorts_factory",
+    name: "YouTube Short Factory",
+    category: "creation",
+    status: "limited",
+    summary: "Save a scene-by-scene script, generate versioned project visuals, and hand images to the local video editor or create a drawn storyboard draft.",
+    boundary: "Voiceover, automatic captions, fully automated timeline assembly and true AI-generated footage are not connected as one pipeline.",
+  },
+  {
+    id: "project_orchestrator",
+    name: "Project task orchestrator",
+    category: "collaboration",
+    status: "limited",
+    summary: "Create project templates, task dependencies, progress views, persistent memory and artifact references.",
+    boundary: "It does not autonomously invoke paid workers or run tasks in the background. ChatGPT task work still requires an active MCP invocation.",
+  },
+  {
     id: "project_blueprints",
     name: "Project blueprints and dependencies",
     category: "collaboration",
