@@ -1083,6 +1083,11 @@ function SharedWorkspace() {
                           <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
                             Keep acceptance criteria and technical decisions structured, visible and available to every project chat and task plan.
                           </p>
+                          {!requirementsReady && (
+                            <p role="status" className="mt-2 text-[10px] leading-4 text-muted-foreground">
+                              The requirements/decisions database migration is not applied on this deployment yet. Existing workspace features remain available.
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                           <span>{projectRequirements.length} requirements</span>
@@ -1101,21 +1106,21 @@ function SharedWorkspace() {
                             <label className="block">
                               <span className="mb-1 block text-[10px] font-medium">Requirement title</span>
                               <input value={requirementTitle} onChange={(event) => setRequirementTitle(event.target.value)}
-                                disabled={selectedProject?.status !== "active"} maxLength={200} required
+                                disabled={!requirementsReady || selectedProject?.status !== "active"} maxLength={200} required
                                 placeholder="e.g. Server validates player movement"
                                 className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
                             </label>
                             <label className="block">
                               <span className="mb-1 block text-[10px] font-medium">Description</span>
                               <textarea value={requirementDescription} onChange={(event) => setRequirementDescription(event.target.value)}
-                                disabled={selectedProject?.status !== "active"} maxLength={6000} rows={2}
+                                disabled={!requirementsReady || selectedProject?.status !== "active"} maxLength={6000} rows={2}
                                 placeholder="Describe the behaviour or constraint that must be met."
                                 className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
                             </label>
                             <div className="grid gap-2 sm:grid-cols-2">
                               <label className="min-w-0">
                                 <span className="mb-1 block text-[10px] font-medium">Category</span>
-                                <select value={requirementCategory} disabled={selectedProject?.status !== "active"}
+                                <select value={requirementCategory} disabled={!requirementsReady || selectedProject?.status !== "active"}
                                   onChange={(event) => setRequirementCategory(event.target.value as ProjectRequirement["category"])}
                                   className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60">
                                   <option value="functional">Functional</option><option value="non_functional">Non-functional</option>
@@ -1127,7 +1132,7 @@ function SharedWorkspace() {
                               </label>
                               <label className="min-w-0">
                                 <span className="mb-1 block text-[10px] font-medium">Priority</span>
-                                <select value={requirementPriority} disabled={selectedProject?.status !== "active"}
+                                <select value={requirementPriority} disabled={!requirementsReady || selectedProject?.status !== "active"}
                                   onChange={(event) => setRequirementPriority(event.target.value as ProjectRequirement["priority"])}
                                   className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60">
                                   <option value="must">Must have</option><option value="should">Should have</option>
@@ -1138,7 +1143,7 @@ function SharedWorkspace() {
                             <label className="block">
                               <span className="mb-1 block text-[10px] font-medium">Acceptance criteria · one per line</span>
                               <textarea value={requirementCriteria} onChange={(event) => setRequirementCriteria(event.target.value)}
-                                disabled={selectedProject?.status !== "active"} rows={3} maxLength={6000}
+                                disabled={!requirementsReady || selectedProject?.status !== "active"} rows={3} maxLength={6000}
                                 placeholder={"Server checks all movement requests.\nInvalid speed changes are rejected.\nA multiplayer test confirms the result."}
                                 className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
                             </label>
@@ -1174,7 +1179,7 @@ function SharedWorkspace() {
                                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                                   <label>
                                     <span className="mb-1 block text-[9px] font-medium text-muted-foreground">Priority</span>
-                                    <select value={requirement.priority} disabled={busy || selectedProject?.status !== "active"}
+                                    <select value={requirement.priority} disabled={busy || !requirementsReady || selectedProject?.status !== "active"}
                                       onChange={(event) => void updateRequirement(requirement.id, { priority: event.target.value as ProjectRequirement["priority"] })}
                                       className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[10px] disabled:opacity-60">
                                       <option value="must">Must have</option><option value="should">Should have</option>
@@ -1183,7 +1188,7 @@ function SharedWorkspace() {
                                   </label>
                                   <label>
                                     <span className="mb-1 block text-[9px] font-medium text-muted-foreground">Status</span>
-                                    <select value={requirement.status} disabled={busy || selectedProject?.status !== "active"}
+                                    <select value={requirement.status} disabled={busy || !requirementsReady || selectedProject?.status !== "active"}
                                       onChange={(event) => void updateRequirement(requirement.id, { status: event.target.value as ProjectRequirement["status"] })}
                                       className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[10px] capitalize disabled:opacity-60">
                                       <option value="proposed">Proposed</option><option value="accepted">Accepted</option>
@@ -1210,34 +1215,34 @@ function SharedWorkspace() {
                             <label className="block">
                               <span className="mb-1 block text-[10px] font-medium">Decision title</span>
                               <input value={decisionTitle} onChange={(event) => setDecisionTitle(event.target.value)}
-                                disabled={selectedProject?.status !== "active"} maxLength={200} required
+                                disabled={!requirementsReady || selectedProject?.status !== "active"} maxLength={200} required
                                 placeholder="e.g. Use server-authoritative movement"
                                 className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
                             </label>
                             <label className="block">
                               <span className="mb-1 block text-[10px] font-medium">Decision</span>
                               <textarea value={decisionText} onChange={(event) => setDecisionText(event.target.value)}
-                                disabled={selectedProject?.status !== "active"} maxLength={6000} rows={2} required
+                                disabled={!requirementsReady || selectedProject?.status !== "active"} maxLength={6000} rows={2} required
                                 placeholder="What are we committing to?"
                                 className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
                             </label>
                             <label className="block">
                               <span className="mb-1 block text-[10px] font-medium">Rationale</span>
                               <textarea value={decisionRationale} onChange={(event) => setDecisionRationale(event.target.value)}
-                                disabled={selectedProject?.status !== "active"} maxLength={6000} rows={2}
+                                disabled={!requirementsReady || selectedProject?.status !== "active"} maxLength={6000} rows={2}
                                 placeholder="Why is this the right option?"
                                 className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
                             </label>
                             <label className="block">
                               <span className="mb-1 block text-[10px] font-medium">Alternatives considered · one per line</span>
                               <textarea value={decisionAlternatives} onChange={(event) => setDecisionAlternatives(event.target.value)}
-                                disabled={selectedProject?.status !== "active"} maxLength={6000} rows={2}
+                                disabled={!requirementsReady || selectedProject?.status !== "active"} maxLength={6000} rows={2}
                                 placeholder={"Trust client movement\nValidate movement on the server"}
                                 className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
                             </label>
                             <label className="block">
                               <span className="mb-1 block text-[10px] font-medium">Supersedes an earlier decision (optional)</span>
-                              <select value={supersedesDecisionId} disabled={selectedProject?.status !== "active"}
+                              <select value={supersedesDecisionId} disabled={!requirementsReady || selectedProject?.status !== "active"}
                                 onChange={(event) => setSupersedesDecisionId(event.target.value)}
                                 className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60">
                                 <option value="">New decision</option>
