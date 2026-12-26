@@ -779,6 +779,19 @@ function SharedWorkspace() {
                         </p>
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                           <div>
+                            <p className="text-xs font-semibold">Edit the scene images</p>
+                            <p className="mt-1 max-w-xl text-[10px] leading-4 text-muted-foreground">
+                              Open the browser editor with these private project images imported as editable photo clips. Add narration, captions and music, then export locally.
+                            </p>
+                          </div>
+                          <button type="button" disabled={!projectArtifacts.some((artifact) => artifact.kind === "image" && artifact.signed_url)}
+                            onClick={() => void navigate({ to: "/editor", search: { projectId: selectedProject.id } })}
+                            className="shrink-0 rounded-lg border border-border bg-background px-3 py-2 text-[10px] font-semibold hover:bg-accent disabled:opacity-50">
+                            Open in video editor
+                          </button>
+                        </div>
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                          <div>
                             <p className="text-xs font-semibold">Create a drawn storyboard video</p>
                             <p className="mt-1 max-w-xl text-[10px] leading-4 text-muted-foreground">
                               Uses Lumquo Video Studio to turn the narration into its existing browser-drawn animation. It uses one normal daily video allowance, no paid AI video provider, and is not realistic AI footage.
