@@ -86,12 +86,15 @@ export function createStoredZip(
 
     const nameBytes = encoder.encode(path);
     if (nameBytes.length > 65535) throw new Error("A package filename is too long for ZIP format.");
-    if (!(file.bytes instanceof Uint8Array)) throw new Error("A package file has invalid binary data.");
-    totalBytes += file.bytes.byteLength;
+    if (!Number.isSafeInteger(file.bytes.byteLength) || file.bytes.byteLength < 0) {
+      throw new Error("A package file has invalid binary data.");
+    }
+    const data = new Uint8Array(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength);
+    totalBytes += data.byteLength;
     if (!Number.isSafeInteger(totalBytes) || totalBytes > maxBytes) {
       throw new Error("This ZIP package exceeds its allowed size limit.");
     }
-    entries.push({ path, nameBytes, data: file.bytes, crc: crc32(file.bytes) });
+    entries.push({ path, nameBytes, data, crc: crc32(data) });
   }
 
   entries.sort((left, right) => left.path.localeCompare(right.path));
