@@ -112,7 +112,7 @@ function VideoStudioPage() {
           <Link to="/videos" aria-current="page" className="flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary">
             <Clapperboard className="size-3.5" /><span className="hidden sm:inline">Studio</span>
           </Link>
-          <Link to="/editor" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+          <Link to="/editor" search={{ projectId: undefined }} className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
             <Scissors className="size-3.5" /><span className="hidden sm:inline">Editor</span>
           </Link>
         </nav>
