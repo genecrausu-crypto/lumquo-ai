@@ -4,6 +4,7 @@ import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workfl
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type ProjectBlueprintId } from "@/lib/project-blueprints";
+import { getCapabilityCounts, LUMQUO_CAPABILITIES } from "@/lib/capability-registry";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -425,6 +426,29 @@ function SharedWorkspace() {
                 <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
                   Assignments in the starter plans distinguish ChatGPT, Lumquo and owner work. ChatGPT can claim tasks when its MCP client is invoked. Lumquo code generation is a reviewable proposal workflow, but its paid worker is paused. Browser automation, automatic execution, in-engine testing and end-to-end media rendering are not connected yet.
                 </p>
+              </section>
+
+              <section className="rounded-2xl border border-border bg-card p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold">Capability status</h2>
+                  <span className="text-[10px] text-muted-foreground">
+                    {getCapabilityCounts().available} ready · {getCapabilityCounts().limited} limited · {getCapabilityCounts().not_connected} not connected
+                  </span>
+                </div>
+                <div className="mt-4 space-y-3">
+                  {LUMQUO_CAPABILITIES.map((capability) => (
+                    <div key={capability.id} className="border-t border-border/70 pt-3 first:border-0 first:pt-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium">{capability.name}</span>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] capitalize text-muted-foreground">
+                          {capability.status.replaceAll("_", " ")}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[10px] leading-4 text-muted-foreground">{capability.summary}</p>
+                      <p className="mt-1 text-[10px] leading-4 text-muted-foreground/80">{capability.boundary}</p>
+                    </div>
+                  ))}
+                </div>
               </section>
             </aside>
 
