@@ -119,3 +119,13 @@
 - Browser operation, voice generation, true AI-video generation and game-engine execution/testing remain unconnected.
 - The current video editor and storyboard renderer run locally in the browser; this is not true AI-generated footage.
 - Production schema changes, deployment and publishing remain owner-approved actions.
+
+# Video provider options — safe foundation
+
+- [x] Add an informational provider registry for manual Google Vids export/import, future Gemini API, local LTX and optional Kling API routes.
+- [x] Keep every provider disabled by default; the registry does not read secrets, make provider requests, start jobs or incur usage charges.
+- [x] Explicitly distinguish free consumer-app use from a free developer API; Google Vids is a manual export/import route, not a Lumquo API integration.
+- [x] Mark the supported LTX Desktop route incompatible with the current 4 GB Radeon RX 580 rather than promising local generation.
+- [ ] Build a user-facing provider selector and per-provider readiness/consent checks without enabling paid calls.
+- [ ] Add an actual provider adapter only after the owner chooses a provider and explicitly approves any required billing/credentials.
+- [ ] Verify manual clip import from Google Vids in the authenticated editor workflow.
