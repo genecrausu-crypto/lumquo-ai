@@ -182,27 +182,27 @@ export async function exchangeGoogleCode(code: string, verifier: string, origin:
   const result = (await response.json()) as Record<string, unknown>;
   if (
     !response.ok ||
-    typeof result.access_token !== "string" ||
-    typeof result.refresh_token !== "string" ||
-    typeof result.expires_in !== "number"
+    typeof result["access_token"] !== "string" ||
+    typeof result["refresh_token"] !== "string" ||
+    typeof result["expires_in"] !== "number"
   ) {
     console.error("Google OAuth token exchange failed", {
       status: response.status,
-      error: result.error,
+      error: result["error"],
     });
     throw new Error(
       "Google did not return a renewable YouTube connection. Please try connecting again.",
     );
   }
-  const scope = typeof result.scope === "string" ? result.scope : "";
+  const scope = typeof result["scope"] === "string" ? result["scope"] : "";
   if (!scope.split(" ").includes(YOUTUBE_SCOPE)) {
     throw new Error("YouTube read-only permission was not granted.");
   }
   return {
-    access_token: result.access_token,
-    refresh_token: result.refresh_token,
-    expires_at: Date.now() + result.expires_in * 1000,
-    token_type: typeof result.token_type === "string" ? result.token_type : "Bearer",
+    access_token: result["access_token"],
+    refresh_token: result["refresh_token"],
+    expires_at: Date.now() + result["expires_in"] * 1000,
+    token_type: typeof result["token_type"] === "string" ? result["token_type"] : "Bearer",
     scope,
   } satisfies YouTubeCredentials;
 }
