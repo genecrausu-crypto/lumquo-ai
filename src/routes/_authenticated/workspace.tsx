@@ -128,6 +128,7 @@ type WorkspaceData = {
   projectHistory: ProjectHistoryEvent[];
   requirements: ProjectRequirement[];
   decisions: ProjectDecision[];
+  requirementsReady?: boolean;
   project?: Project;
 };
 
@@ -185,6 +186,7 @@ function SharedWorkspace() {
   const [projectHistory, setProjectHistory] = useState<ProjectHistoryEvent[]>([]);
   const [requirements, setRequirements] = useState<ProjectRequirement[]>([]);
   const [decisions, setDecisions] = useState<ProjectDecision[]>([]);
+  const [requirementsReady, setRequirementsReady] = useState(true);
   const [requirementTitle, setRequirementTitle] = useState("");
   const [requirementDescription, setRequirementDescription] = useState("");
   const [requirementCategory, setRequirementCategory] = useState<ProjectRequirement["category"]>("functional");
@@ -259,6 +261,7 @@ function SharedWorkspace() {
       setProjectHistory(data.projectHistory ?? []);
       setRequirements(data.requirements ?? []);
       setDecisions(data.decisions ?? []);
+      setRequirementsReady(data.requirementsReady !== false);
       setNotReady(false);
       setSelectedProjectId((current) =>
         data.projects?.some((project) => project.id === current)
@@ -540,7 +543,7 @@ function SharedWorkspace() {
 
   async function submitRequirement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedProject || selectedProject.status !== "active" || !requirementTitle.trim()) return;
+    if (!requirementsReady || !selectedProject || selectedProject.status !== "active" || !requirementTitle.trim()) return;
     setBusy(true);
     setError("");
     try {
@@ -571,7 +574,7 @@ function SharedWorkspace() {
     requirementId: string,
     patch: Pick<ProjectRequirement, "status"> | Pick<ProjectRequirement, "priority">,
   ) {
-    if (!selectedProject || selectedProject.status !== "active" || busy) return;
+    if (!requirementsReady || !selectedProject || selectedProject.status !== "active" || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -591,7 +594,7 @@ function SharedWorkspace() {
 
   async function submitDecision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedProject || selectedProject.status !== "active" || !decisionTitle.trim() || !decisionText.trim()) return;
+    if (!requirementsReady || !selectedProject || selectedProject.status !== "active" || !decisionTitle.trim() || !decisionText.trim()) return;
     setBusy(true);
     setError("");
     try {
