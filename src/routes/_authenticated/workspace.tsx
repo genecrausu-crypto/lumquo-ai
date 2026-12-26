@@ -332,9 +332,14 @@ function SharedWorkspace() {
           sceneIndex,
         }),
       });
-      const data = await response.json() as { error?: string; image?: { id: string; artifact_id?: string } };
+      const data = await response.json() as {
+        error?: string;
+        warning?: string;
+        image?: { id: string; artifact_id?: string };
+      };
       if (!response.ok || !data.image?.id) throw new Error(data.error ?? "Image generation failed.");
       await loadWorkspace();
+      if (data.warning) setError(data.warning);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The scene image could not be generated.");
     } finally {
@@ -741,7 +746,7 @@ function SharedWorkspace() {
                         {shortScript.trim() && memorySaved && (
                           <div className="mt-4 flex flex-wrap gap-2">
                             <button type="button" onClick={() => void deliverFile(
-                              new Blob([shortScript.trim() + "\\n"], { type: "text/plain;charset=utf-8" }),
+                              new Blob([shortScript.trim() + "\n"], { type: "text/plain;charset=utf-8" }),
                               exportFileBaseName(selectedProject.title) + "-script.txt",
                             )} className="rounded-lg border border-border bg-background px-3 py-2 text-[10px] font-semibold hover:bg-accent">
                               Download script
