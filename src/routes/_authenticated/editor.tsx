@@ -102,6 +102,7 @@ function EditorPage() {
   const total = totalLength(clips);
   const [canRecord, setCanRecord] = useState(false);
   const [loadingProjectAssets, setLoadingProjectAssets] = useState(false);
+  const [projectAssetsImported, setProjectAssetsImported] = useState(0);
   const contentProblem = editorContentProblem(clips);
   useEffect(() => setCanRecord(recordingType() !== null), []);
 
@@ -111,6 +112,7 @@ function EditorPage() {
     const localUrls: string[] = [];
     async function importProjectImages() {
       setLoadingProjectAssets(true);
+      setProjectAssetsImported(0);
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const token = sessionData.session?.access_token;
@@ -156,6 +158,7 @@ function EditorPage() {
         }
         if (cancelled) return;
         if (imported.length) {
+          setProjectAssetsImported(imported.length);
           setClips((current) => [...current, ...imported]);
           toast.success("Imported " + imported.length + " project scene visuals into the editor.");
         } else {
@@ -283,6 +286,15 @@ function EditorPage() {
           <h1 className="mt-4 font-display text-4xl tracking-[-0.025em] sm:text-5xl">
             Cut it <em className="font-normal text-primary">your way.</em>
           </h1>
+          {projectId && (
+            <p role="status" className="mt-3 text-xs text-muted-foreground">
+              {loadingProjectAssets
+                ? "Importing project images into this browser…"
+                : projectAssetsImported > 0
+                  ? projectAssetsImported + " project scene images imported. Add narration, captions or music, then export locally."
+                  : "No project scene images were imported."}
+            </p>
+          )}
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
             Trim and join your clips, add photos, text and music. Everything happens on your device:
             nothing is uploaded and no AI is involved.
