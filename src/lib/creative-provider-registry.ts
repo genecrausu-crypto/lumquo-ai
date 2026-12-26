@@ -1,6 +1,6 @@
 export type CreativeModality = "image" | "video";
-export type CreativeProviderStatus = "manual" | "not_connected" | "blocked";
-export type CreativeProviderBilling = "consumer_app" | "paid_api" | "local_compute";
+export type CreativeProviderStatus = "manual" | "not_connected" | "blocked" | "free_limited";
+export type CreativeProviderBilling = "consumer_app" | "paid_api" | "local_compute" | "free_public_api";
 
 export type CreativeProvider = {
   id: string;
@@ -10,7 +10,7 @@ export type CreativeProvider = {
   status: CreativeProviderStatus;
   billing: CreativeProviderBilling;
   enabledByDefault: false;
-  canGenerateInLumquo: false;
+  canGenerateInLumquo: boolean;
   summary: string;
   requirements: string;
 };
@@ -20,6 +20,20 @@ export type CreativeProvider = {
  * API entries have no registered adapter and cannot receive prompts from Lumquo.
  */
 export const CREATIVE_PROVIDERS = [
+  {
+    id: "pollinations-classic-image",
+    name: "Pollinations Classic · free image",
+    modality: "image",
+    kind: "cloud",
+    status: "free_limited",
+    billing: "free_public_api",
+    enabledByDefault: false,
+    canGenerateInLumquo: true,
+    summary:
+      "Generate one image directly from Lumquo through Pollinations' public no-key Classic endpoint.",
+    requirements:
+      "No account, API key or payment is required. Limited to one image every 45 seconds per IP, scaled within 768×768, with a Pollinations watermark. Availability and quality are not guaranteed; prompts are sent directly to Pollinations.",
+  },
   {
     id: "gemini-nano-banana-3-app",
     name: "Gemini app · Nano Banana 3",
@@ -114,7 +128,7 @@ export function getCreativeProvider(id: string): CreativeProvider | undefined {
 
 export type CreativeProviderReadiness = {
   state: CreativeProviderStatus | "unknown";
-  canGenerateInLumquo: false;
+  canGenerateInLumquo: boolean;
   explanation: string;
   nextStep: string;
 };
@@ -131,6 +145,17 @@ export function getCreativeProviderReadiness(id: string): CreativeProviderReadin
       canGenerateInLumquo: false,
       explanation: "This provider is not in the approved catalogue.",
       nextStep: "Choose a listed provider option.",
+    };
+  }
+
+  if (provider.status === "free_limited") {
+    return {
+      state: "free_limited",
+      canGenerateInLumquo: true,
+      explanation:
+        "A no-key public image endpoint is available, but it is heavily rate-limited and may be temporarily unavailable.",
+      nextStep:
+        "Enter a prompt and generate one image. Allow at least 45 seconds between requests from the same IP.",
     };
   }
 

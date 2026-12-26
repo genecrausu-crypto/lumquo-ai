@@ -23,12 +23,21 @@ describe("creative provider catalogue and readiness", () => {
   });
 
   it("keeps every catalogue option disabled and non-invokable by default", () => {
+    expect(CREATIVE_PROVIDERS.every((provider) => provider.enabledByDefault === false)).toBe(true);
     expect(
-      CREATIVE_PROVIDERS.every(
-        (provider) =>
-          provider.enabledByDefault === false && provider.canGenerateInLumquo === false,
-      ),
-    ).toBe(true);
+      CREATIVE_PROVIDERS.filter((provider) => provider.canGenerateInLumquo).map((provider) => provider.id),
+    ).toEqual(["pollinations-classic-image"]);
+  });
+
+  it("exposes the limited no-key Pollinations image route without enabling it by default", () => {
+    const pollinations = getCreativeProvider("pollinations-classic-image");
+    expect(pollinations?.status).toBe("free_limited");
+    expect(pollinations?.billing).toBe("free_public_api");
+    expect(pollinations?.canGenerateInLumquo).toBe(true);
+    expect(pollinations?.enabledByDefault).toBe(false);
+    expect(pollinations?.requirements).toContain("one image every 45 seconds per IP");
+    expect(pollinations?.requirements).toContain("768");
+    expect(getCreativeProviderReadiness("pollinations-classic-image").canGenerateInLumquo).toBe(true);
   });
 
   it("separates consumer-app access from paid developer APIs", () => {

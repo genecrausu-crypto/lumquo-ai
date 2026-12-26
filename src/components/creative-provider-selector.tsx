@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Image as ImageIcon, ShieldCheck, Video } from "lucide-react";
 import {
@@ -10,16 +10,89 @@ import {
 } from "@/lib/creative-provider-registry";
 
 const statusLabels: Record<CreativeProviderStatus, string> = {
+  free_limited: "Free · limited public API",
   manual: "Manual app workflow",
   not_connected: "Not connected",
   blocked: "Blocked on this PC",
 };
 
 const billingLabels = {
+  free_public_api: "Free public API · rate-limited",
   consumer_app: "Consumer app · account/plan limits apply",
   paid_api: "Paid developer API · disabled",
   local_compute: "Local compute · unsupported hardware",
 } as const;
+
+function PollinationsClassicGenerator() {
+  const [prompt, setPrompt] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+
+  function generateImage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanPrompt = prompt.trim();
+    if (!cleanPrompt || status === "loading") return;
+
+    const url = new URL(`https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}`);
+    url.searchParams.set("width", "768");
+    url.searchParams.set("height", "768");
+    url.searchParams.set("seed", String(Date.now()));
+    setStatus("loading");
+    setImageUrl(url.toString());
+  }
+
+  return (
+    <div className="mt-4 rounded-xl border border-border bg-background/70 p-4">
+      <form onSubmit={generateImage} className="space-y-3">
+        <label className="block space-y-2 text-xs font-medium text-muted-foreground">
+          <span>Describe the image</span>
+          <textarea
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            maxLength={1000}
+            rows={3}
+            placeholder="A cinematic mountain village at sunrise, detailed digital illustration…"
+            className="w-full rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={!prompt.trim() || status === "loading"}
+          className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {status === "loading" ? "Generating…" : "Generate free image"}
+        </button>
+      </form>
+      <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+        One image every 45 seconds per IP. Maximum 768×768, with a visible Pollinations watermark.
+        This public service can be slow or unavailable. Your prompt is sent directly to Pollinations;
+        do not include private information.
+      </p>
+      {imageUrl && (
+        <div className="mt-4 space-y-2">
+          {status === "loading" && <p role="status" className="text-xs text-muted-foreground">Waiting for Pollinations…</p>}
+          {status === "error" && (
+            <p role="alert" className="text-xs text-destructive">
+              The image could not be loaded. The free endpoint may be rate-limited or temporarily unavailable; wait at least 45 seconds before retrying.
+            </p>
+          )}
+          <img
+            src={imageUrl}
+            alt="Image generated with Pollinations Classic"
+            onLoad={() => setStatus("ready")}
+            onError={() => setStatus("error")}
+            className="max-h-[520px] w-full rounded-lg border border-border object-contain"
+          />
+          {status === "ready" && (
+            <a href={imageUrl} target="_blank" rel="noreferrer" className="text-xs font-medium text-primary hover:underline">
+              Open image in a new tab to save it
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function CreativeProviderSelector() {
   const [modality, setModality] = useState<CreativeModality>("video");
@@ -157,6 +230,8 @@ export function CreativeProviderSelector() {
           developer API access.
         </p>
       </div>
+
+      {selected?.id === "pollinations-classic-image" && modality === "image" && <PollinationsClassicGenerator />}
 
       {modality === "image" ? (
         <p className="mt-3 text-xs leading-5 text-muted-foreground">
