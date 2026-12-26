@@ -4,6 +4,7 @@ import {
   createShortSrt,
   exportFileBaseName,
   splitShortScenes,
+  latestSceneAssets as latestSceneAssetsForTest,
 } from "@/lib/shorts-export";
 
 describe("YouTube Short exports", () => {
@@ -39,5 +40,20 @@ describe("YouTube Short exports", () => {
     expect(manifest.estimated_duration_seconds).toBe(30);
     expect(manifest.scenes[1]?.visual_asset_name).toBe("Scene 02 visual");
     expect(manifest.rendering_note).toContain("does not claim");
+  });
+});
+
+describe("versioned scene assets", () => {
+  it("uses only the latest asset version for each scene in scene order", () => {
+    const selected = latestSceneAssetsForTest([
+      { id: "scene2-v1", version: 1, metadata: { scene_index: 2 } },
+      { id: "scene1-v1", version: 1, metadata: { scene_index: 1 } },
+      { id: "scene1-v2", version: 2, metadata: { scene_index: 1 } },
+      { id: "not-a-scene", version: 3, metadata: {} },
+    ]);
+    expect(selected.map((item) => [item.sceneIndex, item.asset.id])).toEqual([
+      [1, "scene1-v2"],
+      [2, "scene2-v1"],
+    ]);
   });
 });
