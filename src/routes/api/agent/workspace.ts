@@ -416,31 +416,44 @@ export const Route = createFileRoute("/api/agent/workspace")({
               return Response.json({ error: "The selected task must belong to this project." }, { status: 400 });
           }
 
-          const { data: versions, error: versionsError } = await auth.supabase.from("agent_artifacts")
-            .select("version").eq("project_id", action.project_id).eq("name", action.name)
-            .order("version", { ascending: false }).limit(1);
-          if (versionsError) return Response.json({ error: "The current artifact version could not be checked." }, { status: 500 });
-          const nextVersion = (versions?.[0]?.version ?? 0) + 1;
+          // The unique database index is authoritative. If concurrent requests race
+          // while choosing the next version, retry only on a version collision.
+          for (let attempt = 0; attempt < 5; attempt += 1) {
+            const { data: versions, error: versionsError } = await auth.supabase.from("agent_artifacts")
+              .select("version").eq("project_id", action.project_id).eq("name", action.name)
+              .order("version", { ascending: false }).limit(1);
+            if (versionsError) return Response.json({ error: "The current artifact version could not be checked." }, { status: 500 });
+            const nextVersion = (versions?.[0]?.version ?? 0) + 1;
 
-          const { data, error } = await auth.supabase.from("agent_artifacts")
-            .insert({
-              project_id: action.project_id,
-              task_id: action.task_id ?? null,
-              user_id: auth.userId,
-              name: action.name,
-              kind: action.kind,
-              media_type: action.media_type || null,
-              external_url: parsedUrl.toString(),
-              version: nextVersion,
-              checksum: action.checksum || null,
-              created_by: "human",
-              metadata: {},
-            })
-            .select("id,project_id,task_id,name,kind,media_type,external_url,version,checksum,created_by,metadata,created_at")
-            .single();
-          if (schemaUnavailable(error)) return Response.json({ error: "The artifact table is not enabled on this deployment.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
-          if (error || !data) return Response.json({ error: "The artifact reference could not be saved." }, { status: 500 });
-          return Response.json({ artifact: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+            const { data, error } = await auth.supabase.from("agent_artifacts")
+              .insert({
+                project_id: action.project_id,
+                task_id: action.task_id ?? null,
+                user_id: auth.userId,
+                name: action.name,
+                kind: action.kind,
+                media_type: action.media_type || null,
+                external_url: parsedUrl.toString(),
+                version: nextVersion,
+                checksum: action.checksum || null,
+                created_by: "human",
+                metadata: {},
+              })
+              .select("id,project_id,task_id,name,kind,media_type,external_url,version,checksum,created_by,metadata,created_at")
+              .single();
+
+            if (!error && data) {
+              return Response.json({ artifact: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+            }
+            if (error?.code === "23505" && attempt < 4) continue;
+            if (schemaUnavailable(error)) return Response.json({ error: "The artifact table is not enabled on this deployment.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+            if (error?.code === "23505") {
+              return Response.json({ error: "Another artifact version was saved at the same time. Please retry." }, { status: 409 });
+            }
+            return Response.json({ error: "The artifact reference could not be saved." }, { status: 500 });
+          }
+
+          return Response.json({ error: "The artifact version could not be saved after repeated conflicts." }, { status: 409 });
         }
 
         if (action.action === "restore_project_file") {

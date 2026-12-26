@@ -11,6 +11,7 @@ const projectHistoryMigrationPath = "supabase/migrations/20261226190000_agent_pr
 const projectFileRestoreMigrationPath = "supabase/migrations/20261226200000_agent_project_file_restore.sql";
 const projectArchiveGuardMigrationPath = "supabase/migrations/20261226210000_agent_project_archive_guards.sql";
 const projectRequirementsDecisionMigrationPath = "supabase/migrations/20261226220000_agent_project_requirements_decisions.sql";
+const artifactVersionGuardMigrationPath = "supabase/migrations/20261226230000_agent_artifact_version_guard.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -33,6 +34,7 @@ try {
   await sql.file(projectFileRestoreMigrationPath);
   await sql.file(projectArchiveGuardMigrationPath);
   await sql.file(projectRequirementsDecisionMigrationPath);
+  await sql.file(artifactVersionGuardMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -456,6 +458,51 @@ try {
   }
   if (!decisionMutationRejected)
     throw new Error("An immutable project decision could be edited in place.");
+
+  // A project artifact name must receive one unique, increasing revision number.
+  const versionedArtifactName = "Atomic version test";
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`
+      INSERT INTO public.agent_artifacts (project_id, user_id, name, external_url, version)
+      VALUES (${projectId}, ${userId}, ${versionedArtifactName}, 'https://example.com/artifact-v1', 1)
+    `;
+  });
+
+  let duplicateArtifactVersionRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+      await tx`
+        INSERT INTO public.agent_artifacts (project_id, user_id, name, external_url, version)
+        VALUES (${projectId}, ${userId}, ${versionedArtifactName}, 'https://example.com/artifact-duplicate', 1)
+      `;
+    });
+  } catch (error) {
+    duplicateArtifactVersionRejected =
+      typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+    if (!duplicateArtifactVersionRejected) throw error;
+  }
+  if (!duplicateArtifactVersionRejected)
+    throw new Error("The artifact version guard allowed two revisions with the same project, name and version.");
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`
+      INSERT INTO public.agent_artifacts (project_id, user_id, name, external_url, version)
+      VALUES (${projectId}, ${userId}, ${versionedArtifactName}, 'https://example.com/artifact-v2', 2)
+    `;
+  });
+  const artifactVersions = await sql`
+    SELECT version FROM public.agent_artifacts
+    WHERE project_id = ${projectId} AND name = ${versionedArtifactName}
+    ORDER BY version
+  `;
+  if (artifactVersions.map((row) => row.version).join(",") !== "1,2")
+    throw new Error("The artifact version guard did not preserve the increasing version history.");
 
   const archivedTaskId = randomUUID();
   const archivedCodeTaskId = randomUUID();
