@@ -54,29 +54,35 @@
 
 # Unified project engine — current implementation
 
-- [x] Add project blueprints for YouTube Shorts, game development, website/app projects and general projects.
-- [x] Create ordered task graphs with explicit dependencies from the Collaboration workspace.
-- [x] Carry the saved project brief into each generated task so collaborators share the same starting context.
-- [x] Keep blueprint creation free of provider calls; creating a plan only writes project tasks and dependencies.
-- [x] Add editable project memory for briefs, target platform, style, success criteria, constraints and Shorts scripts.
-- [x] Inject selected project memory into authenticated project chats and project image generation.
-- [x] Add versioned project artifact references and private image storage previews.
-- [x] Generate individual, versioned scene visuals from the Short Factory using the normal photo allowance.
-- [x] Hand project images to the local browser editor as photo clips.
-- [x] Add a clearly labelled drawn storyboard draft handoff to Video Studio.
-- [x] Show task progress, prerequisites and honest capability availability in the workspace.
-- [ ] Add persistent project style guides, structured requirements and editable project memory.
-- [ ] Add artifact library with version history for scripts, images, audio, video, builds and project documents.
-- [ ] Connect model/tool capability registry and truthful availability states to task assignment.
-- [ ] Connect a guarded orchestrator that can plan, delegate, monitor dependencies and reconcile results.
-- [ ] Complete an integrated YouTube Shorts pipeline: research, script, storyboard, image assets, voice, captions, render, thumbnail and export.
-- [ ] Complete a game-project pipeline: design brief, architecture, code proposals, asset workflow, engine execution, testing and release preparation.
-- [ ] Implement permission-scoped browser operation with approval checkpoints.
-- [ ] Complete bidirectional Lumquo ↔ ChatGPT collaboration, including task invocation, artifacts and review.
-- [ ] Add automated end-to-end checks for the supported workflows and capability boundaries.
+### Implemented foundations
 
-## Execution boundaries
+- [x] Add reusable blueprints for YouTube Shorts, games, websites/apps and general projects.
+- [x] Create ordered task graphs with dependency links without invoking a model or consuming generation credits.
+- [x] Persist project briefs, target platform, visual style guide, success criteria, constraints and Short narration/style.
+- [x] Inject selected project context into authenticated project chat and chat image-generation requests.
+- [x] Add a truthful capability registry for available, limited and unconnected features.
+- [x] Show task progress, prerequisites, project files and versioned artifact references in the workspace.
+- [x] Generate individual versioned scene images in the project using the existing image endpoint and normal photo allowance.
+- [x] Hand private scene images to the local browser editor as editable photo clips.
+- [x] Create a drawn storyboard draft in Video Studio and link it to the project.
+- [x] Export Short narration, scene-timed SRT captions and a JSON project manifest.
 
-- Paid Lumquo task execution remains disabled until cost estimation and usage reservations are configured and explicitly approved.
-- Browser operation, real video rendering, voice generation and game-engine execution must remain marked unavailable until their integrations are actually connected and verified.
-- Production database changes and publishing remain owner-approved actions.
+### Remaining product work
+
+- [ ] Expand artifact storage into a complete versioned library for generated source, documents, audio, video and builds.
+- [ ] Add structured requirements, decisions and project-level change history beyond the current metadata fields.
+- [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
+- [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
+- [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.
+- [ ] Complete website/app workflow: implementation, preview test execution, QA and deployment-readiness checks.
+- [ ] Add a paired, permission-scoped browser operator with explicit approvals for sensitive actions.
+- [ ] Complete bidirectional Lumquo ↔ ChatGPT collaboration with active task invocation, artifact transfer and review.
+- [ ] Add authenticated end-to-end tests for project memory, chat context, image artifacts, task dependencies and editor handoff.
+
+### External execution boundaries
+
+- Paid Lumquo task execution remains paused; no worker or sandbox execution is enabled.
+- ChatGPT can use the MCP collaboration tools when actively invoked; Lumquo cannot wake this ChatGPT conversation as a permanent background worker.
+- Browser operation, voice generation, true AI-video generation and game-engine execution/testing remain unconnected.
+- The current video editor and storyboard renderer run locally in the browser; this is not true AI-generated footage.
+- Production schema changes, deployment and publishing remain owner-approved actions.
