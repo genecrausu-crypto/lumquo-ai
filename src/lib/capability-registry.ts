@@ -64,8 +64,8 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "ChatGPT collaboration through MCP",
     category: "collaboration",
     status: "limited",
-    summary: "ChatGPT can inspect project tasks, claim an assigned task and submit work for review when its MCP client is invoked.",
-    boundary: "ChatGPT is not a permanent background worker and cannot be woken by Lumquo automatically in this configuration.",
+    summary: "ChatGPT can claim assigned tasks and submit text or code file proposals for review. Accepted code proposals become versioned project files.",
+    boundary: "ChatGPT is not a permanent background worker and cannot be woken by Lumquo automatically in this configuration; its MCP client must be actively invoked.",
   },
   {
     id: "lumquo_task_worker",
