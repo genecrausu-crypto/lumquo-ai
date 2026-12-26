@@ -1,0 +1,132 @@
+export type CapabilityStatus = "available" | "limited" | "not_connected";
+export type CapabilityCategory = "core" | "creation" | "execution" | "collaboration";
+
+export type LumquoCapability = {
+  id: string;
+  name: string;
+  category: CapabilityCategory;
+  status: CapabilityStatus;
+  summary: string;
+  boundary: string;
+};
+
+export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
+  {
+    id: "text_chat",
+    name: "AI chat and model selection",
+    category: "core",
+    status: "available",
+    summary: "Chat with the configured text models and choose an available model in the composer.",
+    boundary: "Availability and response quality still depend on the selected provider, account limits and configured credits.",
+  },
+  {
+    id: "code_mode",
+    name: "Code Mode",
+    category: "creation",
+    status: "available",
+    summary: "Generate code, keep it in the conversation and copy or download the result.",
+    boundary: "Code generation is not the same as running, compiling, testing or publishing a project.",
+  },
+  {
+    id: "project_workspace",
+    name: "Project workspace and memory",
+    category: "core",
+    status: "available",
+    summary: "Store a project brief, target platform, style guide, success criteria, constraints, tasks and versioned code files.",
+    boundary: "The workspace is a coordination layer; it does not automatically execute every assigned task.",
+  },
+  {
+    id: "project_blueprints",
+    name: "Project blueprints and dependencies",
+    category: "collaboration",
+    status: "available",
+    summary: "Create a structured starting task plan for YouTube Shorts, games, websites/apps or general projects.",
+    boundary: "Blueprints create tasks and dependency links only. They do not start a paid worker or create the final media/game by themselves.",
+  },
+  {
+    id: "chatgpt_collaboration",
+    name: "ChatGPT collaboration through MCP",
+    category: "collaboration",
+    status: "limited",
+    summary: "ChatGPT can inspect project tasks, claim an assigned task and submit work for review when its MCP client is invoked.",
+    boundary: "ChatGPT is not a permanent background worker and cannot be woken by Lumquo automatically in this configuration.",
+  },
+  {
+    id: "lumquo_task_worker",
+    name: "Autonomous Lumquo task worker",
+    category: "collaboration",
+    status: "limited",
+    summary: "The task queue, worker code, usage estimation and reservation helpers exist in the development code.",
+    boundary: "Paid worker execution is deliberately disabled. No model call or sandbox run starts from the task board.",
+  },
+  {
+    id: "image_generation",
+    name: "Image generation",
+    category: "creation",
+    status: "limited",
+    summary: "The app has image-related generation/editing work in development branches and connected image-provider surfaces.",
+    boundary: "The current integration branch still needs a single verified end-to-end project asset workflow with persistent project attachment and versioning.",
+  },
+  {
+    id: "video_studio",
+    name: "Video Studio and editor",
+    category: "creation",
+    status: "available",
+    summary: "Create and edit browser-rendered storyboard/animation projects and export supported edits.",
+    boundary: "This is not true AI-generated footage. Voiceover, scene image generation and final Short assembly are not yet one automated pipeline.",
+  },
+  {
+    id: "true_video_generation",
+    name: "True AI video generation",
+    category: "creation",
+    status: "not_connected",
+    summary: "No verified video-generation provider is connected to the complete project pipeline.",
+    boundary: "Do not label a slideshow or drawn storyboard as true AI-generated video.",
+  },
+  {
+    id: "voice_audio",
+    name: "Voiceover and audio generation",
+    category: "creation",
+    status: "not_connected",
+    summary: "No verified text-to-speech or audio-generation pipeline is wired into the project workspace.",
+    boundary: "Narration, captions and sound cue sheets can be prepared as text, but audio files are not automatically produced.",
+  },
+  {
+    id: "browser_operator",
+    name: "Authorized browser operator",
+    category: "execution",
+    status: "not_connected",
+    summary: "No persistent paired browser executor is connected to Lumquo.",
+    boundary: "Lumquo cannot currently operate a user's browser, interact with logged-in websites or download assets autonomously.",
+  },
+  {
+    id: "game_engine_execution",
+    name: "Game-engine execution and testing",
+    category: "execution",
+    status: "not_connected",
+    summary: "No Roblox Studio, Unity or Godot runtime is connected to the task workspace.",
+    boundary: "Generated scripts require import and testing in the actual game engine before they can be called verified.",
+  },
+  {
+    id: "background_orchestration",
+    name: "Always-on orchestration",
+    category: "execution",
+    status: "not_connected",
+    summary: "No persistent scheduler is connected to the project task queue.",
+    boundary: "Queued work does not continue running after the active process or invocation ends.",
+  },
+];
+
+export function getCapabilitiesByCategory(category: CapabilityCategory): LumquoCapability[] {
+  return LUMQUO_CAPABILITIES.filter((capability) => capability.category === category);
+}
+
+export function getCapabilityCounts() {
+  return LUMQUO_CAPABILITIES.reduce(
+    (counts, capability) => {
+      counts[capability.status] += 1;
+      return counts;
+    },
+    { available: 0, limited: 0, not_connected: 0 },
+  );
+}
