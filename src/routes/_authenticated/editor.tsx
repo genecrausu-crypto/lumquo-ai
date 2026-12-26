@@ -140,7 +140,7 @@ function EditorPage() {
         };
         if (!response.ok) throw new Error(data.error ?? "Project assets could not be loaded.");
         const project = (data.projects ?? []).find((item) => item.id === projectId);
-        const script = typeof project?.metadata?.["short_script"] === "string" ? project.metadata.short_script : "";
+        const script = typeof project?.metadata?.["short_script"] === "string" ? project.metadata["short_script"] : "";
         const narrationByScene = splitShortScenes(script);
         const assets = latestSceneAssets((data.artifacts ?? [])
           .filter((artifact) => artifact.project_id === projectId && artifact.kind === "image" && artifact.signed_url));
