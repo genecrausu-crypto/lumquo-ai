@@ -11,6 +11,7 @@ const projectHistoryMigrationPath = "supabase/migrations/20261226190000_agent_pr
 const projectFileRestoreMigrationPath = "supabase/migrations/20261226200000_agent_project_file_restore.sql";
 const projectArchiveGuardMigrationPath = "supabase/migrations/20261226210000_agent_project_archive_guards.sql";
 const projectRequirementsDecisionMigrationPath = "supabase/migrations/20261226220000_agent_project_requirements_decisions.sql";
+const projectRequirementsDecisionMigrationPath = "supabase/migrations/20261226220000_agent_project_requirements_decisions.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -32,6 +33,7 @@ try {
   await sql.file(projectHistoryMigrationPath);
   await sql.file(projectFileRestoreMigrationPath);
   await sql.file(projectArchiveGuardMigrationPath);
+  await sql.file(projectRequirementsDecisionMigrationPath);
   await sql.file(projectRequirementsDecisionMigrationPath);
 
   const userId = randomUUID();
