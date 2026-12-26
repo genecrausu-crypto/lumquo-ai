@@ -9,6 +9,7 @@ const migrationPath = "supabase/migrations/20261225130000_create_shared_agent_wo
 const budgetMigrationPath = "supabase/migrations/20261225140000_agent_usage_budget.sql";
 const projectHistoryMigrationPath = "supabase/migrations/20261226190000_agent_project_history.sql";
 const projectFileRestoreMigrationPath = "supabase/migrations/20261226200000_agent_project_file_restore.sql";
+const projectArchiveGuardMigrationPath = "supabase/migrations/20261226210000_agent_project_archive_guards.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -29,6 +30,7 @@ try {
   await sql.file(budgetMigrationPath);
   await sql.file(projectHistoryMigrationPath);
   await sql.file(projectFileRestoreMigrationPath);
+  await sql.file(projectArchiveGuardMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -368,7 +370,139 @@ try {
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
 
-  console.log("Shared workspace, project-history, project-file restore and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, safe code-file paths, duplicate-path rejection, file versioning and restore, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
+  const archivedTaskId = randomUUID();
+  const archivedCodeTaskId = randomUUID();
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status)
+      VALUES (${archivedTaskId}, ${projectId}, ${userId}, 'Archived queued task', 'chatgpt', 'queued')
+    `;
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
+      VALUES (
+        ${archivedCodeTaskId}, ${projectId}, ${userId}, 'Archived code proposal', 'chatgpt', 'review',
+        '{"output_mode":"code"}'::jsonb,
+        '{"mode":"code","files":[{"path":"src/archive.ts","content":"export const archived = true;"}]}'::jsonb
+      )
+    `;
+    await tx`UPDATE public.agent_tasks SET lease_expires_at = now() - interval '1 second' WHERE id = ${lumquoTaskId}`;
+    await tx`UPDATE public.agent_projects SET status = 'archived' WHERE id = ${projectId}`;
+  });
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    const claim = await tx`SELECT * FROM public.claim_agent_task(${archivedTaskId}::uuid, 300)`;
+    if (claim.length !== 0) throw new Error("ChatGPT claimed a task from an archived project.");
+    const lumquoClaim = await tx`SELECT * FROM public.claim_lumquo_agent_task(${lumquoTaskId}::uuid, 300)`;
+    if (lumquoClaim.length !== 0) throw new Error("Lumquo claimed a task from an archived project.");
+  });
+
+  const assertArchivedMutationRejected = async (label: string, query: string, params: unknown[] = []) => {
+    let rejected = false;
+    try {
+      await sql.begin(async (tx) => {
+        await tx.unsafe("SET LOCAL ROLE authenticated");
+        await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+        await tx.unsafe(query, params);
+      });
+    } catch (error) {
+      rejected = error instanceof Error && error.message.includes("ARCHIVED_PROJECT_READ_ONLY");
+      if (!rejected) throw error;
+    }
+    if (!rejected) throw new Error("Archived project accepted a direct database mutation: " + label);
+  };
+
+  await assertArchivedMutationRejected(
+    "project description update",
+    "UPDATE public.agent_projects SET description = 'bypass' WHERE id = $1",
+    [projectId],
+  );
+  await assertArchivedMutationRejected(
+    "task insert",
+    "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to) VALUES ($1, $2, $3, 'bypass', 'chatgpt')",
+    [randomUUID(), projectId, userId],
+  );
+  await assertArchivedMutationRejected(
+    "task update",
+    "UPDATE public.agent_tasks SET priority = 5 WHERE id = $1",
+    [archivedTaskId],
+  );
+  await assertArchivedMutationRejected(
+    "dependency insert",
+    "INSERT INTO public.agent_task_dependencies (project_id, user_id, task_id, depends_on_task_id) VALUES ($1, $2, $3, $4)",
+    [projectId, userId, archivedTaskId, dependencyId],
+  );
+  await assertArchivedMutationRejected(
+    "artifact insert",
+    "INSERT INTO public.agent_artifacts (project_id, user_id, name, external_url) VALUES ($1, $2, 'bypass', 'https://example.com/archive-test')",
+    [projectId, userId],
+  );
+  await assertArchivedMutationRejected(
+    "project file insert",
+    "INSERT INTO public.agent_project_files (project_id, task_id, user_id, path, content, version) VALUES ($1, $2, $3, 'src/bypass.ts', 'export const bypass = true;', 1)",
+    [projectId, archivedTaskId, userId],
+  );
+  await assertArchivedMutationRejected(
+    "task event insert",
+    "INSERT INTO public.agent_task_events (project_id, task_id, user_id, actor, event_type, payload) VALUES ($1, $2, $3, 'human', 'reviewed', '{}'::jsonb)",
+    [projectId, archivedTaskId, userId],
+  );
+
+  let archivedCodeRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+      await tx`SELECT public.accept_agent_code_task(${archivedCodeTaskId}::uuid)`;
+    });
+  } catch (error) {
+    archivedCodeRejected = error instanceof Error && error.message.includes("ARCHIVED_PROJECT_READ_ONLY");
+    if (!archivedCodeRejected) throw error;
+  }
+  if (!archivedCodeRejected)
+    throw new Error("A code proposal was accepted after its project was archived.");
+
+  let archivedRestoreRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+      const source = await tx`
+        SELECT id FROM public.agent_project_files
+        WHERE project_id = ${projectId} AND path = 'src/main.ts'
+        ORDER BY version LIMIT 1
+      `;
+      await tx`SELECT public.restore_agent_project_file(${source[0].id}::uuid)`;
+    });
+  } catch (error) {
+    archivedRestoreRejected = error instanceof Error && error.message.includes("ARCHIVED_PROJECT_READ_ONLY");
+    if (!archivedRestoreRejected) throw error;
+  }
+  if (!archivedRestoreRejected)
+    throw new Error("A project file revision was restored after its project was archived.");
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`UPDATE public.agent_projects SET status = 'active' WHERE id = ${projectId}`;
+    await tx`UPDATE public.agent_projects SET description = 'Restored and editable' WHERE id = ${projectId}`;
+    const restored = await tx`
+      SELECT status, description FROM public.agent_projects WHERE id = ${projectId}
+    `;
+    if (restored[0]?.status !== "active" || restored[0]?.description !== "Restored and editable")
+      throw new Error("Restoring a project did not re-enable project edits.");
+    const lifecycle = await tx`
+      SELECT event_type FROM public.agent_project_events
+      WHERE project_id = ${projectId} ORDER BY created_at DESC LIMIT 2
+    `;
+    if (lifecycle.map((event) => event.event_type).join(",") !== "restored,archived")
+      throw new Error("Archive/restore lifecycle events were not recorded.");
+  });
+
+  console.log("Shared workspace, project-history, file restore, archive guards and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, safe code-file paths, file versioning, archived-project read-only triggers, blocked task claims/reviews/restores, restore-to-active, disabled budgets, idempotent reservations, daily caps, release and settlement.");
 } finally {
   await sql.end();
 }
