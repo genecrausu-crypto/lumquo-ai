@@ -654,11 +654,26 @@ function SharedWorkspace() {
     setBusy(true);
     setError("");
     try {
+      const structuredContext = [
+        projectRequirements.length
+          ? "STRUCTURED REQUIREMENTS:\\n" + projectRequirements.map((requirement) =>
+              "[" + requirement.priority.toUpperCase() + " / " + requirement.status.toUpperCase() + "] " +
+              requirement.title + ": " + requirement.description +
+              (requirement.acceptance_criteria.length ? "\\nAcceptance: " + requirement.acceptance_criteria.join("; ") : "")
+            ).join("\\n")
+          : "",
+        projectDecisions.length
+          ? "PROJECT DECISION LOG:\\n" + projectDecisions.map((decision) =>
+              decision.title + ": " + decision.decision +
+              (decision.rationale ? "\\nRationale: " + decision.rationale : "")
+            ).join("\\n")
+          : "",
+      ].filter(Boolean).join("\\n\\n");
       await callApi("POST", {
         action: "create_task",
         project_id: selectedProjectId,
         title: taskTitle.trim(),
-        description: taskDescription.trim(),
+        description: [taskDescription.trim(), structuredContext].filter(Boolean).join("\\n\\n"),
         assigned_to: assignee,
         specialist_role: specialistRole,
         priority: Number(priority),
