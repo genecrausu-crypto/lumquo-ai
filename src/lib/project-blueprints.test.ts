@@ -38,9 +38,13 @@ describe("project blueprints", () => {
     expect(tasks.every((task) => task.description.includes(brief))).toBe(true);
   });
 
-  it("marks code-generation work as code proposals and keeps engine playtesting human-owned", () => {
+  it("routes code proposals to ChatGPT for review instead of the paused paid worker", () => {
+    for (const id of ["game_project", "website_app"] as const) {
+      const codeTasks = instantiateProjectBlueprint(id).filter((task) => task.output_mode === "code");
+      expect(codeTasks.length).toBeGreaterThan(0);
+      expect(codeTasks.every((task) => task.assigned_to === "chatgpt" && task.specialist_role === "coder")).toBe(true);
+    }
     const game = instantiateProjectBlueprint("game_project");
-    expect(game.some((task) => task.assigned_to === "lumquo" && task.output_mode === "code")).toBe(true);
     expect(game.some((task) => task.title.toLowerCase().includes("test") && task.assigned_to === "human")).toBe(true);
   });
 
