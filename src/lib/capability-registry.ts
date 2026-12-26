@@ -92,6 +92,14 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     boundary: "This is not true AI-generated footage. Voiceover, scene image generation and final Short assembly are not yet one automated pipeline.",
   },
   {
+    id: "video_provider_catalog",
+    name: "Video provider options",
+    category: "creation",
+    status: "limited",
+    summary: "Track manual, local and cloud video-generation routes with their real connection and hardware requirements.",
+    boundary: "The provider catalogue is informational only. No video API is connected or enabled; paid providers remain disabled until the owner explicitly approves costs. The current 4 GB Radeon RX 580 is not suitable for the supported LTX Desktop route.",
+  },
+  {
     id: "true_video_generation",
     name: "True AI video generation",
     category: "creation",
