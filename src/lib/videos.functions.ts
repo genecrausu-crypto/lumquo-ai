@@ -167,8 +167,9 @@ export const createVideo = createServerFn({ method: "POST" })
 
     if (data.projectId) {
       const { data: project, error: projectError } = await supabase.from("agent_projects")
-        .select("id").eq("id", data.projectId).eq("user_id", userId).maybeSingle();
+        .select("id,status").eq("id", data.projectId).eq("user_id", userId).maybeSingle();
       if (projectError || !project) return { ok: false, error: "The selected project could not be found." };
+      if (project.status !== "active") return { ok: false, error: "Archived projects are read-only. Restore this project before creating a storyboard." };
     }
 
     const scenes = parseScript(data.script);
