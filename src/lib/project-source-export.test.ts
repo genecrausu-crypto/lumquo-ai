@@ -37,7 +37,7 @@ describe("project source ZIP export", () => {
       ],
     });
 
-    const bytes = new Uint8Array(await archive.blob.arrayBuffer());
+    const bytes = archive.bytes;
     const entries = readLocalEntries(bytes);
     expect(archive.filename).toBe("roblox-forest-survival-source.zip");
     expect(archive.fileCount).toBe(2);

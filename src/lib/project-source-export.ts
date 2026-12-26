@@ -84,7 +84,7 @@ export function createProjectSourceZip(input: {
   projectId: string;
   files: ProjectSourceFile[];
   exportedAt?: string;
-}): { filename: string; blob: Blob; fileCount: number; totalBytes: number } {
+}): { filename: string; blob: Blob; bytes: Uint8Array; fileCount: number; totalBytes: number } {
   const currentFiles = input.files.filter((file) => file.is_current);
   if (!currentFiles.length) throw new Error("There are no current project source files to export.");
   if (currentFiles.length > MAX_PROJECT_SOURCE_FILES) {
@@ -213,6 +213,7 @@ export function createProjectSourceZip(input: {
   return {
     filename: projectExportSlug(input.projectTitle) + "-source.zip",
     blob: new Blob([bytes.buffer as ArrayBuffer], { type: "application/zip" }),
+    bytes,
     fileCount: currentFiles.length,
     totalBytes,
   };
