@@ -10,6 +10,7 @@ export type BlueprintStep = {
   title: string;
   description: string;
   assigned_to: BlueprintAssignee;
+  specialist_role: BlueprintSpecialistRole;
   priority: number;
   output_mode: BlueprintOutputMode;
   dependsOn: number[];
