@@ -58,6 +58,13 @@
 - [x] Create ordered task graphs with explicit dependencies from the Collaboration workspace.
 - [x] Carry the saved project brief into each generated task so collaborators share the same starting context.
 - [x] Keep blueprint creation free of provider calls; creating a plan only writes project tasks and dependencies.
+- [x] Add editable project memory for briefs, target platform, style, success criteria, constraints and Shorts scripts.
+- [x] Inject selected project memory into authenticated project chats and project image generation.
+- [x] Add versioned project artifact references and private image storage previews.
+- [x] Generate individual, versioned scene visuals from the Short Factory using the normal photo allowance.
+- [x] Hand project images to the local browser editor as photo clips.
+- [x] Add a clearly labelled drawn storyboard draft handoff to Video Studio.
+- [x] Show task progress, prerequisites and honest capability availability in the workspace.
 - [ ] Add persistent project style guides, structured requirements and editable project memory.
 - [ ] Add artifact library with version history for scripts, images, audio, video, builds and project documents.
 - [ ] Connect model/tool capability registry and truthful availability states to task assignment.
