@@ -51,6 +51,8 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/lumquo_test
       - name: Type-check Supabase MCP Edge Function
         run: deno check --config supabase/functions/mcp/deno.json --no-lock supabase/functions/mcp/index.ts
+      - name: Format TypeScript with Prettier
+        run: bun x prettier --write "src/**/*.{ts,tsx}" "scripts/**/*.ts"
       - name: Lint (existing migration baseline is non-blocking)
         run: bun run lint
         continue-on-error: true
