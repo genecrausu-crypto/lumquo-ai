@@ -51,3 +51,25 @@
 - [ ] Stronger video script and editor text restrictions.
 - [ ] Saved Lumquo videos panel with editable drawn scenes, trimming, ordering and export.
 - [ ] Tests and browser checks.
+
+# Unified project engine — current implementation
+
+- [x] Add project blueprints for YouTube Shorts, game development, website/app projects and general projects.
+- [x] Create ordered task graphs with explicit dependencies from the Collaboration workspace.
+- [x] Carry the saved project brief into each generated task so collaborators share the same starting context.
+- [x] Keep blueprint creation free of provider calls; creating a plan only writes project tasks and dependencies.
+- [ ] Add persistent project style guides, structured requirements and editable project memory.
+- [ ] Add artifact library with version history for scripts, images, audio, video, builds and project documents.
+- [ ] Connect model/tool capability registry and truthful availability states to task assignment.
+- [ ] Connect a guarded orchestrator that can plan, delegate, monitor dependencies and reconcile results.
+- [ ] Complete an integrated YouTube Shorts pipeline: research, script, storyboard, image assets, voice, captions, render, thumbnail and export.
+- [ ] Complete a game-project pipeline: design brief, architecture, code proposals, asset workflow, engine execution, testing and release preparation.
+- [ ] Implement permission-scoped browser operation with approval checkpoints.
+- [ ] Complete bidirectional Lumquo ↔ ChatGPT collaboration, including task invocation, artifacts and review.
+- [ ] Add automated end-to-end checks for the supported workflows and capability boundaries.
+
+## Execution boundaries
+
+- Paid Lumquo task execution remains disabled until cost estimation and usage reservations are configured and explicitly approved.
+- Browser operation, real video rendering, voice generation and game-engine execution must remain marked unavailable until their integrations are actually connected and verified.
+- Production database changes and publishing remain owner-approved actions.
