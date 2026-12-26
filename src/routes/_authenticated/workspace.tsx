@@ -450,6 +450,7 @@ function SharedWorkspace() {
           assigned_to: step.assigned_to,
           priority: step.priority,
           output_mode: step.output_mode,
+          specialist_role: step.specialist_role,
           confirmed: true,
         });
         const task = (response as unknown as { task?: Task }).task;
@@ -885,7 +886,7 @@ function SharedWorkspace() {
                         </p>
                       )}
                       <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
-                        ChatGPT tasks wait until its MCP client is invoked. Lumquo code tasks remain proposals, and the paid worker is paused. Human-owned steps identify work that still needs a connected tool or your action.
+                        Specialist labels (researcher, writer, designer, coder, QA and others) organize the work; they are not separate running agents yet. ChatGPT tasks require an active MCP invocation. Lumquo's paid worker is paused, and human-owned steps still need a connected tool or your action.
                       </p>
                     </div>
                     <form onSubmit={submitTask} className="mt-6 grid gap-3 border-t border-border pt-5 md:grid-cols-2">
@@ -1107,6 +1108,11 @@ function SharedWorkspace() {
                               {task.assigned_to === "lumquo" ? <AIAvatar modelId="lumquo-1" className="size-4" /> : task.assigned_to === "chatgpt" ? <AIAvatar modelId="astra-6-3" className="size-4" /> : <Bot className="size-3" />}
                               {task.assigned_to === "human" ? "Me" : task.assigned_to}
                             </span>
+                            {typeof task.input?.specialist_role === "string" && (
+                              <span className="rounded-full border border-border px-2 py-0.5 text-[10px] capitalize">
+                                {task.input.specialist_role.replaceAll("_", " ")} role
+                              </span>
+                            )}
                             <span className="inline-flex items-center gap-1"><Clock3 className="size-3" /> Priority {task.priority}</span>
                             <span>Updated {new Date(task.updated_at).toLocaleString()}</span>
                           </div>
