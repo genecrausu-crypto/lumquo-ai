@@ -33,6 +33,7 @@ function HomePage() {
         void navigate({
           to: "/chat/$threadId",
           params: { threadId: crypto.randomUUID() },
+          search: { projectId: undefined },
           replace: true,
         });
     });
