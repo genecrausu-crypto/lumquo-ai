@@ -389,6 +389,13 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
         const hasVideo = turns.some((turn) => turn.media.some((item) => item.kind === "video"));
+        const selectedChatModel = resolveChatModel(input.model);
+        if (selectedChatModel.freeOnly && (input.editPhoto || hasVideo)) {
+          return Response.json(
+            { error: "Free Models supports chat and image understanding only. Choose another model for video analysis or photo editing; Lumquo will not switch to a paid model automatically." },
+            { status: 400 },
+          );
+        }
         const fileParts: StoredFilePart[] = attached.map((row) => ({
           type: "file",
           uploadId: row.id,
@@ -517,7 +524,7 @@ export const Route = createFileRoute("/api/chat")({
                   }
                 } catch (error) {
                   // Retry unaffordable requests on Muso and report the model that answered.
-                  if (!(error instanceof OpenRouterError) || error.code !== "payment_required" || selectedModel.id === "muso" || hasVideo) {
+                  if (!(error instanceof OpenRouterError) || error.code !== "payment_required" || selectedModel.id === "muso" || selectedModel.freeOnly || hasVideo) {
                     throw error;
                   }
                   const fallbackModel = resolveChatModel("muso");

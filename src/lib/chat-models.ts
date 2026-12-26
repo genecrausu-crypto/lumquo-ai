@@ -1,5 +1,15 @@
 export const CHAT_MODELS = [
   {
+    id: "openrouter-free",
+    label: "Free Models",
+    description: "Free-only OpenRouter router · $0 model inference · rate-limited · no paid fallback",
+    provider: "OpenRouter",
+    avatar: "muso",
+    model: "openrouter/free",
+    cost: "free",
+    freeOnly: true,
+  },
+  {
     id: "muso",
     label: "Muso",
     description: "Fast everyday chat",
@@ -7,6 +17,7 @@ export const CHAT_MODELS = [
     avatar: "muso",
     model: "meta/muse-glimmer-1.5",
     cost: "low",
+    freeOnly: false,
   },
   {
     id: "lumquo-1",
@@ -16,6 +27,7 @@ export const CHAT_MODELS = [
     avatar: "lumquo",
     model: "openai/gpt-6-astra",
     cost: "high",
+    freeOnly: false,
   },
   {
     id: "astra-6-3",
@@ -25,6 +37,7 @@ export const CHAT_MODELS = [
     avatar: "openai",
     model: "openai/gpt-6.3-astra",
     cost: "high",
+    freeOnly: false,
   },
 ] as const;
 
