@@ -5,6 +5,7 @@ import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workfl
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
+import { getProjectTaskReadiness } from "@/lib/project-task-readiness";
 import { groupProjectArtifacts } from "@/lib/project-artifacts";
 import { createProjectSourceZip } from "@/lib/project-source-export";
 import { collectAvailableShortSceneVisuals, createShortFactoryPackageZip } from "@/lib/short-factory-package";
@@ -1903,6 +1904,7 @@ function SharedWorkspace() {
                         .map((dependency) => projectTasks.find((item) => item.id === dependency.depends_on_task_id))
                         .filter((item): item is Task => Boolean(item));
                       const unresolved = prerequisites.filter((item) => item.status !== "completed");
+                      const readiness = getProjectTaskReadiness(task, projectTasks, projectDependencies);
                       return (
                         <article key={task.id} className="rounded-xl border border-border bg-background/60 p-4">
                           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1910,8 +1912,14 @@ function SharedWorkspace() {
                               <h3 className="text-sm font-semibold">{task.title}</h3>
                               {task.description && <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{task.description}</p>}
                             </div>
-                            <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-medium capitalize text-muted-foreground">{statusLabel(task.status)}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-medium capitalize text-muted-foreground">{statusLabel(task.status)}</span>
+                              <span className="shrink-0 rounded-full border border-border px-2.5 py-1 text-[10px] font-medium capitalize text-muted-foreground" title={readiness.explanation}>{readiness.label}</span>
+                            </div>
                           </div>
+                          {readiness.explanation && (
+                            <p className="mt-2 text-[11px] leading-5 text-muted-foreground">{readiness.explanation}</p>
+                          )}
                           {prerequisites.length > 0 && (
                             <div className="mt-3 rounded-lg border border-border bg-card/70 px-3 py-2">
                               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
