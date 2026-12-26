@@ -1,3 +1,4 @@
+import { Sandbox } from "@vercel/sandbox";
 import {
   reserveAgentSandboxUsage,
   settleAgentSandboxUsage,
@@ -74,19 +75,8 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
   const validation = validateSandboxFiles(files);
   if (!validation.ok) throw new Error("Sandbox input rejected: " + validation.reason);
 
-  // Variable-based import keeps the SDK optional during the disabled rollout.
-  // Install @vercel/sandbox and regenerate bun.lock before enabling this runner.
-  const sdkPackage = "@vercel/sandbox";
-  let sdk: { Sandbox?: { create(options: Record<string, unknown>): Promise<any> } };
-  try {
-    sdk = await import(sdkPackage) as typeof sdk;
-  } catch {
-    throw new Error("Vercel Sandbox SDK is not installed. The coding runner remains unavailable.");
-  }
-  if (!sdk.Sandbox) throw new Error("Vercel Sandbox SDK did not expose Sandbox.");
-
   const startedAt = Date.now();
-  const sandbox = await sdk.Sandbox.create({
+  const sandbox = await Sandbox.create({
     resources: { vcpus: SANDBOX_RUNNER_CONFIG.vcpus },
     timeout: SANDBOX_RUNNER_CONFIG.timeoutMs,
     region: SANDBOX_RUNNER_CONFIG.region,
@@ -95,7 +85,6 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
     ports: [],
   });
 
-  const sessionHandle = sandbox.currentSession();
   const checks: SandboxCheckResult[] = [];
   const skipped: string[] = [];
   let provisionedDurationMs: number | null = null;
@@ -142,7 +131,8 @@ export async function runSandboxStaticChecks(files: SandboxInputFile[]): Promise
     try {
       const stopped = await sandbox.stop();
       activeCpuDurationMs = typeof stopped?.activeCpuDurationMs === "number" ? stopped.activeCpuDurationMs : null;
-      provisionedDurationMs = typeof sessionHandle?.duration === "number" ? sessionHandle.duration : null;
+      const finalSession = sandbox.currentSession();
+      provisionedDurationMs = typeof finalSession?.duration === "number" ? finalSession.duration : null;
       const ingress = stopped?.networkTransfer?.ingress;
       const egress = stopped?.networkTransfer?.egress;
       networkTransferBytes = typeof ingress === "number" && typeof egress === "number"
@@ -179,14 +169,6 @@ export async function runBudgetedSandboxStaticChecks(input: {
 }): Promise<SandboxRunResult> {
   const validation = validateSandboxFiles(input.files);
   if (!validation.ok) throw new Error("Sandbox input rejected: " + validation.reason);
-
-  // Fail before reserving budget if the SDK is not installed.
-  const sdkPackage = "@vercel/sandbox";
-  try {
-    await import(sdkPackage);
-  } catch {
-    throw new Error("Vercel Sandbox SDK is not installed. The coding runner remains unavailable.");
-  }
 
   const reservation = await reserveAgentSandboxUsage({
     userId: input.userId,
