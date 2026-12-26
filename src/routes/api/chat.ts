@@ -26,9 +26,12 @@ const requestSchema = z
     text: z.string().trim().max(16_000),
     attachments: z.array(z.string().uuid()).max(MAX_ATTACHMENTS_PER_MESSAGE).default([]),
     editPhoto: z.boolean().default(false),
+    codeMode: z.boolean().default(false),
     model: z.string().optional(),
   })
   .refine((value) => value.text.length > 0 || value.attachments.length > 0);
+
+const CODE_MODE_INSTRUCTIONS = `You are now in Lumquo Code Mode. Help the user design, write, understand, debug, and improve legitimate software. For game development, you may create gameplay scripts, mechanics, UI, tools, NPC logic, save systems, and other ordinary game code for platforms such as Roblox Lua, Unity C#, Unreal C++/Blueprint guidance, Godot GDScript, and web games. Prefer complete, usable code over fragments when the request is clear. For multi-file work, label every file with its path and provide each file in its own fenced code block with the correct language. Explain where each file belongs, required setup, dependencies, and how to test it. If a key platform or engine version is missing, make a reasonable clearly stated assumption or ask one focused question when the answer would otherwise be misleading. Review supplied code for bugs and explain fixes. Do not claim code was run, tested, installed, or connected to an engine unless an available tool actually performed that action. Do not provide game cheats, exploit scripts, executors, injected code, anti-cheat bypasses, unauthorized access, server tampering, or scripts intended to gain unfair advantages in someone else's game. For ambiguous requests, interpret them as legitimate development and clarify the intended platform or use. Keep the tone practical and collaborative.`;
 
 type Media = { kind: UploadKind; url: string };
 type Turn = { role: "user" | "assistant"; text: string; media: Media[] };
@@ -428,7 +431,7 @@ export const Route = createFileRoute("/api/chat")({
                 }
                 for await (const delta of streamOpenRouterChat({
                   model,
-                  messages: toOpenRouterMessages(instructions, turns),
+                  messages: toOpenRouterMessages(input.codeMode ? `${instructions}\n\n${CODE_MODE_INSTRUCTIONS}` : instructions, turns),
                   maxOutputTokens: planConfig.maxOutputTokens,
                   reasoningEffort: planConfig.reasoningEffort,
                   signal: request.signal,
