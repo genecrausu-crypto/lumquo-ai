@@ -15,6 +15,75 @@ const IMAGE_TYPES: Record<string, string> = {
   "image/webp": "webp",
 };
 
+export type ShortSceneVisualSource = {
+  sceneIndex: number;
+  url: string;
+  contentType?: string | null;
+};
+
+export type ShortSceneVisualDownloadResult = {
+  visuals: ShortSceneVisual[];
+  unavailableSceneIndexes: number[];
+};
+
+/**
+ * Downloads only already-saved scene images. A stale/failed asset is reported
+ * as missing instead of preventing the script and caption package from exporting.
+ */
+export async function collectAvailableShortSceneVisuals(
+  sources: ShortSceneVisualSource[],
+  fetcher: (url: string) => Promise<Response> = (url) => fetch(url),
+  maxBytes = SHORT_PACKAGE_MAX_BYTES,
+): Promise<ShortSceneVisualDownloadResult> {
+  const seenScenes = new Set<number>();
+  const unavailableSceneIndexes: number[] = [];
+  const visuals: ShortSceneVisual[] = [];
+  let totalBytes = 0;
+
+  for (const source of sources) {
+    if (!Number.isInteger(source.sceneIndex) || source.sceneIndex < 1 || source.sceneIndex > 100) {
+      throw new Error("A saved image is mapped to an invalid scene number.");
+    }
+    if (seenScenes.has(source.sceneIndex)) {
+      throw new Error("A Short package cannot download two images for the same scene.");
+    }
+    seenScenes.add(source.sceneIndex);
+
+    try {
+      if (!source.url) {
+        unavailableSceneIndexes.push(source.sceneIndex);
+        continue;
+      }
+
+      const response = await fetcher(source.url);
+      if (!response.ok) {
+        unavailableSceneIndexes.push(source.sceneIndex);
+        continue;
+      }
+
+      const contentType = (source.contentType || response.headers.get("content-type") || "")
+        .split(";")[0]?.trim().toLowerCase() ?? "";
+      if (!IMAGE_TYPES[contentType]) {
+        unavailableSceneIndexes.push(source.sceneIndex);
+        continue;
+      }
+
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (!bytes.byteLength || totalBytes + bytes.byteLength > maxBytes) {
+        unavailableSceneIndexes.push(source.sceneIndex);
+        continue;
+      }
+
+      totalBytes += bytes.byteLength;
+      visuals.push({ sceneIndex: source.sceneIndex, contentType, bytes });
+    } catch {
+      unavailableSceneIndexes.push(source.sceneIndex);
+    }
+  }
+
+  return { visuals, unavailableSceneIndexes };
+}
+
 export function createShortFactoryPackageZip(input: {
   projectTitle: string;
   projectId: string;

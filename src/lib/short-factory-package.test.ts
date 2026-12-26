@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createShortFactoryPackageZip } from "@/lib/short-factory-package";
+import { collectAvailableShortSceneVisuals, createShortFactoryPackageZip } from "@/lib/short-factory-package";
 
 function readLocalEntries(bytes: Uint8Array): Map<string, Uint8Array> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -81,5 +81,56 @@ describe("YouTube Short Factory package", () => {
       ...base,
       visuals: [{ sceneIndex: 1, contentType: "image/gif", bytes: new Uint8Array([1]) }],
     })).toThrow("unsupported image format");
+  });
+});
+
+describe("saved scene visual downloads", () => {
+  it("keeps a package export working when an image link is stale or unreachable", async () => {
+    const result = await collectAvailableShortSceneVisuals([
+      { sceneIndex: 1, url: "https://example.test/one.png", contentType: "image/png" },
+      { sceneIndex: 2, url: "https://example.test/two.png", contentType: "image/jpeg" },
+      { sceneIndex: 3, url: "https://example.test/three.gif", contentType: "image/gif" },
+    ], async (url) => {
+      if (url.endsWith("two.png")) throw new Error("expired signed URL");
+      return {
+        ok: true,
+        headers: { get: () => "image/png" },
+        arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+      } as Response;
+    });
+
+    expect(result.visuals.map((visual) => visual.sceneIndex)).toEqual([1]);
+    expect(result.unavailableSceneIndexes).toEqual([2, 3]);
+
+    const archive = createShortFactoryPackageZip({
+      projectTitle: "Partial visual package",
+      projectId: "project-4",
+      script: "Scene one\\nScene two\\nScene three",
+      visualStyle: "illustrated",
+      visuals: result.visuals,
+    });
+    expect(archive.visualCount).toBe(1);
+    expect(archive.missingSceneIndexes).toEqual([2, 3]);
+  });
+
+  it("skips an image that would exceed the remaining package image budget", async () => {
+    const result = await collectAvailableShortSceneVisuals([
+      { sceneIndex: 1, url: "https://example.test/one.png", contentType: "image/png" },
+      { sceneIndex: 2, url: "https://example.test/two.png", contentType: "image/png" },
+    ], async () => ({
+      ok: true,
+      headers: { get: () => "image/png" },
+      arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+    } as Response), 4);
+
+    expect(result.visuals.map((visual) => visual.sceneIndex)).toEqual([1]);
+    expect(result.unavailableSceneIndexes).toEqual([2]);
+  });
+
+  it("rejects duplicated scene sources instead of silently choosing one", async () => {
+    await expect(collectAvailableShortSceneVisuals([
+      { sceneIndex: 1, url: "https://example.test/one.png" },
+      { sceneIndex: 1, url: "https://example.test/duplicate.png" },
+    ])).rejects.toThrow("two images");
   });
 });

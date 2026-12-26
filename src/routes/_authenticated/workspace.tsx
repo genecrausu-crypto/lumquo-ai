@@ -7,7 +7,7 @@ import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
 import { groupProjectArtifacts } from "@/lib/project-artifacts";
 import { createProjectSourceZip } from "@/lib/project-source-export";
-import { createShortFactoryPackageZip } from "@/lib/short-factory-package";
+import { collectAvailableShortSceneVisuals, createShortFactoryPackageZip } from "@/lib/short-factory-package";
 import { PROJECT_ARTIFACT_UPLOAD_ACCEPT } from "@/lib/project-artifact-upload";
 import {
   prepareProjectArtifactUpload,
@@ -860,22 +860,13 @@ function SharedWorkspace() {
           .map((artifact) => ({ ...artifact, metadata: artifact.metadata })),
       ).filter(({ asset, sceneIndex }) => sceneIndex <= scenes.length && Boolean(asset.signed_url));
 
-      const visuals: Array<{ sceneIndex: number; contentType: string; bytes: Uint8Array }> = [];
-      let totalVisualBytes = 0;
-      for (const { asset, sceneIndex } of sceneAssets) {
-        const response = await fetch(asset.signed_url!);
-        if (!response.ok) throw new Error("Scene " + sceneIndex + " image could not be downloaded. Refresh the project and try again.");
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        totalVisualBytes += bytes.byteLength;
-        if (totalVisualBytes > 30 * 1024 * 1024) {
-          throw new Error("The saved scene images exceed the 30 MB Short package limit.");
-        }
-        visuals.push({
+      const { visuals } = await collectAvailableShortSceneVisuals(
+        sceneAssets.map(({ asset, sceneIndex }) => ({
           sceneIndex,
-          contentType: asset.media_type || response.headers.get("content-type") || "application/octet-stream",
-          bytes,
-        });
-      }
+          url: asset.signed_url!,
+          contentType: asset.media_type,
+        })),
+      );
 
       const archive = createShortFactoryPackageZip({
         projectTitle: selectedProject.title,
@@ -887,7 +878,11 @@ function SharedWorkspace() {
       });
       await deliverFile(archive.blob, archive.filename);
       if (archive.missingSceneIndexes.length) {
-        setError("Short package exported with " + archive.visualCount + " saved visuals. Missing scene visuals: " + archive.missingSceneIndexes.join(", ") + ".");
+        setError(
+          "Short package exported with " + archive.visualCount +
+          " available visuals. Missing or unavailable scene visuals: " +
+          archive.missingSceneIndexes.join(", ") + ".",
+        );
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The Short Factory package could not be exported.");
