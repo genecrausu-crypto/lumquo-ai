@@ -239,15 +239,15 @@ try {
       await sql.begin(async (tx) => {
         await tx.unsafe("SET LOCAL ROLE authenticated");
         await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
-        const output = JSON.stringify({
+        const output = {
           mode: "code",
           files: [{ path: invalidPath, content: "export const unsafe = true;" }],
-        });
+        };
         await tx`
           INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
           VALUES (
             ${invalidTaskId}, ${projectId}, ${userId}, ${"Reject unsafe path " + index}, 'chatgpt', 'review',
-            '{"output_mode":"code"}'::jsonb, ${output}::jsonb
+            '{"output_mode":"code"}'::jsonb, ${tx.json(output)}
           )
         `;
         await tx`SELECT public.accept_agent_code_task(${invalidTaskId}::uuid)`;
@@ -265,18 +265,18 @@ try {
     await sql.begin(async (tx) => {
       await tx.unsafe("SET LOCAL ROLE authenticated");
       await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
-      const output = JSON.stringify({
+      const output = {
         mode: "code",
         files: [
           { path: "src/Main.ts", content: "export const first = true;" },
           { path: "src/main.ts", content: "export const second = true;" },
         ],
-      });
+      };
       await tx`
         INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
         VALUES (
           ${duplicatePathTaskId}, ${projectId}, ${userId}, 'Reject duplicate paths', 'chatgpt', 'review',
-          '{"output_mode":"code"}'::jsonb, ${output}::jsonb
+          '{"output_mode":"code"}'::jsonb, ${tx.json(output)}
         )
       `;
       await tx`SELECT public.accept_agent_code_task(${duplicatePathTaskId}::uuid)`;
