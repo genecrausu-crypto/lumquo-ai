@@ -12,6 +12,12 @@ type Project = {
   title: string;
   description: string;
   status: "active" | "archived";
+  metadata?: {
+    style_guide?: string;
+    target_platform?: string;
+    success_criteria?: string;
+    constraints?: string;
+  };
   created_at: string;
   updated_at: string;
 };
@@ -31,7 +37,7 @@ type Task = {
 };
 
 type ProjectFile = { id: string; project_id: string; task_id: string; path: string; content: string; version: number; created_at: string };
-type WorkspaceData = { projects: Project[]; tasks: Task[]; files: ProjectFile[] };
+type WorkspaceData = { projects: Project[]; tasks: Task[]; files: ProjectFile[]; project?: Project };
 
 export const Route = createFileRoute("/_authenticated/workspace")({
   head: () => ({ meta: [{ title: "Studio workspace — Lumquo AI" }] }),
@@ -49,6 +55,12 @@ function SharedWorkspace() {
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [projectTitle, setProjectTitle] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
+  const [memoryBrief, setMemoryBrief] = useState("");
+  const [memoryStyleGuide, setMemoryStyleGuide] = useState("");
+  const [memoryTargetPlatform, setMemoryTargetPlatform] = useState("");
+  const [memorySuccessCriteria, setMemorySuccessCriteria] = useState("");
+  const [memoryConstraints, setMemoryConstraints] = useState("");
+  const [memorySaved, setMemorySaved] = useState(false);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [assignee, setAssignee] = useState("lumquo");
@@ -115,6 +127,46 @@ function SharedWorkspace() {
     () => files.filter((file) => file.project_id === selectedProjectId),
     [files, selectedProjectId],
   );
+
+  useEffect(() => {
+    setMemoryBrief(selectedProject?.description ?? "");
+    setMemoryStyleGuide(selectedProject?.metadata?.style_guide ?? "");
+    setMemoryTargetPlatform(selectedProject?.metadata?.target_platform ?? "");
+    setMemorySuccessCriteria(selectedProject?.metadata?.success_criteria ?? "");
+    setMemoryConstraints(selectedProject?.metadata?.constraints ?? "");
+    setMemorySaved(false);
+  }, [selectedProject]);
+
+  async function saveProjectMemory() {
+    if (!selectedProject) return;
+    setBusy(true);
+    setError("");
+    setMemorySaved(false);
+    try {
+      const result = await callApi("POST", {
+        action: "update_project",
+        project_id: selectedProject.id,
+        description: memoryBrief,
+        metadata: {
+          style_guide: memoryStyleGuide,
+          target_platform: memoryTargetPlatform,
+          success_criteria: memorySuccessCriteria,
+          constraints: memoryConstraints,
+        },
+        confirmed: true,
+      });
+      if (result.project) {
+        setProjects((current) => current.map((project) =>
+          project.id === result.project?.id ? result.project as Project : project,
+        ));
+      }
+      setMemorySaved(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Project memory could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submitProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -381,6 +433,56 @@ function SharedWorkspace() {
                       </div>
                       <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] text-muted-foreground">{projectTasks.length} tasks</span>
                     </div>
+                    <section className="mt-6 rounded-xl border border-border p-4">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm font-semibold">Project memory</h3>
+                          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                            Shared context that stays with this project across task and model handoffs.
+                          </p>
+                        </div>
+                        {memorySaved && <span role="status" className="text-[11px] font-medium text-primary">Saved</span>}
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <label className="md:col-span-2">
+                          <span className="mb-1.5 block text-xs font-medium">Project brief</span>
+                          <textarea value={memoryBrief} onChange={(event) => { setMemoryBrief(event.target.value); setMemorySaved(false); }}
+                            maxLength={8000} rows={3} placeholder="What are we creating, and what should the finished result achieve?"
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                        </label>
+                        <label>
+                          <span className="mb-1.5 block text-xs font-medium">Target platform / engine</span>
+                          <input value={memoryTargetPlatform} onChange={(event) => { setMemoryTargetPlatform(event.target.value); setMemorySaved(false); }}
+                            maxLength={200} placeholder="e.g. Roblox / Luau, YouTube Shorts, web"
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary" />
+                        </label>
+                        <label>
+                          <span className="mb-1.5 block text-xs font-medium">Visual style guide</span>
+                          <textarea value={memoryStyleGuide} onChange={(event) => { setMemoryStyleGuide(event.target.value); setMemorySaved(false); }}
+                            maxLength={8000} rows={2} placeholder="Colors, tone, references, character consistency…"
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                        </label>
+                        <label>
+                          <span className="mb-1.5 block text-xs font-medium">Success criteria</span>
+                          <textarea value={memorySuccessCriteria} onChange={(event) => { setMemorySuccessCriteria(event.target.value); setMemorySaved(false); }}
+                            maxLength={4000} rows={2} placeholder="How will we know the project is finished?"
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                        </label>
+                        <label>
+                          <span className="mb-1.5 block text-xs font-medium">Constraints and decisions</span>
+                          <textarea value={memoryConstraints} onChange={(event) => { setMemoryConstraints(event.target.value); setMemorySaved(false); }}
+                            maxLength={4000} rows={2} placeholder="Budget, scope, technical limits, decisions not to change…"
+                            className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs leading-5 outline-none focus:border-primary" />
+                        </label>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[10px] text-muted-foreground">Saved to the project record; no provider call is made.</p>
+                        <button type="button" onClick={() => void saveProjectMemory()} disabled={busy || loading}
+                          className="rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50">
+                          Save project memory
+                        </button>
+                      </div>
+                    </section>
                     <div className="mt-6 rounded-xl border border-primary/20 bg-primary/5 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
