@@ -1180,6 +1180,7 @@ function SharedWorkspace() {
                     <div className="space-y-2">
                       {projectFilePaths.map(({ path, versions }) => {
                         const currentVersion = versions.find((file) => file.is_current);
+                        const compareFile = versions.find((file) => file.id === compareFileRevisionId);
                         return (
                           <details key={path} className="overflow-hidden rounded-lg border border-border">
                             <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
@@ -1200,6 +1201,16 @@ function SharedWorkspace() {
                                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2">
                                     <span className="text-[10px] text-muted-foreground">Saved {new Date(file.created_at).toLocaleString()}</span>
                                     <div className="flex items-center gap-3">
+                                      {!file.is_current && currentVersion && (
+                                        <button type="button" disabled={busy || restoringFileId !== null}
+                                          onClick={() => setCompareFileRevisionId(
+                                            compareFileRevisionId === file.id ? null : file.id,
+                                          )}
+                                          aria-pressed={compareFileRevisionId === file.id}
+                                          className="text-[10px] font-semibold text-muted-foreground hover:text-primary disabled:opacity-50">
+                                          {compareFileRevisionId === file.id ? "Hide comparison" : "Compare with current"}
+                                        </button>
+                                      )}
                                       {!file.is_current && (
                                         <button type="button" disabled={busy || restoringFileId !== null}
                                           onClick={() => void restoreProjectFile(file)}
@@ -1214,6 +1225,30 @@ function SharedWorkspace() {
                                   <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
                                 </details>
                               ))}
+                              {compareFile && currentVersion && (
+                                <section className="rounded-lg border border-primary/20 bg-primary/[0.03] p-3">
+                                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <p className="text-xs font-semibold">Revision comparison</p>
+                                      <p className="mt-0.5 text-[10px] text-muted-foreground">
+                                        Previous v{compareFile.version} compared with current v{currentVersion.version}. Both revisions remain unchanged.
+                                      </p>
+                                    </div>
+                                    <button type="button" onClick={() => setCompareFileRevisionId(null)}
+                                      className="text-[10px] font-medium text-primary hover:underline">Close</button>
+                                  </div>
+                                  <div className="grid gap-3 md:grid-cols-2">
+                                    <div className="min-w-0">
+                                      <p className="mb-1 text-[10px] font-semibold text-muted-foreground">Previous · v{compareFile.version}</p>
+                                      <pre className="max-h-80 overflow-auto rounded-md border border-border bg-background p-2 text-[10px] leading-4"><code>{compareFile.content}</code></pre>
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="mb-1 text-[10px] font-semibold text-primary">Current · v{currentVersion.version}</p>
+                                      <pre className="max-h-80 overflow-auto rounded-md border border-border bg-background p-2 text-[10px] leading-4"><code>{currentVersion.content}</code></pre>
+                                    </div>
+                                  </div>
+                                </section>
+                              )}
                             </div>
                           </details>
                         );
