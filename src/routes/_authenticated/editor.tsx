@@ -38,6 +38,8 @@ import {
 } from "@/lib/editor-timeline";
 import { cn } from "@/lib/utils";
 import { listVideos, type VideoItem } from "@/lib/videos.functions";
+import { sceneSeconds } from "@/lib/animated-video";
+import { latestSceneAssets, splitShortScenes } from "@/lib/shorts-export";
 
 export const Route = createFileRoute("/_authenticated/editor")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -122,21 +124,28 @@ function EditorPage() {
         });
         const data = await response.json() as {
           error?: string;
+          projects?: Array<{
+            id: string;
+            metadata?: Record<string, unknown>;
+          }>;
           artifacts?: Array<{
             id: string;
             project_id: string;
             name: string;
             kind: string;
+            version: number;
             signed_url?: string | null;
             metadata?: Record<string, unknown>;
           }>;
         };
         if (!response.ok) throw new Error(data.error ?? "Project assets could not be loaded.");
-        const assets = (data.artifacts ?? [])
-          .filter((artifact) => artifact.project_id === projectId && artifact.kind === "image" && artifact.signed_url)
-          .sort((a, b) => Number(a.metadata?.scene_index ?? 999) - Number(b.metadata?.scene_index ?? 999));
+        const project = (data.projects ?? []).find((item) => item.id === projectId);
+        const script = typeof project?.metadata?.short_script === "string" ? project.metadata.short_script : "";
+        const narrationByScene = splitShortScenes(script);
+        const assets = latestSceneAssets((data.artifacts ?? [])
+          .filter((artifact) => artifact.project_id === projectId && artifact.kind === "image" && artifact.signed_url));
         const imported: EditorClip[] = [];
-        for (const asset of assets) {
+        for (const { asset, sceneIndex } of assets) {
           if (!asset.signed_url) continue;
           const imageResponse = await fetch(asset.signed_url);
           if (!imageResponse.ok) continue;
@@ -151,8 +160,8 @@ function EditorPage() {
             duration: 0,
             start: 0,
             end: 0,
-            photoSeconds: DEFAULT_PHOTO_SECONDS,
-            text: "",
+            photoSeconds: sceneSeconds(),
+            text: narrationByScene[sceneIndex - 1] ?? "",
             textPosition: "bottom",
           });
         }
