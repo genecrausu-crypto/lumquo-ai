@@ -92,6 +92,32 @@ type ProjectHistoryEvent = {
 type ProjectActivityEvent =
   | (TaskEvent & { scope: "task" })
   | (ProjectHistoryEvent & { task_id: null; scope: "project" });
+type ProjectRequirement = {
+  id: string;
+  project_id: string;
+  user_id: string;
+  title: string;
+  description: string;
+  category: "functional" | "non_functional" | "technical" | "design" | "security" | "accessibility" | "performance" | "content" | "constraint";
+  priority: "must" | "should" | "could" | "wont";
+  status: "proposed" | "accepted" | "in_progress" | "satisfied" | "rejected" | "deferred";
+  acceptance_criteria: string[];
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+type ProjectDecision = {
+  id: string;
+  project_id: string;
+  user_id: string;
+  title: string;
+  decision: string;
+  rationale: string;
+  alternatives: string[];
+  supersedes_id: string | null;
+  created_by: string;
+  created_at: string;
+};
 type WorkspaceData = {
   projects: Project[];
   tasks: Task[];
@@ -100,6 +126,8 @@ type WorkspaceData = {
   dependencies: TaskDependency[];
   events: TaskEvent[];
   projectHistory: ProjectHistoryEvent[];
+  requirements: ProjectRequirement[];
+  decisions: ProjectDecision[];
   project?: Project;
 };
 
@@ -155,6 +183,18 @@ function SharedWorkspace() {
   const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
   const [events, setEvents] = useState<TaskEvent[]>([]);
   const [projectHistory, setProjectHistory] = useState<ProjectHistoryEvent[]>([]);
+  const [requirements, setRequirements] = useState<ProjectRequirement[]>([]);
+  const [decisions, setDecisions] = useState<ProjectDecision[]>([]);
+  const [requirementTitle, setRequirementTitle] = useState("");
+  const [requirementDescription, setRequirementDescription] = useState("");
+  const [requirementCategory, setRequirementCategory] = useState<ProjectRequirement["category"]>("functional");
+  const [requirementPriority, setRequirementPriority] = useState<ProjectRequirement["priority"]>("should");
+  const [requirementCriteria, setRequirementCriteria] = useState("");
+  const [decisionTitle, setDecisionTitle] = useState("");
+  const [decisionText, setDecisionText] = useState("");
+  const [decisionRationale, setDecisionRationale] = useState("");
+  const [decisionAlternatives, setDecisionAlternatives] = useState("");
+  const [supersedesDecisionId, setSupersedesDecisionId] = useState("");
   const [artifactName, setArtifactName] = useState("");
   const [artifactUrl, setArtifactUrl] = useState("");
   const [artifactKind, setArtifactKind] = useState<ProjectArtifact["kind"]>("other");
@@ -217,6 +257,8 @@ function SharedWorkspace() {
       setDependencies(data.dependencies ?? []);
       setEvents(data.events ?? []);
       setProjectHistory(data.projectHistory ?? []);
+      setRequirements(data.requirements ?? []);
+      setDecisions(data.decisions ?? []);
       setNotReady(false);
       setSelectedProjectId((current) =>
         data.projects?.some((project) => project.id === current)
@@ -261,6 +303,19 @@ function SharedWorkspace() {
   const projectArtifacts = useMemo(
     () => artifacts.filter((artifact) => artifact.project_id === selectedProjectId),
     [artifacts, selectedProjectId],
+  );
+  const projectRequirements = useMemo(
+    () => requirements.filter((requirement) => requirement.project_id === selectedProjectId)
+      .sort((left, right) => {
+        const rank = { must: 0, should: 1, could: 2, wont: 3 };
+        return rank[left.priority] - rank[right.priority] || Date.parse(right.updated_at) - Date.parse(left.updated_at);
+      }),
+    [requirements, selectedProjectId],
+  );
+  const projectDecisions = useMemo(
+    () => decisions.filter((decision) => decision.project_id === selectedProjectId)
+      .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at)),
+    [decisions, selectedProjectId],
   );
   const projectDependencies = useMemo(
     () => dependencies.filter((dependency) => dependency.project_id === selectedProjectId),
@@ -549,6 +604,20 @@ function SharedWorkspace() {
       memorySuccessCriteria ? "SUCCESS CRITERIA:\n" + memorySuccessCriteria : "",
       memoryConstraints ? "CONSTRAINTS AND DECISIONS:\n" + memoryConstraints : "",
       blueprintId === "youtube_short" && shortScript ? "SHORT SCRIPT (one scene per line):\n" + shortScript : "",
+      projectRequirements.length
+        ? "STRUCTURED REQUIREMENTS (priority/status/acceptance criteria):\n" + projectRequirements.map((requirement) =>
+            "[" + requirement.priority.toUpperCase() + " / " + requirement.status.toUpperCase() + "] " +
+            requirement.title + ": " + requirement.description +
+            (requirement.acceptance_criteria.length ? "\nAcceptance: " + requirement.acceptance_criteria.join("; ") : "")
+          ).join("\n")
+        : "",
+      projectDecisions.length
+        ? "PROJECT DECISION LOG (newest first; superseded decisions remain historical):\n" + projectDecisions.map((decision) =>
+            decision.title + ": " + decision.decision +
+            (decision.rationale ? "\nRationale: " + decision.rationale : "") +
+            (decision.supersedes_id ? "\nSupersedes decision: " + decision.supersedes_id : "")
+          ).join("\n")
+        : "",
       "SELECTED PROJECT TEMPLATE:\n" + blueprint.label,
       blueprintId === "youtube_short" ? "SHORT VISUAL STYLE:\n" + shortVisualStyle : "",
     ].filter(Boolean).join("\n\n");
