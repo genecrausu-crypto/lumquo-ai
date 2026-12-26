@@ -289,9 +289,9 @@ CREATE TABLE public.agent_project_files (
     AND path !~ '(^/|(^|/)\.\.?(/|$)|\\|:|[[:cntrl:]])'
     AND position('//' in path) = 0
     AND right(path, 1) <> '/'
-    AND path !~ '(^|/)\.env($|\.)'
-    AND path !~ '(^|/)node_modules(/|$)'
-    AND path !~ '(^|/)\.git(/|$)'
+    AND path !~* '(^|/)\.env($|\.)'
+    AND path !~* '(^|/)node_modules(/|$)'
+    AND path !~* '(^|/)\.git(/|$)'
   ),
   content text NOT NULL CHECK (octet_length(content) <= 131072),
   version integer NOT NULL CHECK (version > 0),
@@ -381,9 +381,9 @@ BEGIN
     IF file_path IS NULL
        OR char_length(file_path) NOT BETWEEN 1 AND 240
        OR file_path ~ '(^/|(^|/)\.\.?(/|$)|//|/$|\\|:|[[:cntrl:]])'
-       OR file_path ~ '(^|/)\.env($|\.)'
-       OR file_path ~ '(^|/)node_modules(/|$)'
-       OR file_path ~ '(^|/)\.git(/|$)'
+       OR file_path ~* '(^|/)\.env($|\.)'
+       OR file_path ~* '(^|/)node_modules(/|$)'
+       OR file_path ~* '(^|/)\.git(/|$)'
        OR file_content IS NULL
        OR octet_length(file_content) > 131072 THEN
       RAISE EXCEPTION 'A proposed file has an invalid path or content size';
