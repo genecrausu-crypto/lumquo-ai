@@ -6,6 +6,8 @@ import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type ProjectBlueprintId } from "@/lib/project-blueprints";
 import { getCapabilityCounts, LUMQUO_CAPABILITIES } from "@/lib/capability-registry";
+import { deliverFile } from "@/lib/download";
+import { createShortManifest, createShortSrt, exportFileBaseName, splitShortScenes } from "@/lib/shorts-export";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { ensureThread } from "@/lib/chat-history";
@@ -288,7 +290,10 @@ function SharedWorkspace() {
       });
       if (!result.ok) throw new Error(result.error);
       await loadWorkspace();
-      if (result.warning) setError(result.warning);
+      if (result.warning) {
+        setError(result.warning);
+        return;
+      }
       void navigate({ to: "/videos" });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The drawn storyboard could not be created.");
@@ -730,12 +735,39 @@ function SharedWorkspace() {
                             </p>
                           </div>
                           <span className="rounded-full bg-background/80 px-2 py-1 text-[10px] text-muted-foreground">
-                            {shortScript.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).length} scenes
+                            {splitShortScenes(shortScript).length} scenes
                           </span>
                         </div>
-                        {shortScript.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).length > 0 ? (
+                        {shortScript.trim() && memorySaved && (
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            <button type="button" onClick={() => void deliverFile(
+                              new Blob([shortScript.trim() + "\\n"], { type: "text/plain;charset=utf-8" }),
+                              exportFileBaseName(selectedProject.title) + "-script.txt",
+                            )} className="rounded-lg border border-border bg-background px-3 py-2 text-[10px] font-semibold hover:bg-accent">
+                              Download script
+                            </button>
+                            <button type="button" onClick={() => void deliverFile(
+                              new Blob([createShortSrt(shortScript)], { type: "application/x-subrip;charset=utf-8" }),
+                              exportFileBaseName(selectedProject.title) + "-captions.srt",
+                            )} className="rounded-lg border border-border bg-background px-3 py-2 text-[10px] font-semibold hover:bg-accent">
+                              Download captions (.srt)
+                            </button>
+                            <button type="button" onClick={() => void deliverFile(
+                              new Blob([JSON.stringify(createShortManifest({
+                                projectTitle: selectedProject.title,
+                                script: shortScript,
+                                visualStyle: shortVisualStyle,
+                                targetPlatform: memoryTargetPlatform,
+                              }), null, 2)], { type: "application/json;charset=utf-8" }),
+                              exportFileBaseName(selectedProject.title) + "-project.json",
+                            )} className="rounded-lg border border-border bg-background px-3 py-2 text-[10px] font-semibold hover:bg-accent">
+                              Download project manifest
+                            </button>
+                          </div>
+                        )}
+                        {splitShortScenes(shortScript).length > 0 ? (
                           <div className="mt-4 space-y-3">
-                            {shortScript.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((scene, index) => {
+                            {splitShortScenes(shortScript).map((scene, index) => {
                               const sceneNumber = index + 1;
                               const sceneArtifact = projectArtifacts.find((artifact) =>
                                 artifact.name === "Scene " + String(sceneNumber).padStart(2, "0") + " visual",
