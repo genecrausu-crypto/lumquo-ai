@@ -886,7 +886,7 @@ function SharedWorkspace() {
                         </p>
                       )}
                       <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
-                        Specialist labels (researcher, writer, designer, coder, QA and others) organize the work; they are not separate running agents yet. ChatGPT tasks require an active MCP invocation. Lumquo's paid worker is paused, and human-owned steps still need a connected tool or your action.
+                        Specialist labels (researcher, writer, designer, coder, QA and others) organize the work; they are not separate running agents yet. ChatGPT can claim its assigned tasks and return reviewable text or code-file proposals through MCP when actively invoked. Lumquo's paid worker remains paused, and human-owned steps still need a connected tool or your action.
                       </p>
                     </div>
                     <form onSubmit={submitTask} className="mt-6 grid gap-3 border-t border-border pt-5 md:grid-cols-2">
