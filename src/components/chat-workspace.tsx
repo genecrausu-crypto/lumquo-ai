@@ -69,6 +69,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
   const [status, setStatus] = useState<ChatStatus>("ready");
   const [editPhotoMode, setEditPhotoMode] = useState(false);
   const [createImageMode, setCreateImageMode] = useState(false);
+  const [codeMode, setCodeMode] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState(false);
   const [loading, setLoading] = useState(!guest);
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +177,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     );
   }
 
-  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false, createImage = false, selectedModel: ChatModelId = modelId) {
+  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false, createImage = false, selectedModel: ChatModelId = modelId, codeMode = false) {
     if (guest) {
       void navigate({ to: "/auth" });
       return;
@@ -251,7 +252,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ threadId, text, editPhoto, model: selectedModel, attachments: attachments.map((file) => file.id) }),
+        body: JSON.stringify({ threadId, text, editPhoto, model: selectedModel, codeMode, attachments: attachments.map((file) => file.id) }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -435,6 +436,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                   onEditPhotoChange={setEditPhotoMode}
                   createImage={createImageMode}
                   onCreateImageChange={setCreateImageMode}
+                  codeMode={codeMode}
+                  onCodeModeChange={setCodeMode}
                   onSend={sendMessage}
                   onStop={() => abortRef.current?.abort()}
                   uploadStatus={uploadStatus}
@@ -562,6 +565,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
               onEditPhotoChange={setEditPhotoMode}
               createImage={createImageMode}
               onCreateImageChange={setCreateImageMode}
+              codeMode={codeMode}
+              onCodeModeChange={setCodeMode}
               sendingDisabled={loading}
               onSend={sendMessage}
               onStop={() => abortRef.current?.abort()}
