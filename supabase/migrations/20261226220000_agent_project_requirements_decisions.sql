@@ -21,8 +21,8 @@ CREATE TABLE public.agent_project_requirements (
     CHECK (cardinality(acceptance_criteria) <= 20),
   created_by text NOT NULL DEFAULT 'human'
     CHECK (created_by IN ('human', 'chatgpt', 'lumquo', 'system')),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   FOREIGN KEY (project_id, user_id)
     REFERENCES public.agent_projects (id, user_id) ON DELETE CASCADE
 );
@@ -87,7 +87,7 @@ CREATE TABLE public.agent_project_decisions (
   supersedes_id uuid,
   created_by text NOT NULL DEFAULT 'human'
     CHECK (created_by IN ('human', 'chatgpt', 'lumquo', 'system')),
-  created_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   FOREIGN KEY (project_id, user_id)
     REFERENCES public.agent_projects (id, user_id) ON DELETE CASCADE,
   UNIQUE (id, project_id, user_id),
