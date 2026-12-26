@@ -215,6 +215,9 @@ export const Route = createFileRoute("/api/agent/workspace")({
             .select("id,title,status,metadata").eq("id", action.project_id).maybeSingle();
           if (schemaUnavailable(projectError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
           if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+          if (project.status === "archived" && action.status !== "active") {
+            return Response.json({ error: "Archived projects are read-only. Restore the project before changing its details." }, { status: 409 });
+          }
 
           const existingMetadata = project.metadata && typeof project.metadata === "object" && !Array.isArray(project.metadata)
             ? project.metadata as Record<string, unknown>
