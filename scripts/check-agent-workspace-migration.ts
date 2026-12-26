@@ -8,6 +8,7 @@ const sql = postgres(databaseUrl, { max: 1 });
 const migrationPath = "supabase/migrations/20261225130000_create_shared_agent_workspace.sql";
 const budgetMigrationPath = "supabase/migrations/20261225140000_agent_usage_budget.sql";
 const projectHistoryMigrationPath = "supabase/migrations/20261226190000_agent_project_history.sql";
+const projectFileRestoreMigrationPath = "supabase/migrations/20261226200000_agent_project_file_restore.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -27,6 +28,7 @@ try {
   await sql.file(migrationPath);
   await sql.file(budgetMigrationPath);
   await sql.file(projectHistoryMigrationPath);
+  await sql.file(projectFileRestoreMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -185,7 +187,7 @@ try {
     `;
     await tx`SELECT public.accept_agent_code_task(${codeTaskV2Id}::uuid)`;
     const versions = await tx`
-      SELECT version, content, is_current
+      SELECT id, version, content, is_current
       FROM public.agent_project_files
       WHERE project_id = ${projectId} AND user_id = ${userId} AND path = 'src/main.ts'
       ORDER BY version
@@ -193,6 +195,29 @@ try {
     if (versions.length !== 2 || versions[0].is_current !== false || versions[1].version !== 2
         || versions[1].content !== "export const ready = false;" || versions[1].is_current !== true)
       throw new Error("Project file versioning did not preserve the previous version and promote the new one.");
+
+    const restored = await tx`
+      SELECT public.restore_agent_project_file(${versions[0].id}::uuid) AS result
+    `;
+    if (restored[0]?.result?.version !== 3
+        || restored[0]?.result?.restored_from_version !== 1
+        || restored[0]?.result?.is_current !== true) {
+      throw new Error("Restoring a previous project file revision did not create a new current version.");
+    }
+    const restoredVersions = await tx`
+      SELECT version, content, is_current
+      FROM public.agent_project_files
+      WHERE project_id = ${projectId} AND user_id = ${userId} AND path = 'src/main.ts'
+      ORDER BY version
+    `;
+    if (restoredVersions.length !== 3
+        || restoredVersions[0].is_current !== false
+        || restoredVersions[1].is_current !== false
+        || restoredVersions[2].version !== 3
+        || restoredVersions[2].content !== "export const ready = true;"
+        || restoredVersions[2].is_current !== true) {
+      throw new Error("Restoring a previous revision did not preserve old content and create a new current version.");
+    }
   });
 
   const unsafeProposalPaths = [
@@ -343,7 +368,7 @@ try {
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
 
-  console.log("Shared workspace, project-history and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, safe code-file paths, duplicate-path rejection, file versioning, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
+  console.log("Shared workspace, project-history, project-file restore and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, safe code-file paths, duplicate-path rejection, file versioning and restore, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
 } finally {
   await sql.end();
 }
