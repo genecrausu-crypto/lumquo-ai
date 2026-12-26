@@ -339,6 +339,38 @@ function SharedWorkspace() {
     }
   }
 
+  async function updateProjectStatus(nextStatus: "active" | "archived") {
+    if (!selectedProject || selectedProject.status === nextStatus || busy) return;
+    const message = nextStatus === "archived"
+      ? "Archive this project? It will become read-only until restored."
+      : "Restore this project and allow tasks and artifacts to be added again?";
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await callApi("POST", {
+        action: "update_project",
+        project_id: selectedProject.id,
+        title: memoryTitle.trim(),
+        description: memoryBrief,
+        status: nextStatus,
+        metadata: projectMemoryMetadata(),
+        confirmed: true,
+      });
+      if (result.project) {
+        setProjects((current) => current.map((project) =>
+          project.id === result.project?.id ? result.project as Project : project,
+        ));
+      }
+      setMemorySaved(true);
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The project status could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openProjectChat() {
     if (!selectedProject) return;
     setBusy(true);
