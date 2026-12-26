@@ -41,7 +41,7 @@ import { deliverFile } from "@/lib/download";
 import { toast } from "sonner";
 import { EditedPhoto } from "@/components/edited-photo";
 
-export function ChatWorkspace({ threadId, guest = false }: { threadId: string; guest?: boolean }) {
+export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId: string; guest?: boolean; projectId?: string }) {
   const navigate = useNavigate();
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [messages, setMessages] = useState<UIMessage[]>([]);
@@ -319,7 +319,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
         const response = await fetch("/api/mcp/images/create", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ prompt: text, confirmed: true, threadId }),
+          body: JSON.stringify({ prompt: text, confirmed: true, threadId, ...(projectId ? { projectId, artifactName: "Project image" } : {}) }),
           signal: controller.signal,
         });
         const body = (await response.json().catch(() => null)) as {
@@ -343,7 +343,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ threadId, text, editPhoto, model: selectedModel, codeMode, attachments: attachments.map((file) => file.id) }),
+        body: JSON.stringify({ threadId, text, editPhoto, model: selectedModel, codeMode, attachments: attachments.map((file) => file.id), ...(projectId ? { projectId } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -440,6 +440,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       <ThreadSidebar
         threads={threads}
         activeThreadId={threadId}
+        projectId={projectId}
         plan={plan}
         user={user}
         profile={profile}
