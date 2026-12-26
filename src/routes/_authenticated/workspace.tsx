@@ -162,6 +162,7 @@ function SharedWorkspace() {
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [projectTitle, setProjectTitle] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
+  const [memoryTitle, setMemoryTitle] = useState("");
   const [memoryBrief, setMemoryBrief] = useState("");
   const [memoryStyleGuide, setMemoryStyleGuide] = useState("");
   const [memoryTargetPlatform, setMemoryTargetPlatform] = useState("");
@@ -287,6 +288,7 @@ function SharedWorkspace() {
     const nextProjectId = selectedProject?.id ?? "";
     if (memoryProjectIdRef.current === nextProjectId) return;
     memoryProjectIdRef.current = nextProjectId;
+    setMemoryTitle(selectedProject?.title ?? "");
     setMemoryBrief(selectedProject?.description ?? "");
     setMemoryStyleGuide(selectedProject?.metadata?.style_guide ?? "");
     setMemoryTargetPlatform(selectedProject?.metadata?.target_platform ?? "");
@@ -298,8 +300,20 @@ function SharedWorkspace() {
     setMemorySaved(false);
   }, [selectedProject]);
 
+  function projectMemoryMetadata() {
+    return {
+      style_guide: memoryStyleGuide,
+      target_platform: memoryTargetPlatform,
+      success_criteria: memorySuccessCriteria,
+      constraints: memoryConstraints,
+      blueprint_id: blueprintId,
+      short_script: shortScript,
+      short_visual_style: shortVisualStyle,
+    };
+  }
+
   async function saveProjectMemory() {
-    if (!selectedProject) return;
+    if (!selectedProject || selectedProject.status !== "active") return;
     setBusy(true);
     setError("");
     setMemorySaved(false);
@@ -307,16 +321,9 @@ function SharedWorkspace() {
       const result = await callApi("POST", {
         action: "update_project",
         project_id: selectedProject.id,
+        title: memoryTitle.trim(),
         description: memoryBrief,
-        metadata: {
-          style_guide: memoryStyleGuide,
-          target_platform: memoryTargetPlatform,
-          success_criteria: memorySuccessCriteria,
-          constraints: memoryConstraints,
-          blueprint_id: blueprintId,
-          short_script: shortScript,
-          short_visual_style: shortVisualStyle,
-        },
+        metadata: projectMemoryMetadata(),
         confirmed: true,
       });
       if (result.project) {
@@ -374,7 +381,7 @@ function SharedWorkspace() {
   }
 
   async function createShortStoryboardDraft() {
-    if (!selectedProject || !shortScript.trim() || !memorySaved || busy) return;
+    if (!selectedProject || selectedProject.status !== "active" || !shortScript.trim() || !memorySaved || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -400,7 +407,7 @@ function SharedWorkspace() {
   }
 
   async function generateShortSceneImage(sceneText: string, sceneIndex: number) {
-    if (!selectedProject || !sceneText.trim() || generatingScene !== null) return;
+    if (!selectedProject || selectedProject.status !== "active" || !sceneText.trim() || generatingScene !== null) return;
     const prompt = [
       "Create one polished vertical 9:16 visual for scene " + sceneIndex + " of a YouTube Short.",
       "Visual style: " + shortVisualStyle + ".",
@@ -446,7 +453,7 @@ function SharedWorkspace() {
 
   async function submitArtifact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedProject || !artifactName.trim() || !artifactUrl.trim()) return;
+    if (!selectedProject || selectedProject.status !== "active" || !artifactName.trim() || !artifactUrl.trim()) return;
     setBusy(true);
     setError("");
     setArtifactSaved(false);
@@ -473,7 +480,7 @@ function SharedWorkspace() {
 
   async function submitTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedProjectId || !taskTitle.trim()) return;
+    if (!selectedProject || selectedProject.status !== "active" || !selectedProjectId || !taskTitle.trim()) return;
     setBusy(true);
     setError("");
     try {
@@ -501,7 +508,7 @@ function SharedWorkspace() {
   }
 
   async function createBlueprintPlan() {
-    if (!selectedProject || projectTasks.length > 0) return;
+    if (!selectedProject || selectedProject.status !== "active" || projectTasks.length > 0) return;
     const blueprint = getProjectBlueprint(blueprintId);
     const projectContext = [
       memoryBrief ? "PROJECT BRIEF:\n" + memoryBrief : "",
