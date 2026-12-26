@@ -64,3 +64,24 @@ export function createShortManifest(input: {
     rendering_note: "This manifest describes a storyboard/editing package. It does not claim voiceover or true AI-generated footage exists.",
   };
 }
+
+export type VersionedSceneAsset = {
+  version: number;
+  metadata?: Record<string, unknown> | null;
+};
+
+/** Keep the newest version of each scene and return it in storyboard order. */
+export function latestSceneAssets<T extends VersionedSceneAsset>(
+  assets: T[],
+): Array<{ asset: T; sceneIndex: number }> {
+  const latest = new Map<number, T>();
+  for (const asset of assets) {
+    const sceneIndex = Number(asset.metadata?.scene_index);
+    if (!Number.isInteger(sceneIndex) || sceneIndex < 1) continue;
+    const current = latest.get(sceneIndex);
+    if (!current || asset.version > current.version) latest.set(sceneIndex, asset);
+  }
+  return [...latest.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([sceneIndex, asset]) => ({ asset, sceneIndex }));
+}
