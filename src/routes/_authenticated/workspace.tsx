@@ -229,12 +229,12 @@ function SharedWorkspace() {
       setError("");
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : "The starter plan could not be completed.";
+      await loadWorkspace();
       setError(
         createdTasks.length > 0
           ? `${blueprint.label}: ${createdTasks.length} of ${plan.length} tasks were saved. Some dependencies may still be missing. Refresh the workspace and inspect the task board before creating anything else. Last error: ${reason}`
           : reason,
       );
-      await loadWorkspace();
     } finally {
       setBusy(false);
     }
