@@ -5,7 +5,7 @@ import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workfl
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
-import { getProjectTaskReadiness } from "@/lib/project-task-readiness";
+import { buildProjectExecutionPlan, getProjectTaskReadiness } from "@/lib/project-task-readiness";
 import { groupProjectArtifacts } from "@/lib/project-artifacts";
 import { createProjectSourceZip } from "@/lib/project-source-export";
 import { collectAvailableShortSceneVisuals, createShortFactoryPackageZip } from "@/lib/short-factory-package";
@@ -362,6 +362,10 @@ function SharedWorkspace() {
   const activeTasks = projectTasks.filter((task) => task.status === "claimed" || task.status === "in_progress").length;
   const waitingTasks = projectTasks.filter((task) => task.status === "queued" || task.status === "blocked").length;
   const projectProgress = projectTasks.length > 0 ? Math.round((completedTasks / projectTasks.length) * 100) : 0;
+  const executionPlan = useMemo(
+    () => buildProjectExecutionPlan(projectTasks, projectDependencies),
+    [projectTasks, projectDependencies],
+  );
 
   useEffect(() => {
     const nextProjectId = selectedProject?.id ?? "";
@@ -1889,6 +1893,19 @@ function SharedWorkspace() {
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
                     <span>{completedTasks} complete</span><span>{activeTasks} active</span><span>{waitingTasks} waiting</span>
                   </div>
+                  {projectTasks.length > 0 && (
+                    <div className="mt-3 rounded-lg border border-border bg-background/60 px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Execution plan · preview only</span>
+                        <span className="text-[10px] text-muted-foreground">{executionPlan.readyWaves.reduce((count, wave) => count + wave.length, 0)} ready · {executionPlan.waiting.length} waiting · {executionPlan.blocked.length} blocked</span>
+                      </div>
+                      {executionPlan.hasCycle && <p className="mt-1 text-[10px] text-destructive">A dependency cycle was detected. Review the task dependencies before proceeding.</p>}
+                      {executionPlan.readyWaves[0]?.length ? (
+                        <p className="mt-1 text-[11px] text-muted-foreground">Next eligible: {executionPlan.readyWaves[0].map((task) => task.title).join(" · ")}</p>
+                      ) : <p className="mt-1 text-[11px] text-muted-foreground">No queued tasks are currently eligible to start.</p>}
+                      <p className="mt-1 text-[10px] text-muted-foreground">Planning only. No worker is started and no task is claimed.</p>
+                    </div>
+                  )}
                 </div>
                 {loading ? <p className="py-8 text-center text-xs text-muted-foreground">Loading tasks…</p>
                   : !selectedProject ? <p className="py-8 text-center text-xs text-muted-foreground">Select or create a project to see its tasks.</p>

@@ -63,3 +63,96 @@ export function getProjectTaskReadiness<T extends ProjectTaskLike>(
   }
   return { state: "ready", label: "Ready", explanation: "All prerequisites are complete; this task can be claimed when an approved executor is available." };
 }
+
+
+export type ProjectExecutionPlan<T extends ProjectTaskLike> = {
+  /** Independent waves of queued tasks whose prerequisites are already complete. */
+  readyWaves: T[][];
+  waiting: T[];
+  blocked: T[];
+  invalid: T[];
+  active: T[];
+  review: T[];
+  completed: T[];
+  cancelled: T[];
+  /** True when queued tasks contain a dependency cycle. */
+  hasCycle: boolean;
+  /** Always false: this planner never claims or executes tasks. */
+  executionStarted: false;
+};
+
+/**
+ * Creates a deterministic, read-only execution proposal. Only queued tasks enter
+ * readyWaves; active, review and terminal tasks are reported separately.
+ * No database writes, worker calls, retries or external tool invocations occur.
+ */
+export function buildProjectExecutionPlan<T extends ProjectTaskLike>(
+  tasks: readonly T[],
+  dependencies: readonly ProjectTaskDependencyLike[],
+): ProjectExecutionPlan<T> {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const plan: ProjectExecutionPlan<T> = {
+    readyWaves: [],
+    waiting: [],
+    blocked: [],
+    invalid: [],
+    active: [],
+    review: [],
+    completed: [],
+    cancelled: [],
+    hasCycle: false,
+    executionStarted: false,
+  };
+
+  const queued = tasks.filter((task) => task.status === "queued");
+  for (const task of tasks) {
+    const readiness = getProjectTaskReadiness(task, tasks, dependencies);
+    if (readiness.state === "blocked") plan.blocked.push(task);
+    else if (readiness.state === "invalid") plan.invalid.push(task);
+    else if (readiness.state === "active") plan.active.push(task);
+    else if (readiness.state === "review") plan.review.push(task);
+    else if (readiness.state === "completed") plan.completed.push(task);
+    else if (readiness.state === "cancelled") plan.cancelled.push(task);
+  }
+
+  const remaining = new Set(queued.filter((task) => {
+    const state = getProjectTaskReadiness(task, tasks, dependencies).state;
+    return state === "ready" || state === "waiting";
+  }).map((task) => task.id));
+
+  while (remaining.size > 0) {
+    const wave = queued.filter((task) => remaining.has(task.id)).filter((task) =>
+      dependencies
+        .filter((dependency) => dependency.task_id === task.id)
+        .every((dependency) => byId.get(dependency.depends_on_task_id)?.status === "completed"),
+    );
+    if (wave.length === 0) break;
+    plan.readyWaves.push(wave);
+    for (const task of wave) remaining.delete(task.id);
+  }
+
+  for (const task of queued) {
+    if (!remaining.has(task.id)) continue;
+    const missing = dependencies.some((dependency) =>
+      dependency.task_id === task.id && !byId.has(dependency.depends_on_task_id),
+    );
+    const upstreamBlocked = dependencies.some((dependency) => {
+      if (dependency.task_id !== task.id) return false;
+      const prerequisite = byId.get(dependency.depends_on_task_id);
+      return prerequisite?.status === "blocked" || prerequisite?.status === "cancelled";
+    });
+    if (missing) plan.invalid.push(task);
+    else if (upstreamBlocked) plan.blocked.push(task);
+    else plan.waiting.push(task);
+  }
+
+  // A cycle exists when unresolved queued tasks still depend on one another
+  // after all ready waves have been removed.
+  const unresolvedIds = new Set(plan.waiting.map((task) => task.id));
+  plan.hasCycle = [...unresolvedIds].some((id) =>
+    dependencies.some((dependency) =>
+      dependency.task_id === id && unresolvedIds.has(dependency.depends_on_task_id),
+    ),
+  );
+  return plan;
+}

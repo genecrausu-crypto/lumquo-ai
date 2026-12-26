@@ -108,6 +108,8 @@
 - [ ] Extend the private artifact bucket to media uploads only when they can reuse the existing photo/video allowances; audio generation remains provider-dependent.
 - [x] Add dedicated structured project requirements with acceptance criteria, categories, priorities and status, plus immutable decision records with rationale, alternatives and superseding links; enforce owner RLS and active-project guards.
 - [x] Derive task readiness from dependency state in the workspace: distinguish ready, waiting, blocked, active, review and terminal tasks without invoking any worker.
+- [x] Build a deterministic, read-only execution plan that groups independent queued tasks into dependency-ordered waves and identifies blocked, invalid and cyclic dependencies.
+- [x] Surface the next eligible task wave and dependency-cycle warnings in the workspace; planning never claims or executes work.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
 - [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.

@@ -44,3 +44,38 @@ describe("project task readiness", () => {
     expect(dependencies).toEqual([dependency("b", "a")]);
   });
 });
+
+
+describe("project execution plan", () => {
+  it("groups independent tasks into ordered ready waves without executing them", async () => {
+    const { buildProjectExecutionPlan } = await import("@/lib/project-task-readiness");
+    const tasks = [task("a"), task("b"), task("c"), task("d")];
+    const plan = buildProjectExecutionPlan(tasks, [dependency("c", "a"), dependency("d", "b")]);
+    expect(plan.readyWaves.map((wave) => wave.map((item) => item.id))).toEqual([["a", "b"], ["c", "d"]]);
+    expect(plan.executionStarted).toBe(false);
+    expect(plan.hasCycle).toBe(false);
+  });
+
+  it("separates waiting, blocked and invalid tasks", async () => {
+    const { buildProjectExecutionPlan } = await import("@/lib/project-task-readiness");
+    const tasks = [task("done", "completed"), task("held", "blocked"), task("waiter"), task("blocked-child"), task("missing-child")];
+    const plan = buildProjectExecutionPlan(tasks, [
+      dependency("waiter", "done"),
+      dependency("blocked-child", "held"),
+      dependency("missing-child", "unknown"),
+    ]);
+    expect(plan.readyWaves.flat().map((item) => item.id)).toEqual(["waiter"]);
+    expect(plan.blocked.map((item) => item.id)).toContain("blocked-child");
+    expect(plan.invalid.map((item) => item.id)).toContain("missing-child");
+    expect(plan.completed.map((item) => item.id)).toContain("done");
+  });
+
+  it("detects queued dependency cycles without scheduling their tasks", async () => {
+    const { buildProjectExecutionPlan } = await import("@/lib/project-task-readiness");
+    const tasks = [task("a"), task("b")];
+    const plan = buildProjectExecutionPlan(tasks, [dependency("a", "b"), dependency("b", "a")]);
+    expect(plan.readyWaves).toEqual([]);
+    expect(plan.waiting).toHaveLength(2);
+    expect(plan.hasCycle).toBe(true);
+  });
+});
