@@ -36,10 +36,6 @@ export async function collectAvailableShortSceneVisuals(
   maxBytes = SHORT_PACKAGE_MAX_BYTES,
 ): Promise<ShortSceneVisualDownloadResult> {
   const seenScenes = new Set<number>();
-  const unavailableSceneIndexes: number[] = [];
-  const visuals: ShortSceneVisual[] = [];
-  let totalBytes = 0;
-
   for (const source of sources) {
     if (!Number.isInteger(source.sceneIndex) || source.sceneIndex < 1 || source.sceneIndex > 100) {
       throw new Error("A saved image is mapped to an invalid scene number.");
@@ -48,7 +44,13 @@ export async function collectAvailableShortSceneVisuals(
       throw new Error("A Short package cannot download two images for the same scene.");
     }
     seenScenes.add(source.sceneIndex);
+  }
 
+  const unavailableSceneIndexes: number[] = [];
+  const visuals: ShortSceneVisual[] = [];
+  let totalBytes = 0;
+
+  for (const source of sources) {
     try {
       if (!source.url) {
         unavailableSceneIndexes.push(source.sceneIndex);

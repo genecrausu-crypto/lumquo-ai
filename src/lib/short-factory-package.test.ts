@@ -128,9 +128,12 @@ describe("saved scene visual downloads", () => {
   });
 
   it("rejects duplicated scene sources instead of silently choosing one", async () => {
+    const fetcher = async () => {
+      throw new Error("Duplicate scenes must be rejected before downloading.");
+    };
     await expect(collectAvailableShortSceneVisuals([
       { sceneIndex: 1, url: "https://example.test/one.png" },
       { sceneIndex: 1, url: "https://example.test/duplicate.png" },
-    ])).rejects.toThrow("two images");
+    ], fetcher)).rejects.toThrow("two images");
   });
 });
