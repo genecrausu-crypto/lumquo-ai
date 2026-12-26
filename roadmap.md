@@ -98,7 +98,8 @@
 
 ### Remaining product work
 
-- [ ] Expand artifact storage into a complete versioned library for generated source, documents, audio, video and builds.
+- [x] Add private, owner-scoped uploads for source files, documents and ZIP builds (10 MB per file), with versioned registration and signed previews/downloads.
+- [ ] Extend the private artifact bucket to media uploads only when they can reuse the existing photo/video allowances; audio generation remains provider-dependent.
 - [x] Add dedicated structured project requirements with acceptance criteria, categories, priorities and status, plus immutable decision records with rationale, alternatives and superseding links; enforce owner RLS and active-project guards.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.

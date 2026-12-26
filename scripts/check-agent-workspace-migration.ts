@@ -13,12 +13,20 @@ const projectArchiveGuardMigrationPath = "supabase/migrations/20261226210000_age
 const projectRequirementsDecisionMigrationPath = "supabase/migrations/20261226220000_agent_project_requirements_decisions.sql";
 const artifactVersionGuardMigrationPath = "supabase/migrations/20261226230000_agent_artifact_version_guard.sql";
 const atomicBlueprintPlanMigrationPath = "supabase/migrations/20261226233000_agent_blueprint_atomic_plan.sql";
+const projectArtifactStorageMigrationPath = "supabase/migrations/20261226234000_agent_project_artifact_storage.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
   await sql.unsafe("CREATE ROLE authenticated NOLOGIN");
   await sql.unsafe("CREATE ROLE service_role NOLOGIN BYPASSRLS");
   await sql.unsafe("CREATE SCHEMA auth");
+  await sql.unsafe("CREATE SCHEMA storage");
+  await sql.unsafe("CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL DEFAULT false, file_size_limit bigint, allowed_mime_types text[])");
+  await sql.unsafe("CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, UNIQUE (bucket_id, name))");
+  await sql.unsafe("ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY");
+  await sql.unsafe("CREATE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $ SELECT CASE WHEN array_length(string_to_array(name, '/'), 1) > 1 THEN (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] ELSE ARRAY[]::text[] END $");
+  await sql.unsafe("GRANT USAGE ON SCHEMA storage TO authenticated");
+  await sql.unsafe("GRANT SELECT ON storage.objects, storage.buckets TO authenticated");
   await sql.unsafe("CREATE TABLE auth.users (id uuid PRIMARY KEY)");
   await sql.unsafe(
     "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid'",
@@ -37,6 +45,7 @@ try {
   await sql.file(projectRequirementsDecisionMigrationPath);
   await sql.file(artifactVersionGuardMigrationPath);
   await sql.file(atomicBlueprintPlanMigrationPath);
+  await sql.file(projectArtifactStorageMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -48,10 +57,39 @@ try {
   const codeTaskId = randomUUID();
   const codeTaskV2Id = randomUUID();
   await sql`INSERT INTO auth.users (id) VALUES (${userId}), (${otherUserId})`;
+  await sql`
+    INSERT INTO storage.objects (bucket_id, name)
+    VALUES
+      ('agent-project-artifacts', ${userId} || '/' || ${projectId} || '/own-file.pdf'),
+      ('agent-project-artifacts', ${otherUserId} || '/' || ${projectId} || '/other-user-file.pdf')
+  `;
 
   await sql.begin(async (tx) => {
     await tx.unsafe("SET LOCAL ROLE authenticated");
     await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    const artifactBucket = await tx`
+      SELECT public, file_size_limit, allowed_mime_types
+      FROM storage.buckets WHERE id = 'agent-project-artifacts'
+    `;
+    if (artifactBucket.length !== 1 || artifactBucket[0]?.public !== false
+      || Number(artifactBucket[0]?.file_size_limit) !== 10485760
+      || !artifactBucket[0]?.allowed_mime_types.includes("application/pdf")) {
+      throw new Error("The private project artifact bucket configuration is incorrect.");
+    }
+    const ownArtifactPath = `${userId}/${projectId}/own-file.pdf`;
+    const ownArtifactVisible = await tx`
+      SELECT count(*)::integer AS count FROM storage.objects
+      WHERE bucket_id = 'agent-project-artifacts' AND name = ${ownArtifactPath}
+    `;
+    const otherArtifactVisible = await tx`
+      SELECT count(*)::integer AS count FROM storage.objects
+      WHERE bucket_id = 'agent-project-artifacts'
+        AND name = ${otherUserId} || '/' || ${projectId} || '/other-user-file.pdf'
+    `;
+    if (ownArtifactVisible[0]?.count !== 1 || otherArtifactVisible[0]?.count !== 0) {
+      throw new Error("Project artifact storage RLS did not isolate users' private files.");
+    }
+
     await tx`
       INSERT INTO public.agent_projects (id, user_id, title)
       VALUES (${projectId}, ${userId}, 'Migration test project')

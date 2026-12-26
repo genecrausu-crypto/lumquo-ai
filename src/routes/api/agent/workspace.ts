@@ -31,6 +31,8 @@ function schemaUnavailable(error: { code?: string } | null) {
   return error?.code === "PGRST205" || error?.code === "42P01";
 }
 
+const PROJECT_ARTIFACT_BUCKET = "agent-project-artifacts";
+
 const createProjectSchema = z.object({
   action: z.literal("create_project"),
   title: z.string().trim().min(1).max(160),
@@ -65,9 +67,43 @@ const addArtifactSchema = z.object({
   name: z.string().trim().min(1).max(240),
   kind: z.enum(["source", "document", "image", "video", "audio", "build", "other"]).default("other"),
   media_type: z.string().max(160).optional(),
-  external_url: z.string().trim().url().max(2000),
+  external_url: z.string().trim().url().max(2000).optional(),
+  storage_path: z.string().trim().min(3).max(1000).optional(),
+  size_bytes: z.number().int().positive().max(10 * 1024 * 1024).optional(),
   checksum: z.string().max(200).optional(),
   confirmed: z.literal(true),
+}).superRefine((value, context) => {
+  const hasExternalUrl = value.external_url !== undefined;
+  const hasStoragePath = value.storage_path !== undefined;
+  if (hasExternalUrl === hasStoragePath) {
+    context.addIssue({
+      code: "custom",
+      path: ["external_url"],
+      message: "Add exactly one HTTPS link or private uploaded file.",
+    });
+  }
+  if (hasStoragePath) {
+    if (value.size_bytes === undefined || !value.media_type) {
+      context.addIssue({
+        code: "custom",
+        path: ["size_bytes"],
+        message: "Private uploads must include their verified size and media type.",
+      });
+    }
+    if (!["source", "document", "build"].includes(value.kind)) {
+      context.addIssue({
+        code: "custom",
+        path: ["kind"],
+        message: "Private project uploads must be source files, documents or ZIP builds.",
+      });
+    }
+  } else if (value.size_bytes !== undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["size_bytes"],
+      message: "External links cannot include an upload size.",
+    });
+  }
 });
 
 const createTaskSchema = z.object({
@@ -249,20 +285,24 @@ export const Route = createFileRoute("/api/agent/workspace")({
         }
 
         const artifactRows = artifactsResult.data ?? [];
-        const privateArtifactPaths = artifactRows.flatMap((artifact) =>
-          artifact.storage_path ? [{ id: artifact.id, path: artifact.storage_path }] : [],
-        );
-        const signedArtifacts = privateArtifactPaths.length
-          ? await auth.supabase.storage.from("chat-uploads").createSignedUrls(
-              privateArtifactPaths.map((artifact) => artifact.path),
-              60 * 60,
-            )
-          : { data: [], error: null };
-        const signedUrlByPath = new Map(
-          (signedArtifacts.data ?? []).flatMap((item) =>
+        const artifactBuckets = ["chat-uploads", PROJECT_ARTIFACT_BUCKET] as const;
+        const signedArtifactEntries = await Promise.all(artifactBuckets.map(async (bucket) => {
+          const paths = artifactRows.flatMap((artifact) => {
+            const metadata = artifact.metadata && typeof artifact.metadata === "object" && !Array.isArray(artifact.metadata)
+              ? artifact.metadata as Record<string, unknown>
+              : {};
+            const artifactBucket = metadata["storage_bucket"] === PROJECT_ARTIFACT_BUCKET
+              ? PROJECT_ARTIFACT_BUCKET
+              : "chat-uploads";
+            return artifact.storage_path && artifactBucket === bucket ? [artifact.storage_path] : [];
+          });
+          if (!paths.length) return [];
+          const { data } = await auth.supabase.storage.from(bucket).createSignedUrls(paths, 60 * 60);
+          return (data ?? []).flatMap((item) =>
             item.path && item.signedUrl ? [[item.path, item.signedUrl] as const] : [],
-          ),
-        );
+          );
+        }));
+        const signedUrlByPath = new Map(signedArtifactEntries.flat());
         const safeArtifacts = artifactRows.map((artifact) => {
           const { storage_path, ...visible } = artifact;
           return {
@@ -462,9 +502,21 @@ export const Route = createFileRoute("/api/agent/workspace")({
         }
 
         if (action.action === "add_artifact") {
-          const parsedUrl = new URL(action.external_url);
-          if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
-            return Response.json({ error: "Artifact links must use HTTPS and cannot embed login credentials." }, { status: 400 });
+          let parsedUrl: URL | null = null;
+          if (action.external_url) {
+            parsedUrl = new URL(action.external_url);
+            if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
+              return Response.json({ error: "Artifact links must use HTTPS and cannot embed login credentials." }, { status: 400 });
+            }
+          }
+          if (action.storage_path) {
+            const expectedPrefix = `${auth.userId}/${action.project_id}/`;
+            if (!action.storage_path.startsWith(expectedPrefix)
+              || action.storage_path.split("/").length !== 3
+              || action.storage_path.includes("..")
+              || action.storage_path.includes("\\")) {
+              return Response.json({ error: "The private file path does not belong to this project." }, { status: 400 });
+            }
           }
 
           const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
@@ -479,6 +531,15 @@ export const Route = createFileRoute("/api/agent/workspace")({
             if (schemaUnavailable(taskError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
             if (taskError || !task || task.project_id !== action.project_id)
               return Response.json({ error: "The selected task must belong to this project." }, { status: 400 });
+          }
+
+          if (action.storage_path) {
+            const { data: signedFile, error: fileError } = await auth.supabase.storage
+              .from(PROJECT_ARTIFACT_BUCKET)
+              .createSignedUrl(action.storage_path, 60);
+            if (fileError || !signedFile?.signedUrl) {
+              return Response.json({ error: "The uploaded private file could not be verified. Upload it again." }, { status: 400 });
+            }
           }
 
           // The unique database index is authoritative. If concurrent requests race
@@ -498,11 +559,14 @@ export const Route = createFileRoute("/api/agent/workspace")({
                 name: action.name,
                 kind: action.kind,
                 media_type: action.media_type || null,
-                external_url: parsedUrl.toString(),
+                external_url: parsedUrl?.toString() ?? null,
+                storage_path: action.storage_path ?? null,
                 version: nextVersion,
                 checksum: action.checksum || null,
                 created_by: "human",
-                metadata: {},
+                metadata: action.storage_path
+                  ? { storage_bucket: PROJECT_ARTIFACT_BUCKET, upload_size_bytes: action.size_bytes }
+                  : {},
               })
               .select("id,project_id,task_id,name,kind,media_type,external_url,version,checksum,created_by,metadata,created_at")
               .single();

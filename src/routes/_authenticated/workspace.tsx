@@ -1,11 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workflow } from "lucide-react";
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
 import { groupProjectArtifacts } from "@/lib/project-artifacts";
+import { PROJECT_ARTIFACT_UPLOAD_ACCEPT } from "@/lib/project-artifact-upload";
+import {
+  prepareProjectArtifactUpload,
+  discardProjectArtifactUpload,
+} from "@/lib/project-artifact-uploads.functions";
 import { getCapabilityCounts, LUMQUO_CAPABILITIES } from "@/lib/capability-registry";
 import { deliverFile } from "@/lib/download";
 import { createShortManifest, createShortSrt, exportFileBaseName, splitShortScenes } from "@/lib/shorts-export";
@@ -176,6 +181,8 @@ function taskActorLabel(actor: TaskEvent["actor"] | ProjectHistoryEvent["actor"]
 function SharedWorkspace() {
   const navigate = useNavigate();
   const createStoryboardVideo = useServerFn(createVideo);
+  const prepareArtifactUpload = useServerFn(prepareProjectArtifactUpload);
+  const discardArtifactUpload = useServerFn(discardProjectArtifactUpload);
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [files, setFiles] = useState<ProjectFile[]>([]);
@@ -649,6 +656,61 @@ function SharedWorkspace() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The artifact reference could not be saved.");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitArtifactFile(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file || !selectedProject || selectedProject.status !== "active") return;
+
+    setBusy(true);
+    setError("");
+    setArtifactSaved(false);
+    let uploadedPath = "";
+    try {
+      const prepared = await prepareArtifactUpload({
+        data: {
+          projectId: selectedProject.id,
+          fileName: file.name,
+          sizeBytes: file.size,
+        },
+      });
+      if (!prepared.ok) throw new Error(prepared.error);
+      uploadedPath = prepared.path;
+
+      const { error: uploadError } = await supabase.storage
+        .from("agent-project-artifacts")
+        .uploadToSignedUrl(prepared.path, prepared.token, file, {
+          contentType: prepared.mediaType,
+        });
+      if (uploadError) throw new Error("The private project file could not be uploaded.");
+
+      await callApi("POST", {
+        action: "add_artifact",
+        project_id: selectedProject.id,
+        name: file.name,
+        kind: prepared.kind,
+        media_type: prepared.mediaType,
+        storage_path: prepared.path,
+        size_bytes: file.size,
+        confirmed: true,
+      });
+      uploadedPath = "";
+      await loadWorkspace();
+      setArtifactSaved(true);
+    } catch (cause) {
+      if (uploadedPath) {
+        try {
+          await discardArtifactUpload({ data: { path: uploadedPath } });
+        } catch {
+          // A failed cleanup is harmless to the project record; the private object remains inaccessible.
+        }
+      }
+      setError(cause instanceof Error ? cause.message : "The private project file could not be saved.");
+    } finally {
+      input.value = "";
       setBusy(false);
     }
   }
@@ -1577,6 +1639,16 @@ function SharedWorkspace() {
                   <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
                     Only add HTTPS links you are allowed to share. Do not paste passwords, private access tokens or signed URLs that grant permanent access.
                   </p>
+                  <label className="mt-3 block rounded-lg border border-dashed border-border p-3">
+                    <span className="mb-1 block text-[10px] font-medium">Upload a private project file</span>
+                    <input type="file" accept={PROJECT_ARTIFACT_UPLOAD_ACCEPT}
+                      disabled={busy || selectedProject.status === "archived"}
+                      onChange={(event) => void submitArtifactFile(event)}
+                      className="block w-full text-[11px] text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
+                    <span className="mt-1 block text-[10px] text-muted-foreground">
+                      Source files, documents and ZIP builds · 10 MB maximum. Images and videos continue to use their existing allowance-controlled flows.
+                    </span>
+                  </label>
                   {artifactSaved && <p role="status" className="mt-2 text-[10px] font-medium text-primary">Artifact reference saved.</p>}
                   {projectArtifactGroups.length ? (
                     <div className="mt-3 space-y-2">
