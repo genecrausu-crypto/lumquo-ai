@@ -11,7 +11,11 @@ const requestSchema = z.object({
   prompt: z.string().trim().min(3).max(1600),
   confirmed: z.literal(true),
   threadId: z.string().uuid().optional(),
-});
+  projectId: z.string().uuid().optional(),
+  taskId: z.string().uuid().optional(),
+  artifactName: z.string().trim().min(1).max(240).optional(),
+  sceneIndex: z.number().int().positive().max(100).optional(),
+}).refine((value) => !value.taskId || Boolean(value.projectId));
 
 function createUserClient(request: Request) {
   const url = process.env["SUPABASE_URL"];
@@ -64,6 +68,17 @@ export const Route = createFileRoute("/api/mcp/images/create")({
             .select("id,title").eq("id", input.threadId).eq("user_id", userId).maybeSingle();
           if (threadError || !thread) return json({ error: "This conversation could not be found." }, 404);
         }
+        if (input.projectId) {
+          const { data: project, error: projectError } = await supabase.from("agent_projects")
+            .select("id").eq("id", input.projectId).maybeSingle();
+          if (projectError || !project) return json({ error: "This project could not be found." }, 404);
+          if (input.taskId) {
+            const { data: task, error: taskError } = await supabase.from("agent_tasks")
+              .select("id,project_id").eq("id", input.taskId).maybeSingle();
+            if (taskError || !task || task.project_id !== input.projectId)
+              return json({ error: "This task does not belong to the selected project." }, 400);
+          }
+        }
 
         const access = await getAccess(supabase, userId);
         const allowance = uploadAllowance(access.plan, access.isOwner);
@@ -77,6 +92,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         const fileName = `lumquo-generated-image.${extension}`;
         const path = `${userId}/${id}.${extension}`;
         const plan = access.isOwner ? "owner" : access.plan;
+        let artifactId: string | null = null;
 
         // Reserve an image slot before calling the provider to prevent parallel requests
         // from exceeding the account's normal photo allowance.
@@ -96,9 +112,47 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         if (reserveError) return json({ error: "Your image allowance could not be reserved." }, 500);
 
         const releaseReservation = async () => {
+          if (artifactId) {
+            await supabaseAdmin.from("agent_artifacts").delete().eq("id", artifactId).eq("user_id", userId);
+          }
           await supabaseAdmin.from("chat_uploads").delete().eq("id", id).eq("user_id", userId);
           await supabaseAdmin.storage.from(UPLOAD_BUCKET).remove([path]);
         };
+
+        if (input.projectId) {
+          const artifactName = input.artifactName ?? fileName;
+          const { data: latest, error: versionError } = await supabaseAdmin.from("agent_artifacts")
+            .select("version").eq("project_id", input.projectId).eq("name", artifactName)
+            .order("version", { ascending: false }).limit(1);
+          if (versionError) {
+            await releaseReservation();
+            return json({ error: "Project artifact version could not be checked. No image was generated." }, 503);
+          }
+          const version = (latest?.[0]?.version ?? 0) + 1;
+          const { data: artifact, error: artifactError } = await supabaseAdmin.from("agent_artifacts")
+            .insert({
+              project_id: input.projectId,
+              task_id: input.taskId ?? null,
+              user_id: userId,
+              name: artifactName,
+              kind: "image",
+              media_type: mediaType,
+              storage_path: path,
+              version,
+              created_by: "system",
+              metadata: {
+                status: "generating",
+                ...(input.sceneIndex ? { scene_index: input.sceneIndex } : {}),
+                provider: useCloudflare ? "cloudflare-workers-ai-flux-schnell" : "openrouter",
+              },
+            })
+            .select("id").single();
+          if (artifactError || !artifact) {
+            await releaseReservation();
+            return json({ error: "Project artifact storage is unavailable. No image was generated." }, 503);
+          }
+          artifactId = artifact.id;
+        }
 
         if (allowance !== null) {
           let used = 0;
@@ -143,6 +197,19 @@ export const Route = createFileRoute("/api/mcp/images/create")({
             .update({ size_bytes: bytes.byteLength })
             .eq("id", id).eq("user_id", userId);
           if (updateError) throw new Error("The generated image record could not be updated.");
+          if (artifactId) {
+            const { error: artifactUpdateError } = await supabaseAdmin.from("agent_artifacts")
+              .update({
+                metadata: {
+                  status: "ready",
+                  prompt: input.prompt,
+                  ...(input.sceneIndex ? { scene_index: input.sceneIndex } : {}),
+                  provider: useCloudflare ? "cloudflare-workers-ai-flux-schnell" : "openrouter",
+                },
+              })
+              .eq("id", artifactId).eq("user_id", userId);
+            if (artifactUpdateError) throw new Error("The image was generated but its project artifact could not be finalized.");
+          }
           const { data: signed, error: signError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
             .createSignedUrl(path, 60 * 60 * 2);
           if (signError || !signed?.signedUrl) throw new Error("The generated image could not be opened.");
@@ -182,6 +249,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
               size_bytes: bytes.byteLength,
               url: signed.signedUrl,
               expires_in_seconds: 7200,
+              ...(artifactId ? { artifact_id: artifactId } : {}),
             },
             plan: access.plan,
             allowance: allowance === null ? "unlimited" : allowance,
