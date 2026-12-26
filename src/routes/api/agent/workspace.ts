@@ -51,7 +51,9 @@ const projectMemorySchema = z.object({
 const updateProjectSchema = z.object({
   action: z.literal("update_project"),
   project_id: z.string().uuid(),
+  title: z.string().trim().min(1).max(160).optional(),
   description: z.string().max(8000).default(""),
+  status: z.enum(["active", "archived"]).optional(),
   metadata: projectMemorySchema,
   confirmed: z.literal(true),
 });
@@ -210,7 +212,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
 
         if (action.action === "update_project") {
           const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
-            .select("id,metadata").eq("id", action.project_id).maybeSingle();
+            .select("id,title,status,metadata").eq("id", action.project_id).maybeSingle();
           if (schemaUnavailable(projectError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
           if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
 
@@ -219,7 +221,9 @@ export const Route = createFileRoute("/api/agent/workspace")({
             : {};
           const { data, error } = await auth.supabase.from("agent_projects")
             .update({
+              ...(action.title ? { title: action.title } : {}),
               description: action.description,
+              ...(action.status ? { status: action.status } : {}),
               metadata: { ...existingMetadata, ...action.metadata },
               updated_at: new Date().toISOString(),
             })
@@ -232,9 +236,10 @@ export const Route = createFileRoute("/api/agent/workspace")({
 
         if (action.action === "create_task") {
           const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
-            .select("id").eq("id", action.project_id).maybeSingle();
+            .select("id,status").eq("id", action.project_id).maybeSingle();
           if (schemaUnavailable(projectError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
           if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+          if (project.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before adding tasks." }, { status: 409 });
 
           const { data, error } = await auth.supabase.from("agent_tasks")
             .insert({
@@ -263,9 +268,10 @@ export const Route = createFileRoute("/api/agent/workspace")({
           }
 
           const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
-            .select("id").eq("id", action.project_id).maybeSingle();
+            .select("id,status").eq("id", action.project_id).maybeSingle();
           if (schemaUnavailable(projectError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
           if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+          if (project.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before adding artifacts." }, { status: 409 });
 
           if (action.task_id) {
             const { data: task, error: taskError } = await auth.supabase.from("agent_tasks")
@@ -303,6 +309,14 @@ export const Route = createFileRoute("/api/agent/workspace")({
         }
 
         if (action.action === "restore_project_file") {
+          const { data: sourceFile, error: sourceFileError } = await auth.supabase.from("agent_project_files")
+            .select("project_id").eq("id", action.file_id).maybeSingle();
+          if (schemaUnavailable(sourceFileError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (sourceFileError || !sourceFile) return Response.json({ error: "That project file revision could not be found." }, { status: 404 });
+          const { data: fileProject, error: fileProjectError } = await auth.supabase.from("agent_projects")
+            .select("status").eq("id", sourceFile.project_id).maybeSingle();
+          if (fileProjectError || !fileProject) return Response.json({ error: "The project could not be found." }, { status: 404 });
+          if (fileProject.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before restoring files." }, { status: 409 });
           const { data, error } = await auth.supabase.rpc("restore_agent_project_file", {
             p_file_id: action.file_id,
           });
@@ -328,8 +342,12 @@ export const Route = createFileRoute("/api/agent/workspace")({
           const dependency = tasks.find((item) => item.id === action.depends_on_task_id);
           if (!task || !dependency || task.project_id !== dependency.project_id)
             return Response.json({ error: "Dependencies must be between tasks in the same project." }, { status: 400 });
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .select("status").eq("id", task.project_id).maybeSingle();
+          if (projectError || !project) return Response.json({ error: "The project could not be found." }, { status: 404 });
+          if (project.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before changing dependencies." }, { status: 409 });
 
-          const { error } = await auth.supabase.from("agent_task_dependencies").insert({
+          const { error } = await auth.supabase.from("agent_task_dependencies").insert({}
             user_id: auth.userId, project_id: task.project_id,
             task_id: action.task_id, depends_on_task_id: action.depends_on_task_id,
           });
@@ -343,10 +361,14 @@ export const Route = createFileRoute("/api/agent/workspace")({
         }
 
         const { data: taskForReview, error: taskLookupError } = await auth.supabase.from("agent_tasks")
-          .select("id,input,assigned_to").eq("id", action.task_id).eq("status", "review").maybeSingle();
+          .select("id,project_id,input,assigned_to").eq("id", action.task_id).eq("status", "review").maybeSingle();
         if (schemaUnavailable(taskLookupError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
         if (taskLookupError || !taskForReview)
           return Response.json({ error: "That task is no longer waiting for review." }, { status: 409 });
+        const { data: reviewProject, error: reviewProjectError } = await auth.supabase.from("agent_projects")
+          .select("status").eq("id", taskForReview.project_id).maybeSingle();
+        if (reviewProjectError || !reviewProject) return Response.json({ error: "The project could not be found." }, { status: 404 });
+        if (reviewProject.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before reviewing tasks." }, { status: 409 });
 
         if (action.decision === "accept"
             && taskForReview.input && typeof taskForReview.input === "object" && !Array.isArray(taskForReview.input)
