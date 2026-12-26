@@ -245,7 +245,14 @@ function SharedWorkspace() {
   async function createBlueprintPlan() {
     if (!selectedProject || projectTasks.length > 0) return;
     const blueprint = getProjectBlueprint(blueprintId);
-    const plan = instantiateProjectBlueprint(blueprintId, selectedProject.description);
+    const projectContext = [
+      selectedProject.description ? "PROJECT BRIEF:\n" + selectedProject.description : "",
+      selectedProject.metadata?.target_platform ? "TARGET PLATFORM:\n" + selectedProject.metadata.target_platform : "",
+      selectedProject.metadata?.style_guide ? "STYLE GUIDE:\n" + selectedProject.metadata.style_guide : "",
+      selectedProject.metadata?.success_criteria ? "SUCCESS CRITERIA:\n" + selectedProject.metadata.success_criteria : "",
+      selectedProject.metadata?.constraints ? "CONSTRAINTS AND DECISIONS:\n" + selectedProject.metadata.constraints : "",
+    ].filter(Boolean).join("\n\n");
+    const plan = instantiateProjectBlueprint(blueprintId, projectContext);
     const createdTasks: Task[] = [];
     setBusy(true);
     setError("");
