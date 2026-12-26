@@ -58,12 +58,17 @@
 
 - [x] Add reusable blueprints for YouTube Shorts, games, websites/apps and general projects.
 - [x] Create ordered task graphs with dependency links without invoking a model or consuming generation credits.
+- [x] Separate specialist roles (writer, researcher, designer, coder, QA, etc.) from the actual task executor.
+- [x] Route game and app code proposals to ChatGPT MCP rather than the paused paid Lumquo worker.
+- [x] Define a safe code-proposal contract and retain owner approval before creating versioned project files.
+- [x] Return rejected work to its original assignee rather than hard-coding Lumquo as the rework destination.
 - [x] Persist project briefs, target platform, visual style guide, success criteria, constraints and Short narration/style.
 - [x] Inject selected project context into authenticated project chat and chat image-generation requests.
 - [x] Add a truthful capability registry for available, limited and unconnected features.
 - [x] Show task progress, prerequisites, project files and versioned artifact references in the workspace.
+- [x] Show recent task activity, actor and timestamp from the project audit trail.
 - [x] Generate individual versioned scene images in the project using the existing image endpoint and normal photo allowance.
-- [x] Hand private scene images to the local browser editor as editable photo clips.
+- [x] Hand private scene images to the local browser editor as editable photo clips, mapping latest image revision to its scene narration and timing.
 - [x] Create a drawn storyboard draft in Video Studio and link it to the project.
 - [x] Export Short narration, scene-timed SRT captions and a JSON project manifest.
 
