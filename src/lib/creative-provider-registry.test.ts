@@ -22,7 +22,7 @@ describe("creative provider catalogue and readiness", () => {
     }
   });
 
-  it("keeps every catalogue option disabled and non-invokable by default", () => {
+  it("keeps every option disabled by default and only whitelists the free public route", () => {
     expect(CREATIVE_PROVIDERS.every((provider) => provider.enabledByDefault === false)).toBe(true);
     expect(
       CREATIVE_PROVIDERS.filter((provider) => provider.canGenerateInLumquo).map((provider) => provider.id),

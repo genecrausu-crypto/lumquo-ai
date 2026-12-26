@@ -123,8 +123,8 @@ export function CreativeProviderSelector() {
             AI creation provider picker
           </h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Choose an image or video route to inspect its readiness. This is a preference preview;
-            it does not switch the active generator or send a prompt.
+            Choose an image or video route. Manual and paid entries are informational; only the
+            explicitly free public image option includes a generator, which runs only after you press Generate.
           </p>
         </div>
 

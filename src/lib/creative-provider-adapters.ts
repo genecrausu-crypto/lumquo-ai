@@ -1,8 +1,9 @@
 import type { CreativeModality } from "@/lib/creative-provider-registry";
 
 /**
- * Normalized provider-neutral request accepted by a future server-side adapter.
- * The browser must never call a provider directly or supply provider credentials.
+ * Normalized provider-neutral request accepted by a credentialed server-side adapter.
+ * The browser must never call credentialed provider APIs directly or supply provider
+ * credentials. Public no-key endpoints may use a separate, explicitly limited client flow.
  */
 export type CreativeProviderRequest = {
   prompt: string;

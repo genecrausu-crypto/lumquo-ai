@@ -16,8 +16,9 @@ export type CreativeProvider = {
 };
 
 /**
- * Informational catalogue only. Consumer-app options require manual export/import.
- * API entries have no registered adapter and cannot receive prompts from Lumquo.
+ * Catalogue of manual consumer-app workflows, a limited public no-key route,
+ * and disconnected credentialed APIs. Only the explicitly free public endpoint
+ * is callable from the browser; credentialed provider adapters remain server-side.
  */
 export const CREATIVE_PROVIDERS = [
   {
