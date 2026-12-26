@@ -52,7 +52,15 @@ type ProjectArtifact = {
   metadata: Record<string, unknown>;
   created_at: string;
 };
-type WorkspaceData = { projects: Project[]; tasks: Task[]; files: ProjectFile[]; artifacts: ProjectArtifact[]; project?: Project };
+type TaskDependency = { project_id: string; task_id: string; depends_on_task_id: string; created_at: string };
+type WorkspaceData = {
+  projects: Project[];
+  tasks: Task[];
+  files: ProjectFile[];
+  artifacts: ProjectArtifact[];
+  dependencies: TaskDependency[];
+  project?: Project;
+};
 
 export const Route = createFileRoute("/_authenticated/workspace")({
   head: () => ({ meta: [{ title: "Studio workspace — Lumquo AI" }] }),
@@ -68,6 +76,7 @@ function SharedWorkspace() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
+  const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
   const [artifactName, setArtifactName] = useState("");
   const [artifactUrl, setArtifactUrl] = useState("");
   const [artifactKind, setArtifactKind] = useState<ProjectArtifact["kind"]>("other");
@@ -122,6 +131,7 @@ function SharedWorkspace() {
       setTasks(data.tasks ?? []);
       setFiles(data.files ?? []);
       setArtifacts(data.artifacts ?? []);
+      setDependencies(data.dependencies ?? []);
       setNotReady(false);
       setSelectedProjectId((current) =>
         data.projects?.some((project) => project.id === current)
@@ -153,6 +163,14 @@ function SharedWorkspace() {
     () => artifacts.filter((artifact) => artifact.project_id === selectedProjectId),
     [artifacts, selectedProjectId],
   );
+  const projectDependencies = useMemo(
+    () => dependencies.filter((dependency) => dependency.project_id === selectedProjectId),
+    [dependencies, selectedProjectId],
+  );
+  const completedTasks = projectTasks.filter((task) => task.status === "completed").length;
+  const activeTasks = projectTasks.filter((task) => task.status === "claimed" || task.status === "in_progress").length;
+  const waitingTasks = projectTasks.filter((task) => task.status === "queued" || task.status === "blocked").length;
+  const projectProgress = projectTasks.length > 0 ? Math.round((completedTasks / projectTasks.length) * 100) : 0;
 
   useEffect(() => {
     const nextProjectId = selectedProject?.id ?? "";
@@ -771,9 +789,18 @@ function SharedWorkspace() {
               )}
 
               <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold">Task board</h2>
-                  <span className="text-[10px] text-muted-foreground">Shared progress</span>
+                <div className="mb-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="text-sm font-semibold">Task board</h2>
+                    <span className="text-[10px] text-muted-foreground">{completedTasks}/{projectTasks.length} completed</span>
+                  </div>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar"
+                    aria-label="Project task completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={projectProgress}>
+                    <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${projectProgress}%` }} />
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
+                    <span>{completedTasks} complete</span><span>{activeTasks} active</span><span>{waitingTasks} waiting</span>
+                  </div>
                 </div>
                 {loading ? <p className="py-8 text-center text-xs text-muted-foreground">Loading tasks…</p>
                   : !selectedProject ? <p className="py-8 text-center text-xs text-muted-foreground">Select or create a project to see its tasks.</p>
@@ -781,6 +808,11 @@ function SharedWorkspace() {
                   : <div className="space-y-3">
                     {projectTasks.map((task) => {
                       const summary = typeof task.output?.summary === "string" ? task.output.summary : "";
+                      const prerequisites = projectDependencies
+                        .filter((dependency) => dependency.task_id === task.id)
+                        .map((dependency) => projectTasks.find((item) => item.id === dependency.depends_on_task_id))
+                        .filter((item): item is Task => Boolean(item));
+                      const unresolved = prerequisites.filter((item) => item.status !== "completed");
                       return (
                         <article key={task.id} className="rounded-xl border border-border bg-background/60 p-4">
                           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -790,6 +822,24 @@ function SharedWorkspace() {
                             </div>
                             <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-medium capitalize text-muted-foreground">{statusLabel(task.status)}</span>
                           </div>
+                          {prerequisites.length > 0 && (
+                            <div className="mt-3 rounded-lg border border-border bg-card/70 px-3 py-2">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                {unresolved.length > 0 ? "Waiting for prerequisites" : "Prerequisites complete"}
+                              </p>
+                              <ul className="mt-1 space-y-1 text-[11px]">
+                                {prerequisites.map((prerequisite) => (
+                                  <li key={prerequisite.id} className="flex items-center gap-2">
+                                    <span className={prerequisite.status === "completed" ? "text-primary" : "text-muted-foreground"}>
+                                      {prerequisite.status === "completed" ? "✓" : "•"}
+                                    </span>
+                                    <span>{prerequisite.title}</span>
+                                    <span className="ml-auto capitalize text-[10px] text-muted-foreground">{statusLabel(prerequisite.status)}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
                           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] text-muted-foreground">
                             <span className="inline-flex items-center gap-1.5">
                               {task.assigned_to === "lumquo" ? <AIAvatar modelId="lumquo-1" className="size-4" /> : task.assigned_to === "chatgpt" ? <AIAvatar modelId="astra-6-3" className="size-4" /> : <Bot className="size-3" />}
@@ -799,12 +849,9 @@ function SharedWorkspace() {
                             <span>Updated {new Date(task.updated_at).toLocaleString()}</span>
                           </div>
                           {task.assigned_to === "lumquo" && task.status === "queued" && (
-                            <div className="mt-3">
-                              <button type="button" disabled={busy} onClick={() => void runLumquoTask(task.id)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
-                                <Sparkles className="size-3.5" /> Run with Lumquo
-                              </button>
-                              <p className="mt-1.5 text-[10px] text-muted-foreground">Starts one text-generation run using the configured Muso model. Provider usage charges may apply. The result will wait for your review.</p>
+                            <div className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
+                              <p className="text-[11px] font-medium text-muted-foreground">Lumquo worker paused</p>
+                              <p className="mt-1 text-[10px] leading-4 text-muted-foreground">This task is queued safely. Paid model execution remains disabled until cost estimates and usage reservations are approved.</p>
                             </div>
                           )}
                           {summary && (
