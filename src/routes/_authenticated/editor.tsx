@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -39,6 +40,9 @@ import { cn } from "@/lib/utils";
 import { listVideos, type VideoItem } from "@/lib/videos.functions";
 
 export const Route = createFileRoute("/_authenticated/editor")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    projectId: typeof search.projectId === "string" ? search.projectId : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Video editor — Lumquo" },
@@ -82,6 +86,7 @@ function videoDuration(url: string) {
 }
 
 function EditorPage() {
+  const { projectId } = Route.useSearch();
   const loadVideos = useServerFn(listVideos);
   const library = useQuery({ queryKey: ["videos"], queryFn: () => loadVideos() });
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -96,8 +101,78 @@ function EditorPage() {
   const [result, setResult] = useState<{ blob: Blob; name: string } | null>(null);
   const total = totalLength(clips);
   const [canRecord, setCanRecord] = useState(false);
+  const [loadingProjectAssets, setLoadingProjectAssets] = useState(false);
   const contentProblem = editorContentProblem(clips);
   useEffect(() => setCanRecord(recordingType() !== null), []);
+
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    const localUrls: string[] = [];
+    async function importProjectImages() {
+      setLoadingProjectAssets(true);
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) throw new Error("Please sign in again.");
+        const response = await fetch("/api/agent/workspace", {
+          headers: { Authorization: "Bearer " + token },
+        });
+        const data = await response.json() as {
+          error?: string;
+          artifacts?: Array<{
+            id: string;
+            project_id: string;
+            name: string;
+            kind: string;
+            signed_url?: string | null;
+            metadata?: Record<string, unknown>;
+          }>;
+        };
+        if (!response.ok) throw new Error(data.error ?? "Project assets could not be loaded.");
+        const assets = (data.artifacts ?? [])
+          .filter((artifact) => artifact.project_id === projectId && artifact.kind === "image" && artifact.signed_url)
+          .sort((a, b) => Number(a.metadata?.scene_index ?? 999) - Number(b.metadata?.scene_index ?? 999));
+        const imported: EditorClip[] = [];
+        for (const asset of assets) {
+          if (!asset.signed_url) continue;
+          const imageResponse = await fetch(asset.signed_url);
+          if (!imageResponse.ok) continue;
+          const blob = await imageResponse.blob();
+          const url = URL.createObjectURL(blob);
+          localUrls.push(url);
+          imported.push({
+            id: "project-artifact-" + asset.id,
+            kind: "photo",
+            name: asset.name,
+            url,
+            duration: 0,
+            start: 0,
+            end: 0,
+            photoSeconds: DEFAULT_PHOTO_SECONDS,
+            text: "",
+            textPosition: "bottom",
+          });
+        }
+        if (cancelled) return;
+        if (imported.length) {
+          setClips((current) => [...current, ...imported]);
+          toast.success("Imported " + imported.length + " project scene visuals into the editor.");
+        } else {
+          toast.message("No project scene images were available to import.");
+        }
+      } catch (error) {
+        if (!cancelled) toast.error(error instanceof Error ? error.message : "Project images could not be imported.");
+      } finally {
+        if (!cancelled) setLoadingProjectAssets(false);
+      }
+    }
+    void importProjectImages();
+    return () => {
+      cancelled = true;
+      for (const url of localUrls) URL.revokeObjectURL(url);
+    };
+  }, [projectId]);
 
   useEffect(() => {
     if (!canvas.current) return;
