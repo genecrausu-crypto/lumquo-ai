@@ -1,16 +1,24 @@
+# Latest development verification
+
+- [x] Exact development commit `ec82051e8fba62691134a87128c0f9e8eac97ca5` passed GitHub Quality checks run `51995640898`: PostgreSQL 17 migration validation, Supabase MCP Deno type-check, formatting, lint, Vitest, production build and strict application TypeScript.
+- [x] Vercel preview deployment `dpl_3rcVzMaRLUhp6t6Uk5cykskLQtAm` is READY for that exact commit.
+- [ ] Authenticated browser end-to-end testing of the workspace, photo editing and media editor remains outstanding.
+
 # Current owner access request
 
 - [x] Confirm genecrausu@gmail.com has the server-controlled owner role.
 - [x] Remove the owner's daily chat quota; preserve other users' quotas and safety protections.
 - [x] Owner quota tests passed; package compatibility check passed.
-- [ ] Photo-date editing is covered by the requested chat photo-editing feature; exact date accuracy needs checking on the user's real photo.
+- [ ] Verify exact photo-date editing accuracy on the user's real photo after the authenticated browser workflow is available.
 
 # Chat photo editing
 
-- [ ] Add an Edit photo choice beside normal chat, using attached or available earlier photos.
-- [ ] Save edited results privately with the conversation and offer downloads, including after reload.
-- [ ] Preserve owner exemptions, upload allowances, normal chat, and content protections.
-- [ ] Run rule tests and browser checks for photo editing and downloading.
+- [x] Add an Edit photo choice beside normal chat, using one attached or eligible saved photo.
+- [x] Save edited results privately with the conversation and expose the saved result after reload with a signed download path.
+- [x] Enforce the one-photo requirement and prevent reuse of a saved photo from bypassing the original photo allowance; retain existing chat safety checks.
+- [x] Add unit/rule tests for photo selection, allowance reuse and user/thread-owned storage paths.
+- [ ] Run authenticated browser checks for a new upload and an eligible saved photo, including reload and download.
+- [ ] Verify exact date-edit accuracy on a real user photo.
 
 # Lumquo video studio
 
@@ -30,7 +38,8 @@
 
 # Free editor and code-drawn videos
 
-- [ ] Free video editor in the browser: built and linked from the chat sidebar; the page opens; trimming, joining, text, music and saving still need a try with real clips.
+- [x] Free video editor in the browser is linked from the chat sidebar and includes local media import, clip ordering/trimming, text overlays, music controls and local export.
+- [ ] Test the editor with real clips in an authenticated browser session, including trim, reorder, music and exported playback.
 - [x] AI video removed: every video is drawn in the browser from the person's script, so no video uses credits.
 - [x] People write the script themselves, one scene per line; the chat writes a ready-to-paste script on request.
 - [x] Drawn-video flow checked in a browser (scene limit, saving, playing, daily allowance, deleting).
@@ -47,10 +56,11 @@
 
 # Safe video links and Lumquo editor panel
 
-- [ ] Trusted-site links: public YouTube video input; Vimeo/TikTok metadata only; block unknown/redirect sites and unsafe metadata. Broader direct video analysis depends on provider support.
-- [ ] Stronger video script and editor text restrictions.
-- [ ] Saved Lumquo videos panel with editable drawn scenes, trimming, ordering and export.
-- [ ] Tests and browser checks.
+- [x] Trusted-site links: public YouTube metadata input; Vimeo/TikTok metadata only; unknown/redirect sites and unsafe metadata are rejected by the current validation path.
+- [x] Video script and editor text restrictions have unit/rule coverage.
+- [x] Saved Lumquo videos panel lists saved storyboard scenes and hands them to the editor as editable clips.
+- [x] Unit tests cover provider URL validation and video text rules.
+- [ ] Authenticated browser test: YouTube metadata, Vimeo/TikTok metadata-only behavior, blocked redirect/unknown links, saved-video import, editing and export.
 
 # Unified project engine — current implementation
 
@@ -89,7 +99,7 @@
 ### Remaining product work
 
 - [ ] Expand artifact storage into a complete versioned library for generated source, documents, audio, video and builds.
-- [ ] Add structured requirements and decision records beyond the current project metadata fields.
+- [x] Add dedicated structured project requirements with acceptance criteria, categories, priorities and status, plus immutable decision records with rationale, alternatives and superseding links; enforce owner RLS and active-project guards.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
 - [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.
