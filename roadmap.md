@@ -75,6 +75,13 @@
 - [x] Browse accepted source-file revisions and restore an older revision as a new immutable current version.
 - [x] Enforce safe project code-file paths, block secret/config and dependency folders, and reject case-insensitive duplicate paths at database level.
 - [x] Validate project history, revision restore, tenant isolation and code-path rejection in the PostgreSQL 17 migration test.
+- [x] Rename projects and archive/restore them from the workspace with append-only lifecycle history.
+- [x] Make archived projects read-only in the workspace API for task creation, task review, dependencies, artifacts and file restore.
+- [x] Enforce archived-project read-only rules in PostgreSQL triggers for tasks, dependencies, artifacts, source files and task events.
+- [x] Block direct project metadata edits and both ChatGPT/Lumquo task claims while a project is archived.
+- [x] Reject image-generation and Video Studio project handoffs for archived projects.
+- [x] Test direct database bypass attempts, blocked claims/review/restore, archive history and successful restore-to-active in PostgreSQL 17.
+- [x] Add a strict application-wide TypeScript check after the TanStack route tree is generated in CI.
 
 ### Remaining product work
 
