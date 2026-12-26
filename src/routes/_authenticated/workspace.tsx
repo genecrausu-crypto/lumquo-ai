@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workflow } from "lucide-react";
+import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Workflow } from "lucide-react";
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type ProjectBlueprintId } from "@/lib/project-blueprints";
@@ -344,43 +344,18 @@ function SharedWorkspace() {
     }
   }
 
-  async function runLumquoTask(taskId: string) {
-    setBusy(true);
-    setError("");
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      if (!token) throw new Error("Please sign in again.");
-      const response = await fetch("/api/agent/run", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ task_id: taskId, confirmed: true }),
-      });
-      const data = await response.json() as { error?: string; code?: string };
-      if (!response.ok) {
-        if (data.code === "WORKSPACE_NOT_READY") setNotReady(true);
-        throw new Error(data.error || "Lumquo could not run this task.");
-      }
-      await loadWorkspace();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Lumquo could not run this task.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function createBlueprintPlan() {
     if (!selectedProject || projectTasks.length > 0) return;
     const blueprint = getProjectBlueprint(blueprintId);
     const projectContext = [
-      selectedProject.description ? "PROJECT BRIEF:\n" + selectedProject.description : "",
-      selectedProject.metadata?.target_platform ? "TARGET PLATFORM:\n" + selectedProject.metadata.target_platform : "",
-      selectedProject.metadata?.style_guide ? "STYLE GUIDE:\n" + selectedProject.metadata.style_guide : "",
-      selectedProject.metadata?.success_criteria ? "SUCCESS CRITERIA:\n" + selectedProject.metadata.success_criteria : "",
+      memoryBrief ? "PROJECT BRIEF:\n" + memoryBrief : "",
+      memoryTargetPlatform ? "TARGET PLATFORM:\n" + memoryTargetPlatform : "",
+      memoryStyleGuide ? "STYLE GUIDE:\n" + memoryStyleGuide : "",
+      memorySuccessCriteria ? "SUCCESS CRITERIA:\n" + memorySuccessCriteria : "",
       memoryConstraints ? "CONSTRAINTS AND DECISIONS:\n" + memoryConstraints : "",
-      shortScript ? "SHORT SCRIPT (one scene per line):\n" + shortScript : "",
+      blueprintId === "youtube_short" && shortScript ? "SHORT SCRIPT (one scene per line):\n" + shortScript : "",
       "SELECTED PROJECT TEMPLATE:\n" + blueprint.label,
-      "SHORT VISUAL STYLE:\n" + shortVisualStyle,
+      blueprintId === "youtube_short" ? "SHORT VISUAL STYLE:\n" + shortVisualStyle : "",
     ].filter(Boolean).join("\n\n");
     const plan = instantiateProjectBlueprint(blueprintId, projectContext);
     const createdTasks: Task[] = [];
@@ -407,6 +382,7 @@ function SharedWorkspace() {
           project.id === memoryResponse.project?.id ? memoryResponse.project as Project : project,
         ));
       }
+      setMemorySaved(true);
 
       for (const step of plan) {
         const response = await callApi("POST", {
