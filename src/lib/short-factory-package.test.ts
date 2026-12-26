@@ -92,11 +92,9 @@ describe("saved scene visual downloads", () => {
       { sceneIndex: 3, url: "https://example.test/three.gif", contentType: "image/gif" },
     ], async (url) => {
       if (url.endsWith("two.png")) throw new Error("expired signed URL");
-      return {
-        ok: true,
-        headers: { get: () => "image/png" },
-        arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
-      } as Response;
+      return new Response(new Uint8Array([1, 2, 3]), {
+        headers: { "Content-Type": "image/png" },
+      });
     });
 
     expect(result.visuals.map((visual) => visual.sceneIndex)).toEqual([1]);
@@ -117,11 +115,10 @@ describe("saved scene visual downloads", () => {
     const result = await collectAvailableShortSceneVisuals([
       { sceneIndex: 1, url: "https://example.test/one.png", contentType: "image/png" },
       { sceneIndex: 2, url: "https://example.test/two.png", contentType: "image/png" },
-    ], async () => ({
-      ok: true,
-      headers: { get: () => "image/png" },
-      arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
-    } as Response), 4);
+    ], async () =>
+      new Response(new Uint8Array([1, 2, 3]), {
+        headers: { "Content-Type": "image/png" },
+      }), 4);
 
     expect(result.visuals.map((visual) => visual.sceneIndex)).toEqual([1]);
     expect(result.unavailableSceneIndexes).toEqual([2]);
