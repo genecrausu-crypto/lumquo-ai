@@ -37,6 +37,21 @@ const createProjectSchema = z.object({
   confirmed: z.literal(true),
 });
 
+const projectMemorySchema = z.object({
+  style_guide: z.string().max(8000).default(""),
+  target_platform: z.string().max(200).default(""),
+  success_criteria: z.string().max(4000).default(""),
+  constraints: z.string().max(4000).default(""),
+});
+
+const updateProjectSchema = z.object({
+  action: z.literal("update_project"),
+  project_id: z.string().uuid(),
+  description: z.string().max(8000).default(""),
+  metadata: projectMemorySchema,
+  confirmed: z.literal(true),
+});
+
 const createTaskSchema = z.object({
   action: z.literal("create_task"),
   project_id: z.string().uuid(),
@@ -64,6 +79,7 @@ const reviewTaskSchema = z.object({
 
 const actionSchema = z.discriminatedUnion("action", [
   createProjectSchema,
+  updateProjectSchema,
   createTaskSchema,
   addDependencySchema,
   reviewTaskSchema,
@@ -78,7 +94,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
 
         const [projectsResult, tasksResult, filesResult] = await Promise.all([
           auth.supabase.from("agent_projects")
-            .select("id,title,description,status,created_at,updated_at")
+            .select("id,title,description,status,metadata,created_at,updated_at")
             .order("updated_at", { ascending: false }).limit(50),
           auth.supabase.from("agent_tasks")
             .select("id,project_id,title,description,status,assigned_to,priority,input,output,lease_owner,lease_expires_at,created_at,updated_at")
@@ -123,10 +139,32 @@ export const Route = createFileRoute("/api/agent/workspace")({
         if (action.action === "create_project") {
           const { data, error } = await auth.supabase.from("agent_projects")
             .insert({ user_id: auth.userId, title: action.title, description: action.description })
-            .select("id,title,description,status,created_at,updated_at").single();
+            .select("id,title,description,status,metadata,created_at,updated_at").single();
           if (schemaUnavailable(error)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
           if (error || !data) return Response.json({ error: "The project could not be created." }, { status: 500 });
           return Response.json({ project: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "update_project") {
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .select("id,metadata").eq("id", action.project_id).maybeSingle();
+          if (schemaUnavailable(projectError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+
+          const existingMetadata = project.metadata && typeof project.metadata === "object" && !Array.isArray(project.metadata)
+            ? project.metadata as Record<string, unknown>
+            : {};
+          const { data, error } = await auth.supabase.from("agent_projects")
+            .update({
+              description: action.description,
+              metadata: { ...existingMetadata, ...action.metadata },
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", action.project_id)
+            .select("id,title,description,status,metadata,created_at,updated_at").single();
+          if (schemaUnavailable(error)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !data) return Response.json({ error: "Project memory could not be saved." }, { status: 500 });
+          return Response.json({ project: data }, { headers: { "Cache-Control": "no-store" } });
         }
 
         if (action.action === "create_task") {
