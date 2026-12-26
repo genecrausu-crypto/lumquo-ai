@@ -310,6 +310,88 @@ export const Route = createFileRoute("/api/agent/workspace")({
           return Response.json({ task: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
         }
 
+        if (action.action === "create_requirement") {
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .select("id,status").eq("id", action.project_id).maybeSingle();
+          if (schemaUnavailable(projectError)) return Response.json({ error: "The requirements migration is not enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+          if (project.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before adding requirements." }, { status: 409 });
+
+          const { data, error } = await auth.supabase.from("agent_project_requirements")
+            .insert({
+              project_id: action.project_id,
+              user_id: auth.userId,
+              title: action.title,
+              description: action.description,
+              category: action.category,
+              priority: action.priority,
+              acceptance_criteria: action.acceptance_criteria,
+              created_by: "human",
+            })
+            .select("id,project_id,user_id,title,description,category,priority,status,acceptance_criteria,created_by,created_at,updated_at")
+            .single();
+          if (schemaUnavailable(error)) return Response.json({ error: "The requirements migration is not enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !data) return Response.json({ error: "The requirement could not be saved." }, { status: 500 });
+          return Response.json({ requirement: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "update_requirement") {
+          const { data: requirement, error: requirementError } = await auth.supabase.from("agent_project_requirements")
+            .select("id,project_id").eq("id", action.requirement_id).maybeSingle();
+          if (schemaUnavailable(requirementError)) return Response.json({ error: "The requirements migration is not enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (requirementError || !requirement) return Response.json({ error: "That requirement could not be found." }, { status: 404 });
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .select("status").eq("id", requirement.project_id).maybeSingle();
+          if (projectError || !project) return Response.json({ error: "The project could not be found." }, { status: 404 });
+          if (project.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before updating requirements." }, { status: 409 });
+
+          const patch = {
+            ...(action.title !== undefined ? { title: action.title } : {}),
+            ...(action.description !== undefined ? { description: action.description } : {}),
+            ...(action.category !== undefined ? { category: action.category } : {}),
+            ...(action.priority !== undefined ? { priority: action.priority } : {}),
+            ...(action.status !== undefined ? { status: action.status } : {}),
+            ...(action.acceptance_criteria !== undefined ? { acceptance_criteria: action.acceptance_criteria } : {}),
+          };
+          const { data, error } = await auth.supabase.from("agent_project_requirements")
+            .update(patch).eq("id", action.requirement_id)
+            .select("id,project_id,user_id,title,description,category,priority,status,acceptance_criteria,created_by,created_at,updated_at")
+            .single();
+          if (schemaUnavailable(error)) return Response.json({ error: "The requirements migration is not enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !data) return Response.json({ error: "The requirement could not be updated." }, { status: 500 });
+          return Response.json({ requirement: data }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "add_decision") {
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .select("id,status").eq("id", action.project_id).maybeSingle();
+          if (schemaUnavailable(projectError)) return Response.json({ error: "The decisions migration is not enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+          if (project.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before adding decisions." }, { status: 409 });
+          if (action.supersedes_id) {
+            const { data: previous, error: previousError } = await auth.supabase.from("agent_project_decisions")
+              .select("id").eq("id", action.supersedes_id).eq("project_id", action.project_id).maybeSingle();
+            if (previousError || !previous) return Response.json({ error: "The decision being superseded must belong to this project." }, { status: 400 });
+          }
+
+          const { data, error } = await auth.supabase.from("agent_project_decisions")
+            .insert({
+              project_id: action.project_id,
+              user_id: auth.userId,
+              title: action.title,
+              decision: action.decision,
+              rationale: action.rationale,
+              alternatives: action.alternatives,
+              supersedes_id: action.supersedes_id ?? null,
+              created_by: "human",
+            })
+            .select("id,project_id,user_id,title,decision,rationale,alternatives,supersedes_id,created_by,created_at")
+            .single();
+          if (schemaUnavailable(error)) return Response.json({ error: "The decisions migration is not enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !data) return Response.json({ error: "The decision could not be saved." }, { status: 500 });
+          return Response.json({ decision: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
         if (action.action === "add_artifact") {
           const parsedUrl = new URL(action.external_url);
           if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
