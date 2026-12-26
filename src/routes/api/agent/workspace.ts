@@ -42,6 +42,9 @@ const projectMemorySchema = z.object({
   target_platform: z.string().max(200).default(""),
   success_criteria: z.string().max(4000).default(""),
   constraints: z.string().max(4000).default(""),
+  blueprint_id: z.enum(["youtube_short", "game_project", "website_app", "general_project"]).default("youtube_short"),
+  short_script: z.string().max(12000).default(""),
+  short_visual_style: z.enum(["storybook-3d", "illustrated", "paper", "clay", "motion"]).default("illustrated"),
 });
 
 const updateProjectSchema = z.object({
