@@ -56,7 +56,7 @@ export function ThreadSidebar({
     void navigate({
       to: "/chat/$threadId",
       params: { threadId: crypto.randomUUID() },
-      ...(projectId ? { search: { projectId } } : {}),
+      search: { projectId },
     });
   }
 
@@ -69,7 +69,7 @@ export function ThreadSidebar({
         void navigate({
           to: "/chat/$threadId",
           params: { threadId: crypto.randomUUID() },
-          ...(projectId ? { search: { projectId } } : {}),
+          search: { projectId },
         });
     } finally {
       setDeleting(null);
@@ -115,6 +115,7 @@ export function ThreadSidebar({
         </Link>
         <Link
           to="/editor"
+          search={{ projectId }}
           onClick={onClose}
           className="flex h-10 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
@@ -175,7 +176,7 @@ export function ThreadSidebar({
                 <Link
                   to="/chat/$threadId"
                   params={{ threadId: thread.id }}
-                  search={projectId ? { projectId } : {}}
+                  search={{ projectId }}
                   onClick={onClose}
                   className="min-w-0 flex-1 truncate px-3 py-2.5 text-[13px] text-sidebar-foreground/70 transition-colors group-hover:text-sidebar-accent-foreground"
                 >
