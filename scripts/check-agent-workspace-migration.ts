@@ -93,39 +93,7 @@ try {
     if (blueprintCreatedEventCount[0]?.count !== 3)
       throw new Error("The atomic blueprint plan did not create task audit events.");
 
-    let invalidBlueprintRejected = false;
-    await tx.unsafe("SAVEPOINT invalid_blueprint_plan");
-    try {
-      await tx`
-        SELECT public.create_agent_blueprint_plan(
-          ${projectId}::uuid,
-          ${sql.json([{
-            title: "Must not persist",
-            description: "",
-            assigned_to: "chatgpt",
-            priority: 3,
-            output_mode: "text",
-            specialist_role: "planner",
-            depends_on: [0],
-          }])}
-        )
-      `;
-    } catch (error) {
-      await tx.unsafe("ROLLBACK TO SAVEPOINT invalid_blueprint_plan");
-      invalidBlueprintRejected = error instanceof Error && error.message.includes("AGENT_BLUEPRINT_INVALID_DEPENDENCY");
-      if (!invalidBlueprintRejected) throw error;
-    }
-    await tx.unsafe("RELEASE SAVEPOINT invalid_blueprint_plan");
-    if (!invalidBlueprintRejected)
-      throw new Error("The atomic blueprint RPC accepted a self-referencing dependency.");
-    const invalidPlanTaskCount = await tx`
-      SELECT count(*)::integer AS count FROM public.agent_tasks
-      WHERE project_id = ${projectId} AND title = 'Must not persist'
-    `;
-    if (invalidPlanTaskCount[0]?.count !== 0)
-      throw new Error("An invalid blueprint plan left behind a partial task.");
-
-    const createdProjectEvents = await tx`
+const createdProjectEvents = await tx`
       SELECT actor, event_type, payload
       FROM public.agent_project_events
       WHERE project_id = ${projectId}
@@ -228,6 +196,35 @@ try {
     if (recoveredLease.length !== 1 || recoveredLease[0].lease_owner !== "lumquo")
       throw new Error("Lumquo could not reclaim its expired task lease.");
   });
+
+  let invalidBlueprintRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+      await tx`
+        SELECT public.create_agent_blueprint_plan(
+          ${projectId}::uuid,
+          '[{"title":"Must not persist","description":"","assigned_to":"chatgpt","priority":3,"output_mode":"text","specialist_role":"planner","depends_on":[0]}]'::jsonb
+        )
+      `;
+    });
+  } catch (error) {
+    const message = error && typeof error === "object" && "message" in error
+      ? String((error as { message?: unknown }).message)
+      : String(error);
+    invalidBlueprintRejected = message.includes("AGENT_BLUEPRINT_INVALID_DEPENDENCY");
+    if (!invalidBlueprintRejected) throw error;
+  }
+  if (!invalidBlueprintRejected)
+    throw new Error("The atomic blueprint RPC accepted a self-referencing dependency.");
+
+  const invalidPlanTaskCount = await sql`
+    SELECT count(*)::integer AS count FROM public.agent_tasks
+    WHERE project_id = ${projectId} AND title = 'Must not persist'
+  `;
+  if (invalidPlanTaskCount[0]?.count !== 0)
+    throw new Error("An invalid blueprint plan left behind a partial task.");
 
   await sql.begin(async (tx) => {
     await tx.unsafe("SET LOCAL ROLE authenticated");
