@@ -7,6 +7,7 @@ if (!databaseUrl) throw new Error("DATABASE_URL is required for the migration te
 const sql = postgres(databaseUrl, { max: 1 });
 const migrationPath = "supabase/migrations/20261225130000_create_shared_agent_workspace.sql";
 const budgetMigrationPath = "supabase/migrations/20261225140000_agent_usage_budget.sql";
+const projectHistoryMigrationPath = "supabase/migrations/20261226190000_agent_project_history.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -25,6 +26,7 @@ try {
 
   await sql.file(migrationPath);
   await sql.file(budgetMigrationPath);
+  await sql.file(projectHistoryMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -44,6 +46,55 @@ try {
       INSERT INTO public.agent_projects (id, user_id, title)
       VALUES (${projectId}, ${userId}, 'Migration test project')
     `;
+    const createdProjectEvents = await tx`
+      SELECT actor, event_type, payload
+      FROM public.agent_project_events
+      WHERE project_id = ${projectId}
+      ORDER BY created_at
+    `;
+    if (createdProjectEvents.length !== 1
+        || createdProjectEvents[0].actor !== "human"
+        || createdProjectEvents[0].event_type !== "created"
+        || createdProjectEvents[0].payload.after?.title !== "Migration test project") {
+      throw new Error("Project creation was not recorded in the project history.");
+    }
+
+    await tx`
+      UPDATE public.agent_projects
+      SET description = 'Updated project brief',
+          metadata = '{"target_platform":"Roblox","style_guide":"Low-poly"}'::jsonb
+      WHERE id = ${projectId}
+    `;
+    const memoryEvents = await tx`
+      SELECT actor, event_type, payload
+      FROM public.agent_project_events
+      WHERE project_id = ${projectId}
+      ORDER BY created_at
+    `;
+    if (memoryEvents.length !== 2
+        || memoryEvents[1].actor !== "human"
+        || memoryEvents[1].event_type !== "memory_updated"
+        || !memoryEvents[1].payload.changed_fields.includes("metadata")
+        || memoryEvents[1].payload.after?.description !== "Updated project brief") {
+      throw new Error("Project memory changes were not recorded correctly.");
+    }
+
+    await tx`UPDATE public.agent_projects SET updated_at = now() WHERE id = ${projectId}`;
+    const noOpCount = await tx`
+      SELECT count(*)::integer AS count FROM public.agent_project_events WHERE project_id = ${projectId}
+    `;
+    if (noOpCount[0]?.count !== 2)
+      throw new Error("An update that changed no project data created a spurious history event.");
+
+    await tx`UPDATE public.agent_projects SET status = 'archived' WHERE id = ${projectId}`;
+    await tx`UPDATE public.agent_projects SET status = 'active' WHERE id = ${projectId}`;
+    const lifecycle = await tx`
+      SELECT event_type FROM public.agent_project_events
+      WHERE project_id = ${projectId} ORDER BY created_at
+    `;
+    if (lifecycle.map((event) => event.event_type).join(",") !== "created,memory_updated,archived,restored")
+      throw new Error("Project archive/restore changes were not recorded correctly.");
+
     await tx`
       INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to)
       VALUES
@@ -153,6 +204,9 @@ try {
     const visibleFiles = await tx`SELECT id FROM public.agent_project_files`;
     if (visibleFiles.length !== 0)
       throw new Error("RLS exposed another user's project files.");
+    const visibleProjectEvents = await tx`SELECT id FROM public.agent_project_events`;
+    if (visibleProjectEvents.length !== 0)
+      throw new Error("RLS exposed another user's project history.");
   });
 
   let disabledBudgetRejected = false;
@@ -220,7 +274,7 @@ try {
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
 
-  console.log("Shared workspace and usage-budget migrations passed: tenant isolation, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, file versioning, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
+  console.log("Shared workspace, project-history and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, file versioning, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
 } finally {
   await sql.end();
 }
