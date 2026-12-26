@@ -250,6 +250,46 @@ function SharedWorkspace() {
     }
   }
 
+  async function generateShortSceneImage(sceneText: string, sceneIndex: number) {
+    if (!selectedProject || !sceneText.trim() || generatingScene !== null) return;
+    const prompt = [
+      "Create one polished vertical 9:16 visual for scene " + sceneIndex + " of a YouTube Short.",
+      "Visual style: " + shortVisualStyle + ".",
+      memoryStyleGuide ? "Project style guide: " + memoryStyleGuide : "",
+      "Scene narration: " + sceneText,
+      "Create a single clear cinematic composition that communicates this scene instantly. Maintain the project's established palette, subject design and visual language. No captions, typography, logos, borders or watermarks.",
+    ].filter(Boolean).join("\n\n").slice(0, 1595);
+    const visualTask = projectTasks.find((task) =>
+      task.title.toLowerCase().includes("produce and review scene visuals"),
+    );
+    setGeneratingScene(sceneIndex);
+    setError("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Please sign in again.");
+      const response = await fetch("/api/mcp/images/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({
+          prompt,
+          confirmed: true,
+          projectId: selectedProject.id,
+          ...(visualTask ? { taskId: visualTask.id } : {}),
+          artifactName: "Scene " + String(sceneIndex).padStart(2, "0") + " visual",
+          sceneIndex,
+        }),
+      });
+      const data = await response.json() as { error?: string; image?: { id: string; artifact_id?: string } };
+      if (!response.ok || !data.image?.id) throw new Error(data.error ?? "Image generation failed.");
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The scene image could not be generated.");
+    } finally {
+      setGeneratingScene(null);
+    }
+  }
+
   async function submitArtifact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedProject || !artifactName.trim() || !artifactUrl.trim()) return;
@@ -649,6 +689,65 @@ function SharedWorkspace() {
                         </button>
                       </div>
                     </section>
+                    {blueprintId === "youtube_short" && (
+                      <section className="mt-6 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-sm font-semibold">YouTube Short Factory</h3>
+                            <p className="mt-1 max-w-2xl text-[11px] leading-5 text-muted-foreground">
+                              Turn each narration line into a consistent vertical scene visual saved directly to this project.
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-background/80 px-2 py-1 text-[10px] text-muted-foreground">
+                            {shortScript.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).length} scenes
+                          </span>
+                        </div>
+                        {shortScript.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).length > 0 ? (
+                          <div className="mt-4 space-y-3">
+                            {shortScript.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((scene, index) => {
+                              const sceneNumber = index + 1;
+                              const sceneArtifact = projectArtifacts.find((artifact) =>
+                                artifact.name === "Scene " + String(sceneNumber).padStart(2, "0") + " visual",
+                              );
+                              const isGenerating = generatingScene === sceneNumber;
+                              return (
+                                <article key={sceneNumber} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background/70 p-3">
+                                  {sceneArtifact?.signed_url ? (
+                                    <a href={sceneArtifact.signed_url} target="_blank" rel="noreferrer" className="block shrink-0">
+                                      <img src={sceneArtifact.signed_url} alt={"Scene " + sceneNumber + " visual"} loading="lazy"
+                                        className="h-20 w-14 rounded-md border border-border object-cover" />
+                                    </a>
+                                  ) : (
+                                    <div className="grid h-20 w-14 shrink-0 place-items-center rounded-md border border-dashed border-border bg-muted text-[10px] text-muted-foreground">
+                                      Scene {sceneNumber}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                      Scene {sceneNumber}{sceneArtifact ? " · v" + sceneArtifact.version : " · no visual yet"}
+                                    </p>
+                                    <p className="mt-1 text-xs leading-5">{scene}</p>
+                                    {sceneArtifact?.metadata?.status === "generating" && (
+                                      <p className="mt-1 text-[10px] text-muted-foreground">Image record pending provider completion.</p>
+                                    )}
+                                  </div>
+                                  <button type="button" disabled={generatingScene !== null || busy || !memorySaved}
+                                    onClick={() => void generateShortSceneImage(scene, sceneNumber)}
+                                    className="shrink-0 rounded-lg bg-primary px-3 py-2 text-[10px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">
+                                    {isGenerating ? "Generating…" : sceneArtifact ? "Regenerate visual" : "Generate visual"}
+                                  </button>
+                                </article>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="mt-3 text-xs text-muted-foreground">Add narration above, one scene per line, then save project memory to prepare the visuals.</p>
+                        )}
+                        <p className="mt-3 text-[10px] leading-4 text-muted-foreground">
+                          Each image uses one normal photo allowance. Visuals are saved as private project artifacts with versions; no images are generated until you press a scene button. This creates storyboard images, not rendered video footage.
+                        </p>
+                      </section>
+                    )}
                     <div className="mt-6 rounded-xl border border-primary/20 bg-primary/5 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
