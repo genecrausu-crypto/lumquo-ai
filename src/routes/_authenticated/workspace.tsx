@@ -1073,6 +1073,211 @@ function SharedWorkspace() {
                         </button>
                       </div>
                     </section>
+                    <section className="mt-6 rounded-xl border border-border p-4">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm font-semibold">Requirements & decisions</h3>
+                          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                            Keep acceptance criteria and technical decisions structured, visible and available to every project chat and task plan.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                          <span>{projectRequirements.length} requirements</span>
+                          <span>·</span>
+                          <span>{projectDecisions.length} decisions</span>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-5 xl:grid-cols-2">
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-semibold">Project requirements</h4>
+                          <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+                            Use priority and status to make must-have features and acceptance conditions explicit.
+                          </p>
+                          <form onSubmit={submitRequirement} className="mt-3 space-y-2 rounded-xl border border-border bg-background/50 p-3">
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-medium">Requirement title</span>
+                              <input value={requirementTitle} onChange={(event) => setRequirementTitle(event.target.value)}
+                                disabled={selectedProject?.status !== "active"} maxLength={200} required
+                                placeholder="e.g. Server validates player movement"
+                                className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
+                            </label>
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-medium">Description</span>
+                              <textarea value={requirementDescription} onChange={(event) => setRequirementDescription(event.target.value)}
+                                disabled={selectedProject?.status !== "active"} maxLength={6000} rows={2}
+                                placeholder="Describe the behaviour or constraint that must be met."
+                                className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
+                            </label>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <label className="min-w-0">
+                                <span className="mb-1 block text-[10px] font-medium">Category</span>
+                                <select value={requirementCategory} disabled={selectedProject?.status !== "active"}
+                                  onChange={(event) => setRequirementCategory(event.target.value as ProjectRequirement["category"])}
+                                  className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60">
+                                  <option value="functional">Functional</option><option value="non_functional">Non-functional</option>
+                                  <option value="technical">Technical</option><option value="design">Design</option>
+                                  <option value="security">Security</option><option value="accessibility">Accessibility</option>
+                                  <option value="performance">Performance</option><option value="content">Content</option>
+                                  <option value="constraint">Constraint</option>
+                                </select>
+                              </label>
+                              <label className="min-w-0">
+                                <span className="mb-1 block text-[10px] font-medium">Priority</span>
+                                <select value={requirementPriority} disabled={selectedProject?.status !== "active"}
+                                  onChange={(event) => setRequirementPriority(event.target.value as ProjectRequirement["priority"])}
+                                  className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60">
+                                  <option value="must">Must have</option><option value="should">Should have</option>
+                                  <option value="could">Could have</option><option value="wont">Out of scope</option>
+                                </select>
+                              </label>
+                            </div>
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-medium">Acceptance criteria · one per line</span>
+                              <textarea value={requirementCriteria} onChange={(event) => setRequirementCriteria(event.target.value)}
+                                disabled={selectedProject?.status !== "active"} rows={3} maxLength={6000}
+                                placeholder={"Server checks all movement requests.\nInvalid speed changes are rejected.\nA multiplayer test confirms the result."}
+                                className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
+                            </label>
+                            <button type="submit" disabled={busy || selectedProject?.status !== "active" || !requirementTitle.trim()}
+                              className="rounded-lg bg-primary px-3 py-2 text-[10px] font-semibold text-primary-foreground disabled:opacity-50">
+                              Add requirement
+                            </button>
+                          </form>
+
+                          <div className="mt-3 space-y-2">
+                            {projectRequirements.length ? projectRequirements.map((requirement) => (
+                              <article key={requirement.id} className="rounded-xl border border-border bg-background/50 p-3">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold">{requirement.title}</p>
+                                    <p className="mt-1 text-[10px] capitalize text-muted-foreground">
+                                      {requirement.category.replaceAll("_", " ")} · {requirement.priority.toUpperCase()}
+                                    </p>
+                                  </div>
+                                  <span className="rounded-full bg-muted px-2 py-1 text-[9px] capitalize text-muted-foreground">
+                                    {requirement.status.replaceAll("_", " ")}
+                                  </span>
+                                </div>
+                                {requirement.description && <p className="mt-2 whitespace-pre-wrap text-[11px] leading-5 text-muted-foreground">{requirement.description}</p>}
+                                {requirement.acceptance_criteria.length > 0 && (
+                                  <div className="mt-2">
+                                    <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Acceptance criteria</p>
+                                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[10px] leading-4 text-muted-foreground">
+                                      {requirement.acceptance_criteria.map((criterion, index) => <li key={index}>{criterion}</li>)}
+                                    </ul>
+                                  </div>
+                                )}
+                                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                  <label>
+                                    <span className="mb-1 block text-[9px] font-medium text-muted-foreground">Priority</span>
+                                    <select value={requirement.priority} disabled={busy || selectedProject?.status !== "active"}
+                                      onChange={(event) => void updateRequirement(requirement.id, { priority: event.target.value as ProjectRequirement["priority"] })}
+                                      className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[10px] disabled:opacity-60">
+                                      <option value="must">Must have</option><option value="should">Should have</option>
+                                      <option value="could">Could have</option><option value="wont">Out of scope</option>
+                                    </select>
+                                  </label>
+                                  <label>
+                                    <span className="mb-1 block text-[9px] font-medium text-muted-foreground">Status</span>
+                                    <select value={requirement.status} disabled={busy || selectedProject?.status !== "active"}
+                                      onChange={(event) => void updateRequirement(requirement.id, { status: event.target.value as ProjectRequirement["status"] })}
+                                      className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[10px] capitalize disabled:opacity-60">
+                                      <option value="proposed">Proposed</option><option value="accepted">Accepted</option>
+                                      <option value="in_progress">In progress</option><option value="satisfied">Satisfied</option>
+                                      <option value="rejected">Rejected</option><option value="deferred">Deferred</option>
+                                    </select>
+                                  </label>
+                                </div>
+                              </article>
+                            )) : (
+                              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[10px] text-muted-foreground">
+                                No structured requirements yet.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-semibold">Decision log</h4>
+                          <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+                            Decisions are immutable. To change one, record a new decision and link it to the earlier entry.
+                          </p>
+                          <form onSubmit={submitDecision} className="mt-3 space-y-2 rounded-xl border border-border bg-background/50 p-3">
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-medium">Decision title</span>
+                              <input value={decisionTitle} onChange={(event) => setDecisionTitle(event.target.value)}
+                                disabled={selectedProject?.status !== "active"} maxLength={200} required
+                                placeholder="e.g. Use server-authoritative movement"
+                                className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
+                            </label>
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-medium">Decision</span>
+                              <textarea value={decisionText} onChange={(event) => setDecisionText(event.target.value)}
+                                disabled={selectedProject?.status !== "active"} maxLength={6000} rows={2} required
+                                placeholder="What are we committing to?"
+                                className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
+                            </label>
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-medium">Rationale</span>
+                              <textarea value={decisionRationale} onChange={(event) => setDecisionRationale(event.target.value)}
+                                disabled={selectedProject?.status !== "active"} maxLength={6000} rows={2}
+                                placeholder="Why is this the right option?"
+                                className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
+                            </label>
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-medium">Alternatives considered · one per line</span>
+                              <textarea value={decisionAlternatives} onChange={(event) => setDecisionAlternatives(event.target.value)}
+                                disabled={selectedProject?.status !== "active"} maxLength={6000} rows={2}
+                                placeholder={"Trust client movement\nValidate movement on the server"}
+                                className="w-full resize-y rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60" />
+                            </label>
+                            <label className="block">
+                              <span className="mb-1 block text-[10px] font-medium">Supersedes an earlier decision (optional)</span>
+                              <select value={supersedesDecisionId} disabled={selectedProject?.status !== "active"}
+                                onChange={(event) => setSupersedesDecisionId(event.target.value)}
+                                className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs disabled:opacity-60">
+                                <option value="">New decision</option>
+                                {projectDecisions.map((decision) => <option key={decision.id} value={decision.id}>{decision.title} · {new Date(decision.created_at).toLocaleDateString()}</option>)}
+                              </select>
+                            </label>
+                            <button type="submit" disabled={busy || selectedProject?.status !== "active" || !decisionTitle.trim() || !decisionText.trim()}
+                              className="rounded-lg bg-primary px-3 py-2 text-[10px] font-semibold text-primary-foreground disabled:opacity-50">
+                              Record decision
+                            </button>
+                          </form>
+
+                          <div className="mt-3 space-y-2">
+                            {projectDecisions.length ? projectDecisions.map((decision) => {
+                              const superseded = projectDecisions.find((item) => item.id === decision.supersedes_id);
+                              return (
+                                <article key={decision.id} className="rounded-xl border border-border bg-background/50 p-3">
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <p className="text-xs font-semibold">{decision.title}</p>
+                                    <time className="text-[9px] text-muted-foreground" dateTime={decision.created_at}>
+                                      {new Date(decision.created_at).toLocaleString()}
+                                    </time>
+                                  </div>
+                                  <p className="mt-2 whitespace-pre-wrap text-[11px] leading-5">{decision.decision}</p>
+                                  {decision.rationale && <p className="mt-1 whitespace-pre-wrap text-[10px] leading-4 text-muted-foreground">Rationale: {decision.rationale}</p>}
+                                  {decision.alternatives.length > 0 && <p className="mt-1 whitespace-pre-wrap text-[10px] leading-4 text-muted-foreground">Alternatives: {decision.alternatives.join(" · ")}</p>}
+                                  {decision.supersedes_id && (
+                                    <p className="mt-2 rounded-md bg-muted px-2 py-1 text-[9px] text-muted-foreground">
+                                      Supersedes: {superseded?.title ?? "Earlier decision"}
+                                    </p>
+                                  )}
+                                  <p className="mt-2 text-[9px] text-muted-foreground">Immutable record · {decision.created_by}</p>
+                                </article>
+                              );
+                            }) : (
+                              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[10px] text-muted-foreground">
+                                No project decisions recorded yet.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </section>
                     {blueprintId === "youtube_short" && (
                       <section className="mt-6 rounded-xl border border-primary/20 bg-primary/5 p-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
