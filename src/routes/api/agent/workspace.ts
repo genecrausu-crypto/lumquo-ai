@@ -105,6 +105,43 @@ const reviewTaskSchema = z.object({
   confirmed: z.literal(true),
 });
 
+
+const createRequirementSchema = z.object({
+  action: z.literal("create_requirement"),
+  project_id: z.string().uuid(),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(6000).default(""),
+  category: z.enum(["functional", "non_functional", "technical", "design", "security", "accessibility", "performance", "content", "constraint"]),
+  priority: z.enum(["must", "should", "could", "wont"]).default("should"),
+  acceptance_criteria: z.array(z.string().trim().min(1).max(500)).max(20).default([]),
+  confirmed: z.literal(true),
+});
+
+const updateRequirementSchema = z.object({
+  action: z.literal("update_requirement"),
+  requirement_id: z.string().uuid(),
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().max(6000).optional(),
+  category: z.enum(["functional", "non_functional", "technical", "design", "security", "accessibility", "performance", "content", "constraint"]).optional(),
+  priority: z.enum(["must", "should", "could", "wont"]).optional(),
+  status: z.enum(["proposed", "accepted", "in_progress", "satisfied", "rejected", "deferred"]).optional(),
+  acceptance_criteria: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
+  confirmed: z.literal(true),
+}).refine((value) => [
+  value.title, value.description, value.category, value.priority, value.status, value.acceptance_criteria,
+].some((item) => item !== undefined), "Provide at least one requirement field to update.");
+
+const addDecisionSchema = z.object({
+  action: z.literal("add_decision"),
+  project_id: z.string().uuid(),
+  title: z.string().trim().min(1).max(200),
+  decision: z.string().trim().min(1).max(6000),
+  rationale: z.string().max(6000).default(""),
+  alternatives: z.array(z.string().trim().min(1).max(500)).max(12).default([]),
+  supersedes_id: z.string().uuid().optional(),
+  confirmed: z.literal(true),
+});
+
 const actionSchema = z.discriminatedUnion("action", [
   createProjectSchema,
   updateProjectSchema,
@@ -113,6 +150,9 @@ const actionSchema = z.discriminatedUnion("action", [
   createTaskSchema,
   addDependencySchema,
   reviewTaskSchema,
+  createRequirementSchema,
+  updateRequirementSchema,
+  addDecisionSchema,
 ]);
 
 export const Route = createFileRoute("/api/agent/workspace")({
