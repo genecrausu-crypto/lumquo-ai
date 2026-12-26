@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workflow } from "lucide-react";
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
+import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type ProjectBlueprintId } from "@/lib/project-blueprints";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -53,6 +54,7 @@ function SharedWorkspace() {
   const [assignee, setAssignee] = useState("lumquo");
   const [priority, setPriority] = useState("3");
   const [outputMode, setOutputMode] = useState<"text" | "code">("text");
+  const [blueprintId, setBlueprintId] = useState<ProjectBlueprintId>("youtube_short");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -188,6 +190,56 @@ function SharedWorkspace() {
     }
   }
 
+  async function createBlueprintPlan() {
+    if (!selectedProject || projectTasks.length > 0) return;
+    const blueprint = getProjectBlueprint(blueprintId);
+    const plan = instantiateProjectBlueprint(blueprintId, selectedProject.description);
+    const createdTasks: Task[] = [];
+    setBusy(true);
+    setError("");
+    try {
+      for (const step of plan) {
+        const response = await callApi("POST", {
+          action: "create_task",
+          project_id: selectedProject.id,
+          title: step.title,
+          description: step.description,
+          assigned_to: step.assigned_to,
+          priority: step.priority,
+          output_mode: step.output_mode,
+          confirmed: true,
+        });
+        const task = (response as unknown as { task?: Task }).task;
+        if (!task) throw new Error("The server did not return the newly created task.");
+        createdTasks.push(task);
+      }
+
+      for (let index = 0; index < plan.length; index += 1) {
+        for (const dependencyIndex of plan[index].dependsOn) {
+          await callApi("POST", {
+            action: "add_dependency",
+            task_id: createdTasks[index].id,
+            depends_on_task_id: createdTasks[dependencyIndex].id,
+            confirmed: true,
+          });
+        }
+      }
+
+      await loadWorkspace();
+      setError("");
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : "The starter plan could not be completed.";
+      setError(
+        createdTasks.length > 0
+          ? `${blueprint.label}: ${createdTasks.length} of ${plan.length} tasks were saved. Some dependencies may still be missing. Refresh the workspace and inspect the task board before creating anything else. Last error: ${reason}`
+          : reason,
+      );
+      await loadWorkspace();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function downloadProjectFile(path: string, content: string) {
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -312,7 +364,7 @@ function SharedWorkspace() {
                   </div>
                 </div>
                 <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
-                  Run a queued Lumquo task on demand to generate a text result or source-file proposal. Code files stay in review until you accept them into the project. Compilation, test execution, background automation, browser control, and media production are not connected yet. ChatGPT can claim its tasks when its MCP client is invoked.
+                  Assignments in the starter plans distinguish ChatGPT, Lumquo and owner work. ChatGPT can claim tasks when its MCP client is invoked. Lumquo code generation is a reviewable proposal workflow, but its paid worker is paused. Browser automation, automatic execution, in-engine testing and end-to-end media rendering are not connected yet.
                 </p>
               </section>
             </aside>
@@ -328,6 +380,52 @@ function SharedWorkspace() {
                         {selectedProject.description && <p className="mt-1 text-sm text-muted-foreground">{selectedProject.description}</p>}
                       </div>
                       <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] text-muted-foreground">{projectTasks.length} tasks</span>
+                    </div>
+                    <div className="mt-6 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold">Start with a project blueprint</p>
+                          <p className="mt-1 max-w-xl text-[11px] leading-5 text-muted-foreground">
+                            Create an ordered task plan with dependencies. This only saves tasks; it does not start AI workers or consume generation credits.
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-background/80 px-2 py-1 text-[10px] text-muted-foreground">
+                          {getProjectBlueprint(blueprintId).steps.length} tasks
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label="Project blueprint"
+                          value={blueprintId}
+                          onChange={(event) => setBlueprintId(event.target.value as ProjectBlueprintId)}
+                          disabled={busy || projectTasks.length > 0}
+                          className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs"
+                        >
+                          {PROJECT_BLUEPRINTS.map((blueprint) => (
+                            <option key={blueprint.id} value={blueprint.id}>{blueprint.label}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => void createBlueprintPlan()}
+                          disabled={busy || loading || projectTasks.length > 0}
+                          className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Workflow className="size-3.5" />
+                          {busy ? "Creating plan…" : "Create starter plan"}
+                        </button>
+                      </div>
+                      <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+                        {getProjectBlueprint(blueprintId).summary}
+                      </p>
+                      {projectTasks.length > 0 && (
+                        <p className="mt-2 text-[10px] text-muted-foreground">
+                          This project already has tasks. Starter plans are only added to empty projects to avoid duplicating or overwriting work.
+                        </p>
+                      )}
+                      <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+                        ChatGPT tasks wait until its MCP client is invoked. Lumquo code tasks remain proposals, and the paid worker is paused. Human-owned steps identify work that still needs a connected tool or your action.
+                      </p>
                     </div>
                     <form onSubmit={submitTask} className="mt-6 grid gap-3 border-t border-border pt-5 md:grid-cols-2">
                       <div className="md:col-span-2">
