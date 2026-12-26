@@ -38,7 +38,21 @@ type Task = {
 };
 
 type ProjectFile = { id: string; project_id: string; task_id: string; path: string; content: string; version: number; created_at: string };
-type WorkspaceData = { projects: Project[]; tasks: Task[]; files: ProjectFile[]; project?: Project };
+type ProjectArtifact = {
+  id: string;
+  project_id: string;
+  task_id: string | null;
+  name: string;
+  kind: "source" | "document" | "image" | "video" | "audio" | "build" | "other";
+  media_type: string | null;
+  external_url: string | null;
+  version: number;
+  checksum: string | null;
+  created_by: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+type WorkspaceData = { projects: Project[]; tasks: Task[]; files: ProjectFile[]; artifacts: ProjectArtifact[]; project?: Project };
 
 export const Route = createFileRoute("/_authenticated/workspace")({
   head: () => ({ meta: [{ title: "Studio workspace — Lumquo AI" }] }),
@@ -53,6 +67,11 @@ function SharedWorkspace() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [files, setFiles] = useState<ProjectFile[]>([]);
+  const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
+  const [artifactName, setArtifactName] = useState("");
+  const [artifactUrl, setArtifactUrl] = useState("");
+  const [artifactKind, setArtifactKind] = useState<ProjectArtifact["kind"]>("other");
+  const [artifactSaved, setArtifactSaved] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [projectTitle, setProjectTitle] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -101,6 +120,7 @@ function SharedWorkspace() {
       setProjects(data.projects ?? []);
       setTasks(data.tasks ?? []);
       setFiles(data.files ?? []);
+      setArtifacts(data.artifacts ?? []);
       setNotReady(false);
       setSelectedProjectId((current) =>
         data.projects?.some((project) => project.id === current)
@@ -127,6 +147,10 @@ function SharedWorkspace() {
   const projectFiles = useMemo(
     () => files.filter((file) => file.project_id === selectedProjectId),
     [files, selectedProjectId],
+  );
+  const projectArtifacts = useMemo(
+    () => artifacts.filter((artifact) => artifact.project_id === selectedProjectId),
+    [artifacts, selectedProjectId],
   );
 
   useEffect(() => {
@@ -186,6 +210,33 @@ function SharedWorkspace() {
       await loadWorkspace();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The project could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitArtifact(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedProject || !artifactName.trim() || !artifactUrl.trim()) return;
+    setBusy(true);
+    setError("");
+    setArtifactSaved(false);
+    try {
+      await callApi("POST", {
+        action: "add_artifact",
+        project_id: selectedProject.id,
+        name: artifactName.trim(),
+        kind: artifactKind,
+        external_url: artifactUrl.trim(),
+        confirmed: true,
+      });
+      setArtifactName("");
+      setArtifactUrl("");
+      setArtifactKind("other");
+      await loadWorkspace();
+      setArtifactSaved(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The artifact reference could not be saved.");
     } finally {
       setBusy(false);
     }
@@ -628,6 +679,65 @@ function SharedWorkspace() {
               </div>
 
               {selectedProject && (
+                <>
+                <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm font-semibold">Project artifacts</h2>
+                      <p className="mt-1 text-[10px] text-muted-foreground">Versioned references to approved project deliverables. File bytes remain with their original provider.</p>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">{projectArtifacts.length} references</span>
+                  </div>
+                  <form onSubmit={submitArtifact} className="grid gap-2 rounded-xl border border-border bg-background/50 p-3 sm:grid-cols-[1fr_1.5fr_auto]">
+                    <label className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-medium">Artifact name</span>
+                      <input value={artifactName} onChange={(event) => { setArtifactName(event.target.value); setArtifactSaved(false); }}
+                        placeholder="e.g. Final thumbnail" maxLength={240} required
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs outline-none focus:border-primary" />
+                    </label>
+                    <label className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-medium">HTTPS link</span>
+                      <input type="url" value={artifactUrl} onChange={(event) => { setArtifactUrl(event.target.value); setArtifactSaved(false); }}
+                        placeholder="https://…" maxLength={2000} required
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs outline-none focus:border-primary" />
+                    </label>
+                    <div className="flex items-end gap-2">
+                      <label className="min-w-0 flex-1">
+                        <span className="mb-1 block text-[10px] font-medium">Type</span>
+                        <select value={artifactKind} onChange={(event) => setArtifactKind(event.target.value as ProjectArtifact["kind"])}
+                          className="w-full rounded-lg border border-border bg-background px-2 py-2 text-xs">
+                          <option value="other">Other</option><option value="source">Source</option><option value="document">Document</option>
+                          <option value="image">Image</option><option value="video">Video</option><option value="audio">Audio</option><option value="build">Build</option>
+                        </select>
+                      </label>
+                      <button type="submit" disabled={busy || !artifactName.trim() || !artifactUrl.trim()}
+                        className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">Add</button>
+                    </div>
+                  </form>
+                  <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+                    Only add HTTPS links you are allowed to share. Do not paste passwords, private access tokens or signed URLs that grant permanent access.
+                  </p>
+                  {artifactSaved && <p role="status" className="mt-2 text-[10px] font-medium text-primary">Artifact reference saved.</p>}
+                  {projectArtifacts.length ? (
+                    <div className="mt-3 space-y-2">
+                      {projectArtifacts.map((artifact) => (
+                        <div key={artifact.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium">{artifact.name} <span className="ml-1 text-[10px] text-muted-foreground">v{artifact.version}</span></p>
+                            <p className="mt-0.5 text-[10px] capitalize text-muted-foreground">{artifact.kind} · {artifact.created_by} · {new Date(artifact.created_at).toLocaleString()}</p>
+                          </div>
+                          {artifact.external_url ? (
+                            <a href={artifact.external_url} target="_blank" rel="noreferrer" className="text-[10px] font-medium text-primary hover:underline">Open reference</a>
+                          ) : (
+                            <span className="text-[10px] text-muted-foreground">Private file reference</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-xs text-muted-foreground">No artifacts registered yet. Add a link to an approved image, script, document, audio clip, video or build.</p>
+                  )}
+                </section>
                 <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <h2 className="text-sm font-semibold">Project files</h2>
@@ -653,6 +763,7 @@ function SharedWorkspace() {
                     <p className="text-xs text-muted-foreground">No accepted source files yet. Generate a code proposal and accept it to create the first project files.</p>
                   )}
                 </section>
+                </>
               )}
 
               <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
