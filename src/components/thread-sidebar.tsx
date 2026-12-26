@@ -10,6 +10,7 @@ import {
   Settings2,
   Search,
   Plug,
+  Workflow,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { useState } from "react";
@@ -115,6 +116,13 @@ export function ThreadSidebar({
           className="flex h-10 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
           <Plug className="size-4 text-sidebar-primary" /> Integrations
+        </Link>
+        <Link
+          to="/workspace"
+          onClick={onClose}
+          className="flex h-10 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        >
+          <Workflow className="size-4 text-sidebar-primary" /> Collaboration
         </Link>
       </div>
       <div className="mt-7 min-h-0 flex-1 overflow-y-auto px-3">
