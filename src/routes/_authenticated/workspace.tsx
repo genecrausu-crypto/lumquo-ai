@@ -5,6 +5,7 @@ import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workfl
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
+import { groupProjectArtifacts } from "@/lib/project-artifacts";
 import { getCapabilityCounts, LUMQUO_CAPABILITIES } from "@/lib/capability-registry";
 import { deliverFile } from "@/lib/download";
 import { createShortManifest, createShortSrt, exportFileBaseName, splitShortScenes } from "@/lib/shorts-export";
@@ -306,6 +307,10 @@ function SharedWorkspace() {
   const projectArtifacts = useMemo(
     () => artifacts.filter((artifact) => artifact.project_id === selectedProjectId),
     [artifacts, selectedProjectId],
+  );
+  const projectArtifactGroups = useMemo(
+    () => groupProjectArtifacts(projectArtifacts),
+    [projectArtifacts],
   );
   const projectRequirements = useMemo(
     () => requirements.filter((requirement) => requirement.project_id === selectedProjectId)
@@ -1592,27 +1597,47 @@ function SharedWorkspace() {
                     Only add HTTPS links you are allowed to share. Do not paste passwords, private access tokens or signed URLs that grant permanent access.
                   </p>
                   {artifactSaved && <p role="status" className="mt-2 text-[10px] font-medium text-primary">Artifact reference saved.</p>}
-                  {projectArtifacts.length ? (
+                  {projectArtifactGroups.length ? (
                     <div className="mt-3 space-y-2">
-                      {projectArtifacts.map((artifact) => (
-                        <div key={artifact.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-medium">{artifact.name} <span className="ml-1 text-[10px] text-muted-foreground">v{artifact.version}</span></p>
-                            <p className="mt-0.5 text-[10px] capitalize text-muted-foreground">{artifact.kind} · {artifact.created_by} · {new Date(artifact.created_at).toLocaleString()}</p>
+                      {projectArtifactGroups.map((group) => (
+                        <details key={group.name} className="overflow-hidden rounded-lg border border-border">
+                          <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+                            {group.name}
+                            <span className="ml-2 text-[10px] text-muted-foreground">
+                              v{group.latest.version} current · {group.versions.length} {group.versions.length === 1 ? "version" : "versions"}
+                            </span>
+                          </summary>
+                          <div className="space-y-2 border-t border-border p-2">
+                            {group.versions.map((artifact) => (
+                              <div key={artifact.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-medium">
+                                    v{artifact.version}
+                                    <span className="ml-2 text-[10px] font-normal text-muted-foreground">
+                                      {artifact.version === group.latest.version ? "Current revision" : "Previous revision"}
+                                    </span>
+                                  </p>
+                                  <p className="mt-0.5 text-[10px] capitalize text-muted-foreground">
+                                    {artifact.kind} · {artifact.created_by} · {new Date(artifact.created_at).toLocaleString()}
+                                  </p>
+                                </div>
+                                {artifact.signed_url && artifact.kind === "image" ? (
+                                  <a href={artifact.signed_url} target="_blank" rel="noreferrer"
+                                    aria-label={`Open ${artifact.name} version ${artifact.version}`} className="block">
+                                    <img src={artifact.signed_url} alt={`${artifact.name} version ${artifact.version}`} loading="lazy"
+                                      className="h-16 w-24 rounded-md border border-border object-cover" />
+                                  </a>
+                                ) : artifact.signed_url ? (
+                                  <a href={artifact.signed_url} target="_blank" rel="noreferrer" className="text-[10px] font-medium text-primary hover:underline">Open private asset</a>
+                                ) : artifact.external_url ? (
+                                  <a href={artifact.external_url} target="_blank" rel="noreferrer" className="text-[10px] font-medium text-primary hover:underline">Open reference</a>
+                                ) : (
+                                  <span className="text-[10px] text-muted-foreground">Asset link unavailable</span>
+                                )}
+                              </div>
+                            ))}
                           </div>
-                          {artifact.signed_url && artifact.kind === "image" ? (
-                            <a href={artifact.signed_url} target="_blank" rel="noreferrer" aria-label={`Open ${artifact.name}`} className="block">
-                              <img src={artifact.signed_url} alt={artifact.name} loading="lazy"
-                                className="h-16 w-24 rounded-md border border-border object-cover" />
-                            </a>
-                          ) : artifact.signed_url ? (
-                            <a href={artifact.signed_url} target="_blank" rel="noreferrer" className="text-[10px] font-medium text-primary hover:underline">Open private asset</a>
-                          ) : artifact.external_url ? (
-                            <a href={artifact.external_url} target="_blank" rel="noreferrer" className="text-[10px] font-medium text-primary hover:underline">Open reference</a>
-                          ) : (
-                            <span className="text-[10px] text-muted-foreground">Asset link unavailable</span>
-                          )}
-                        </div>
+                        </details>
                       ))}
                     </div>
                   ) : (

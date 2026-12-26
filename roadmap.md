@@ -66,6 +66,7 @@
 - [x] Inject selected project context into authenticated project chat and chat image-generation requests.
 - [x] Add a truthful capability registry for available, limited and unconnected features.
 - [x] Show task progress, prerequisites, project files and versioned artifact references in the workspace.
+- [x] Group artifact library entries by asset name with expandable, newest-first revision history.
 - [x] Enforce unique per-project artifact name/version revisions and retry concurrent version collisions.
 - [x] Show recent task activity, actor and timestamp from the project audit trail.
 - [x] Generate individual versioned scene images in the project using the existing image endpoint and normal photo allowance.
