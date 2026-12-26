@@ -14,7 +14,7 @@ describe("project blueprints", () => {
     for (const blueprint of PROJECT_BLUEPRINTS) {
       expect(blueprint.label.trim().length).toBeGreaterThan(0);
       expect(blueprint.steps.length).toBeGreaterThan(1);
-      expect(blueprint.steps.every((step) => step.title.trim() && step.description.trim())).toBe(true);
+      expect(blueprint.steps.every((step) => Boolean(step.title.trim() && step.description.trim()))).toBe(true);
     }
   });
 
