@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
 
 type AuthenticatedClient = {
-  supabase: ReturnType<typeof createClient>;
+  supabase: SupabaseClient<Database>;
   userId: string;
 };
 
@@ -14,7 +15,7 @@ async function getAuthenticatedClient(request: Request): Promise<AuthenticatedCl
   if (!url || !key || !token || token.split(".").length !== 3)
     return Response.json({ error: "Please sign in again." }, { status: 401 });
 
-  const supabase = createClient(url, key, {
+  const supabase = createClient<Database>(url, key, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
