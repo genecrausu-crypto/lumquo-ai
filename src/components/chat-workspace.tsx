@@ -484,6 +484,7 @@ export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId
             <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className="size-1.5 rounded-full bg-primary" />
               {planConfig.name}
+              {projectId && <span className="ml-2 rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-[10px] text-primary">Project context active</span>}
             </p>
           </div>
           {guest ? (
