@@ -40,8 +40,8 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "YouTube Short Factory",
     category: "creation",
     status: "limited",
-    summary: "Save a scene-by-scene script, generate versioned project visuals, and hand images to the local video editor or create a drawn storyboard draft.",
-    boundary: "Voiceover, automatic captions, fully automated timeline assembly and true AI-generated footage are not connected as one pipeline.",
+    summary: "Save a scene-by-scene script, generate versioned project visuals, export a ZIP package with script/captions/manifest and saved visuals, and hand images to the local video editor or create a drawn storyboard draft.",
+    boundary: "Voiceover, automatic audio generation, fully automated timeline assembly and true AI-generated footage are not connected as one pipeline. The ZIP package is editable source material, not a rendered video.",
   },
   {
     id: "project_orchestrator",

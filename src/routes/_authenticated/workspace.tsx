@@ -7,6 +7,7 @@ import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
 import { groupProjectArtifacts } from "@/lib/project-artifacts";
 import { createProjectSourceZip } from "@/lib/project-source-export";
+import { createShortFactoryPackageZip } from "@/lib/short-factory-package";
 import { PROJECT_ARTIFACT_UPLOAD_ACCEPT } from "@/lib/project-artifact-upload";
 import {
   prepareProjectArtifactUpload,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/project-artifact-uploads.functions";
 import { getCapabilityCounts, LUMQUO_CAPABILITIES } from "@/lib/capability-registry";
 import { deliverFile } from "@/lib/download";
-import { createShortManifest, createShortSrt, exportFileBaseName, splitShortScenes } from "@/lib/shorts-export";
+import { createShortManifest, createShortSrt, exportFileBaseName, latestSceneAssets, splitShortScenes } from "@/lib/shorts-export";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { ensureThread } from "@/lib/chat-history";
@@ -189,6 +190,7 @@ function SharedWorkspace() {
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [restoringFileId, setRestoringFileId] = useState<string | null>(null);
   const [exportingProjectFiles, setExportingProjectFiles] = useState(false);
+  const [exportingShortPackage, setExportingShortPackage] = useState(false);
   const [compareFileRevisionId, setCompareFileRevisionId] = useState<string | null>(null);
   const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
   const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
@@ -846,6 +848,54 @@ function SharedWorkspace() {
     }
   }
 
+  async function exportShortFactoryPackage() {
+    if (!selectedProject || selectedProject.status !== "active" || !shortScript.trim() || !memorySaved || exportingShortPackage) return;
+    setExportingShortPackage(true);
+    setError("");
+    try {
+      const scenes = splitShortScenes(shortScript);
+      const sceneAssets = latestSceneAssets(
+        projectArtifacts
+          .filter((artifact) => artifact.kind === "image" && artifact.metadata?.["status"] === "ready")
+          .map((artifact) => ({ ...artifact, metadata: artifact.metadata })),
+      ).filter(({ asset, sceneIndex }) => sceneIndex <= scenes.length && Boolean(asset.signed_url));
+
+      const visuals: Array<{ sceneIndex: number; contentType: string; bytes: Uint8Array }> = [];
+      let totalVisualBytes = 0;
+      for (const { asset, sceneIndex } of sceneAssets) {
+        const response = await fetch(asset.signed_url!);
+        if (!response.ok) throw new Error("Scene " + sceneIndex + " image could not be downloaded. Refresh the project and try again.");
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        totalVisualBytes += bytes.byteLength;
+        if (totalVisualBytes > 30 * 1024 * 1024) {
+          throw new Error("The saved scene images exceed the 30 MB Short package limit.");
+        }
+        visuals.push({
+          sceneIndex,
+          contentType: asset.media_type || response.headers.get("content-type") || "application/octet-stream",
+          bytes,
+        });
+      }
+
+      const archive = createShortFactoryPackageZip({
+        projectTitle: selectedProject.title,
+        projectId: selectedProject.id,
+        script: shortScript,
+        visualStyle: shortVisualStyle,
+        targetPlatform: memoryTargetPlatform,
+        visuals,
+      });
+      await deliverFile(archive.blob, archive.filename);
+      if (archive.missingSceneIndexes.length) {
+        setError("Short package exported with " + archive.visualCount + " saved visuals. Missing scene visuals: " + archive.missingSceneIndexes.join(", ") + ".");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The Short Factory package could not be exported.");
+    } finally {
+      setExportingShortPackage(false);
+    }
+  }
+
   async function exportProjectSourceFiles() {
     if (!selectedProject || !currentProjectFiles.length || exportingProjectFiles) return;
     setExportingProjectFiles(true);
@@ -1415,6 +1465,11 @@ function SharedWorkspace() {
                               exportFileBaseName(selectedProject.title) + "-project.json",
                             )} className="rounded-lg border border-border bg-background px-3 py-2 text-[10px] font-semibold hover:bg-accent">
                               Download project manifest
+                            </button>
+                            <button type="button" onClick={() => void exportShortFactoryPackage()}
+                              disabled={exportingShortPackage || selectedProject?.status !== "active" || !memorySaved}
+                              className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:opacity-50">
+                              {exportingShortPackage ? "Preparing package…" : "Export complete Short package (.zip)"}
                             </button>
                           </div>
                         )}
