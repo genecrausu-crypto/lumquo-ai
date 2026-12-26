@@ -231,7 +231,7 @@ function IntegrationsPage() {
     });
     const result = (await response.json()) as Record<string, unknown>;
     if (!response.ok) {
-      throw new Error(typeof result.error === "string" ? result.error : "YouTube request failed.");
+      throw new Error(typeof result["error"] === "string" ? result["error"] : "YouTube request failed.");
     }
     return result;
   }
@@ -245,7 +245,7 @@ function IntegrationsPage() {
     setYoutubeError("");
     try {
       const result = await youtubeData({ action: "search", q: youtubeQuery.trim() });
-      setYoutubeResults(Array.isArray(result.items) ? (result.items as YouTubeSearchItem[]) : []);
+      setYoutubeResults(Array.isArray(result["items"]) ? (result["items"] as YouTubeSearchItem[]) : []);
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "YouTube search failed.");
     } finally {
@@ -294,7 +294,7 @@ function IntegrationsPage() {
       });
       const result = (await response.json()) as { url?: string; error?: string };
       if (!response.ok || !result.url)
-        throw new Error(result.error ?? "Could not start YouTube connection.");
+        throw new Error(result["error"] ?? "Could not start YouTube connection.");
       window.location.assign(result.url);
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "YouTube connection failed.");
@@ -314,7 +314,7 @@ function IntegrationsPage() {
         headers: { Authorization: "Bearer " + accessToken },
       });
       const result = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? "Could not disconnect YouTube.");
+      if (!response.ok) throw new Error(result["error"] ?? "Could not disconnect YouTube.");
       setYoutubeConnection(null);
     } catch (error) {
       setYoutubeError(error instanceof Error ? error.message : "YouTube disconnect failed.");
@@ -354,6 +354,7 @@ function IntegrationsPage() {
             </Link>
             <Link
               to="/editor"
+              search={{ projectId: undefined }}
               className="hidden rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:block"
             >
               Editor
@@ -601,7 +602,9 @@ function IntegrationsPage() {
                               <p className="text-[11px] font-semibold text-muted-foreground">
                                 {youtubeResults.length} search results
                               </p>
-                              {youtubeResults.map((video) => (
+                              {youtubeResults.map((video) => {
+                                const details = details;
+                                return (
                                 <div
                                   key={video.id}
                                   className="rounded-xl border border-border bg-background/70 p-2.5"
@@ -636,25 +639,26 @@ function IntegrationsPage() {
                                       </button>
                                     </div>
                                   </div>
-                                  {youtubeDetails[video.id] && (
+                                  {details && (
                                     <div className="mt-3 border-t border-border/70 pt-2 text-[11px] leading-5 text-muted-foreground">
                                       <p>
-                                        {youtubeDetails[video.id].duration
-                                          ? "Duration: " + youtubeDetails[video.id].duration + " · "
+                                        {details.duration
+                                          ? "Duration: " + details.duration + " · "
                                           : ""}
-                                        {youtubeDetails[video.id].statistics.views
+                                        {details.statistics.views
                                           ? Number(
-                                              youtubeDetails[video.id].statistics.views,
+                                              details.statistics.views,
                                             ).toLocaleString() + " views"
                                           : "View count unavailable"}
                                       </p>
                                       <p className="mt-1 line-clamp-4 whitespace-pre-wrap">
-                                        {youtubeDetails[video.id].description}
+                                        {details.description}
                                       </p>
                                     </div>
                                   )}
                                 </div>
-                              ))}
+                              );
+                            })}
                             </div>
                           )}
                           {!youtubeResults.length && youtubeQuery.trim().length >= 2 && (
