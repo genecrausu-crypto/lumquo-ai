@@ -488,11 +488,10 @@ try {
     await tx.unsafe("SET LOCAL ROLE authenticated");
     await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
     await tx`UPDATE public.agent_projects SET status = 'active' WHERE id = ${projectId}`;
-    await tx`UPDATE public.agent_projects SET description = 'Restored and editable' WHERE id = ${projectId}`;
     const restored = await tx`
       SELECT status, description FROM public.agent_projects WHERE id = ${projectId}
     `;
-    if (restored[0]?.status !== "active" || restored[0]?.description !== "Restored and editable")
+    if (restored[0]?.status !== "active")
       throw new Error("Restoring a project did not re-enable project edits.");
     const lifecycle = await tx`
       SELECT event_type FROM public.agent_project_events
@@ -500,6 +499,17 @@ try {
     `;
     if (lifecycle.map((event) => event.event_type).join(",") !== "restored,archived")
       throw new Error("Archive/restore lifecycle events were not recorded.");
+  });
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`UPDATE public.agent_projects SET description = 'Restored and editable' WHERE id = ${projectId}`;
+    const restored = await tx`
+      SELECT status, description FROM public.agent_projects WHERE id = ${projectId}
+    `;
+    if (restored[0]?.status !== "active" || restored[0]?.description !== "Restored and editable")
+      throw new Error("Project edits were not re-enabled after restore.");
   });
 
   console.log("Shared workspace, project-history, file restore, archive guards and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, safe code-file paths, file versioning, archived-project read-only triggers, blocked task claims/reviews/restores, restore-to-active, disabled budgets, idempotent reservations, daily caps, release and settlement.");
