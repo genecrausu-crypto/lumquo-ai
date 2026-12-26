@@ -112,7 +112,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
         const auth = await getAuthenticatedClient(request);
         if (auth instanceof Response) return auth;
 
-        const [projectsResult, tasksResult, filesResult, artifactsResult, dependenciesResult, eventsResult] = await Promise.all([
+        const [projectsResult, tasksResult, filesResult, artifactsResult, dependenciesResult, eventsResult, projectHistoryResult] = await Promise.all([
           auth.supabase.from("agent_projects")
             .select("id,title,description,status,metadata,created_at,updated_at")
             .order("updated_at", { ascending: false }).limit(50),
@@ -131,15 +131,18 @@ export const Route = createFileRoute("/api/agent/workspace")({
           auth.supabase.from("agent_task_events")
             .select("id,project_id,task_id,actor,event_type,payload,created_at")
             .order("created_at", { ascending: false }).limit(150),
+          auth.supabase.from("agent_project_events")
+            .select("id,project_id,user_id,actor,event_type,payload,created_at")
+            .order("created_at", { ascending: false }).limit(150),
         ]);
 
-        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error) || schemaUnavailable(artifactsResult.error) || schemaUnavailable(dependenciesResult.error) || schemaUnavailable(eventsResult.error)) {
+        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error) || schemaUnavailable(artifactsResult.error) || schemaUnavailable(dependenciesResult.error) || schemaUnavailable(eventsResult.error) || schemaUnavailable(projectHistoryResult.error)) {
           return Response.json(
             { error: "The shared workspace database migration has not been enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" },
             { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
-        if (projectsResult.error || tasksResult.error || filesResult.error || artifactsResult.error || dependenciesResult.error || eventsResult.error) {
+        if (projectsResult.error || tasksResult.error || filesResult.error || artifactsResult.error || dependenciesResult.error || eventsResult.error || projectHistoryResult.error) {
           return Response.json({ error: "The shared workspace could not be loaded." }, { status: 500 });
         }
 
@@ -167,7 +170,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
         });
 
         return Response.json(
-          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: safeArtifacts, dependencies: dependenciesResult.data ?? [], events: eventsResult.data ?? [] },
+          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: safeArtifacts, dependencies: dependenciesResult.data ?? [], events: eventsResult.data ?? [], projectHistory: projectHistoryResult.data ?? [] },
           { headers: { "Cache-Control": "private, no-store" } },
         );
       },
