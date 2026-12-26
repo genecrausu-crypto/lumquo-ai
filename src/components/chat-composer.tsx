@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import type { ChatStatus } from "ai";
-import { Film, ImagePlus, Loader2, Paperclip, X } from "lucide-react";
+import { Code2, Film, ImagePlus, Loader2, Paperclip, Sparkles, X } from "lucide-react";
 import {
   PromptInput,
   PromptInputButton,
@@ -21,6 +21,9 @@ import {
   type UploadStatus,
 } from "@/lib/upload-rules";
 import { cn } from "@/lib/utils";
+import { AIAvatar } from "@/components/ai-avatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CHAT_MODELS, resolveChatModel, type ChatModelId } from "@/lib/chat-models";
 
 export type SentAttachment = {
   id: string;
@@ -45,6 +48,14 @@ export function ChatComposer({
   status,
   onSend,
   onStop,
+  modelId,
+  onModelChange,
+  editPhoto,
+  onEditPhotoChange,
+  createImage,
+  onCreateImageChange,
+  codeMode,
+  onCodeModeChange,
   centered = false,
   disabled = false,
   sendingDisabled = false,
@@ -54,7 +65,15 @@ export function ChatComposer({
   onUploadsChanged,
 }: {
   status: ChatStatus;
-  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean) => Promise<void>;
+  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean, createImage?: boolean, modelId?: ChatModelId, codeMode?: boolean) => Promise<void>;
+  modelId: ChatModelId;
+  onModelChange: (model: ChatModelId) => void;
+  editPhoto: boolean;
+  onEditPhotoChange: (value: boolean) => void;
+  createImage: boolean;
+  onCreateImageChange: (value: boolean) => void;
+  codeMode: boolean;
+  onCodeModeChange: (value: boolean) => void;
   onStop: () => void;
   centered?: boolean;
   disabled?: boolean;
@@ -68,7 +87,6 @@ export function ChatComposer({
   onUploadsChanged?: () => void;
 }) {
   const [input, setInput] = useState("");
-  const [editPhoto, setEditPhoto] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -186,7 +204,7 @@ export function ChatComposer({
           setInput("");
           setDrafts([]);
           setNotice(null);
-          void onSend(text, attachments, editPhoto);
+          void onSend(text, attachments, editPhoto, createImage, modelId, codeMode);
         }}
       >
         {drafts.length > 0 && (
@@ -236,10 +254,10 @@ export function ChatComposer({
           aria-label="Message Lumquo"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder={editPhoto ? "Describe your photo edit…" : "Ask anything. Make something. Think out loud."}
+          placeholder={editPhoto ? "Describe your photo edit…" : createImage ? "Describe the image you want to create…" : codeMode ? "Describe the script, feature, or code you want to build…" : "Ask anything. Make something. Think out loud."}
           className="min-h-20 px-5 py-5 text-base placeholder:text-muted-foreground/70"
         />
-        <PromptInputFooter className="px-3 pb-3">
+        <PromptInputFooter className="justify-start px-3 pb-3">
           <input
             ref={fileRef}
             type="file"
@@ -253,6 +271,7 @@ export function ChatComposer({
               if (files.length) void attach(files);
             }}
           />
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
           <PromptInputButton
             aria-label="Attach photos or videos"
             disabled={disabled}
@@ -265,11 +284,67 @@ export function ChatComposer({
             aria-label="Edit photo"
             aria-pressed={editPhoto}
             disabled={disabled || busy}
-            onClick={() => setEditPhoto((value) => !value)}
+            onClick={() => { onEditPhotoChange(!editPhoto); onCreateImageChange(false); onCodeModeChange(false); }}
             className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", editPhoto ? "bg-primary/10 text-primary" : "text-muted-foreground")}
           >
             <ImagePlus className="size-4" />Edit photo
           </PromptInputButton>
+          <PromptInputButton
+            aria-label="Generate image"
+            aria-pressed={createImage}
+            disabled={disabled || busy}
+            onClick={() => {
+              onCreateImageChange(!createImage);
+              onEditPhotoChange(false);
+              onCodeModeChange(false);
+            }}
+            className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", createImage ? "bg-primary/10 text-primary" : "text-muted-foreground")}
+          >
+            <Sparkles className="size-4" />Create image
+          </PromptInputButton>
+          <PromptInputButton
+            aria-label="Code mode"
+            aria-pressed={codeMode}
+            disabled={disabled || busy}
+            onClick={() => {
+              onCodeModeChange(!codeMode);
+              onEditPhotoChange(false);
+              onCreateImageChange(false);
+            }}
+            className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", codeMode ? "bg-primary/10 text-primary" : "text-muted-foreground")}
+          >
+            <Code2 className="size-4" />Code
+          </PromptInputButton>
+          <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border px-2 text-xs text-muted-foreground">
+            <span className="hidden sm:inline">AI</span>
+            <Select
+              value={modelId}
+              onValueChange={(value) => onModelChange(value as ChatModelId)}
+              disabled={disabled || busy}
+            >
+              <SelectTrigger aria-label="Choose AI model" className="h-8 w-auto min-w-28 gap-2 border-0 bg-transparent px-1.5 shadow-none focus:ring-0">
+                <SelectValue>
+                  <span className="flex items-center gap-2">
+                    <AIAvatar modelId={modelId} className="size-5" />
+                    <span className="max-w-28 truncate text-xs text-foreground">{resolveChatModel(modelId).label}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end" className="min-w-60">
+                {CHAT_MODELS.map((model) => (
+                  <SelectItem key={model.id} value={model.id} className="py-2.5">
+                    <span className="flex items-center gap-2.5">
+                      <AIAvatar modelId={model.id} className="size-7" />
+                      <span className="flex min-w-0 flex-col items-start">
+                        <span className="font-medium text-foreground">{model.label}</span>
+                        <span className="text-[10px] text-muted-foreground">{model.description} · {model.provider}</span>
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <p
             role={notice ? "alert" : undefined}
             className={cn(
@@ -285,9 +360,10 @@ export function ChatComposer({
             disabled={!canSend && !busy}
             className="ml-auto size-9 shrink-0 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
           />
+          </div>
         </PromptInputFooter>
       </PromptInput>
-      {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}
+      {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Cloudflare AI. Each generation uses one photo allowance.</p>}{codeMode && <p className="mt-2 px-3 text-xs text-muted-foreground">Code Mode: build game scripts, apps, tools, and other legitimate code. Lumquo will explain where files belong and how to test them.</p>}
     </div>
   );
 }

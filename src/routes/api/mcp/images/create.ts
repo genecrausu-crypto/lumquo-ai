@@ -10,6 +10,7 @@ import { fingerprintFromHeaders, freeUploadsUsed, UPLOAD_BUCKET } from "@/lib/up
 const requestSchema = z.object({
   prompt: z.string().trim().min(3).max(1600),
   confirmed: z.literal(true),
+  threadId: z.string().uuid().optional(),
 });
 
 function createUserClient(request: Request) {
@@ -58,6 +59,11 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         }
         if (BLOCKED_IMAGE_PROMPT.test(input.prompt.normalize("NFKC")))
           return json({ error: "Lumquo can’t create that type of image." }, 400);
+        if (input.threadId) {
+          const { data: thread, error: threadError } = await supabase.from("threads")
+            .select("id,title").eq("id", input.threadId).eq("user_id", userId).maybeSingle();
+          if (threadError || !thread) return json({ error: "This conversation could not be found." }, 404);
+        }
 
         const access = await getAccess(supabase, userId);
         const allowance = uploadAllowance(access.plan, access.isOwner);
@@ -65,6 +71,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const id = crypto.randomUUID();
         const useCloudflare = Boolean(process.env["CLOUDFLARE_ACCOUNT_ID"]?.trim() && process.env["CLOUDFLARE_API_TOKEN"]?.trim());
+        if (input.threadId && !useCloudflare) return json({ error: "Cloudflare image generation is not configured yet. No paid fallback was used." }, 503);
         const extension = useCloudflare ? "jpg" : "png";
         const mediaType = useCloudflare ? "image/jpeg" : "image/png";
         const fileName = `lumquo-generated-image.${extension}`;
@@ -81,6 +88,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
           media_type: mediaType,
           size_bytes: 0,
           storage_path: path,
+          ...(input.threadId ? { thread_id: input.threadId } : {}),
           plan,
           device_id: fingerprint.deviceId,
           network_hash: fingerprint.networkHash,
@@ -124,7 +132,8 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         try {
           const generateImage = useCloudflare ? generateImageWithCloudflare : generateImageWithOpenRouter;
           const bytes = await generateImage({
-            prompt: `Create one original, high-quality image from this user prompt. Make the composition clear, visually coherent, and polished. Do not add captions, watermarks, logos, or signatures unless the user specifically asks for text as part of the artwork. Prompt: ${input.prompt}. Follow applicable safety rules; do not create sexual or exploitative content, non-consensual intimate imagery, graphic violence, fraudulent documents, or deceptive impersonations.`,
+            // Keep policy wording out of the provider prompt: FLUX can misread negated safety terms as NSFW content.
+            prompt: input.prompt,
             signal: request.signal,
           });
           const { error: uploadError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
@@ -137,6 +146,33 @@ export const Route = createFileRoute("/api/mcp/images/create")({
           const { data: signed, error: signError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
             .createSignedUrl(path, 60 * 60 * 2);
           if (signError || !signed?.signedUrl) throw new Error("The generated image could not be opened.");
+          if (input.threadId) {
+            const { error: userMessageError } = await supabase.from("messages").insert({
+              thread_id: input.threadId,
+              user_id: userId,
+              role: "user",
+              parts: [{ type: "text", text: input.prompt }],
+            });
+            if (userMessageError) throw new Error("The image prompt could not be saved to this conversation.");
+            const { error: assistantMessageError } = await supabase.from("messages").insert({
+              thread_id: input.threadId,
+              user_id: userId,
+              role: "assistant",
+              parts: [
+                { type: "text", text: "", modelId: "lumquo-image" },
+                {
+                  type: "file",
+                  uploadId: id,
+                  kind: "photo",
+                  name: fileName,
+                  mediaType,
+                },
+              ],
+            });
+            if (assistantMessageError) throw new Error("The generated image could not be added to this conversation.");
+            await supabase.from("threads").update({ updated_at: new Date().toISOString() })
+              .eq("id", input.threadId).eq("user_id", userId);
+          }
           return json({
             success: true,
             image: {

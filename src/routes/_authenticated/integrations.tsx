@@ -8,6 +8,7 @@ import {
   Code2,
   Gamepad2,
   Github,
+  Globe,
   Plug,
   Search,
   ShieldCheck,
@@ -55,13 +56,35 @@ const connectors: Connector[] = [
   {
     id: "chatgpt",
     name: "ChatGPT",
-    description: "Connect ChatGPT to your Lumquo account through a secure remote MCP server.",
+    description: "Let ChatGPT access your Lumquo chats, projects and approved tools through a secure connection.",
     category: "Web apps",
-    status: "In development",
+    status: "Available",
     icon: Bot,
     accent: "text-primary",
     detail:
-      "Lumquo's read-only MCP tools and hosted consent flow are deployed. OAuth setup and end-to-end connection testing are next.",
+      "The remote MCP server and OAuth consent flow are deployed, so ChatGPT can call Lumquo tools. Letting Lumquo use your ChatGPT plan requires a separate OpenAI approval for remotely hosted apps; shared task execution is still in development.",
+  },
+  {
+    id: "chatgpt-plan",
+    name: "ChatGPT plan usage",
+    description: "Let Lumquo use eligible ChatGPT plan allowance for its AI requests.",
+    category: "Web apps",
+    status: "Planned",
+    icon: Bot,
+    accent: "text-primary",
+    detail:
+      "OpenAI supports plan usage for eligible open-source/local apps. Remotely hosted apps like Lumquo must request approval first. This does not give Lumquo access to ChatGPT conversations or memories.",
+  },
+  {
+    id: "browser",
+    name: "Browser operator",
+    description: "Let Lumquo search Google, browse websites and complete authorized multi-step tasks.",
+    category: "Web apps",
+    status: "In development",
+    icon: Globe,
+    accent: "text-primary",
+    detail:
+      "An isolated browser worker is planned for navigation, page interaction, downloads and uploads. Sign-ins, MFA/CAPTCHA and consequential actions will retain approval gates.",
   },
   {
     id: "blender",
@@ -92,6 +115,17 @@ const connectors: Connector[] = [
     icon: Github,
     accent: "text-foreground",
     detail: "Repository-scoped access with explicit permissions before any write action.",
+  },
+  {
+    id: "shared-workspace",
+    name: "Shared AI workspace",
+    description: "Give Lumquo and ChatGPT a common project board for tasks, dependencies, artifacts and reviews.",
+    category: "Developer tools",
+    status: "In development",
+    icon: Workflow,
+    accent: "text-primary",
+    detail:
+      "The development branch now contains the per-user task schema and ChatGPT MCP tools for creating projects, assigning tasks, claiming work and submitting results for review. The database migration and MCP deployment have not been applied to the live service.",
   },
   {
     id: "mcp",
@@ -432,7 +466,16 @@ function IntegrationsPage() {
                 <p className="mt-2 text-sm leading-5 text-muted-foreground">{item.description}</p>
                 <div className="mt-auto border-t border-border/70 pt-4">
                   <p className="text-xs leading-5 text-muted-foreground">{item.detail}</p>
-                  {item.id === "youtube" ? (
+                  {item.id === "shared-workspace" ? (
+                    <div className="mt-3">
+                      <Link
+                        to="/workspace"
+                        className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                      >
+                        Open workspace
+                      </Link>
+                    </div>
+                  ) : item.id === "youtube" ? (
                     <div className="mt-3 space-y-2">
                       {youtubeConnection ? (
                         <div className="flex flex-wrap items-center justify-between gap-2">

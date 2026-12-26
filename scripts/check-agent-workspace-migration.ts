@@ -1,0 +1,226 @@
+import { randomUUID } from "node:crypto";
+import postgres from "postgres";
+
+const databaseUrl = process.env["DATABASE_URL"];
+if (!databaseUrl) throw new Error("DATABASE_URL is required for the migration test.");
+
+const sql = postgres(databaseUrl, { max: 1 });
+const migrationPath = "supabase/migrations/20261225130000_create_shared_agent_workspace.sql";
+const budgetMigrationPath = "supabase/migrations/20261225140000_agent_usage_budget.sql";
+
+try {
+  await sql.unsafe("CREATE ROLE anon NOLOGIN");
+  await sql.unsafe("CREATE ROLE authenticated NOLOGIN");
+  await sql.unsafe("CREATE ROLE service_role NOLOGIN BYPASSRLS");
+  await sql.unsafe("CREATE SCHEMA auth");
+  await sql.unsafe("CREATE TABLE auth.users (id uuid PRIMARY KEY)");
+  await sql.unsafe(
+    "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid'",
+  );
+  await sql.unsafe("GRANT USAGE ON SCHEMA auth TO authenticated");
+  await sql.unsafe("CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $role$ SELECT current_setting('request.jwt.claim.role', true) $role$");
+  await sql.unsafe("GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated");
+  await sql.unsafe("GRANT USAGE ON SCHEMA auth TO service_role");
+  await sql.unsafe("GRANT EXECUTE ON FUNCTION auth.role() TO service_role");
+
+  await sql.file(migrationPath);
+  await sql.file(budgetMigrationPath);
+
+  const userId = randomUUID();
+  const otherUserId = randomUUID();
+  const projectId = randomUUID();
+  const dependencyId = randomUUID();
+  const taskId = randomUUID();
+  const lumquoDependencyId = randomUUID();
+  const lumquoTaskId = randomUUID();
+  const codeTaskId = randomUUID();
+  const codeTaskV2Id = randomUUID();
+  await sql`INSERT INTO auth.users (id) VALUES (${userId}), (${otherUserId})`;
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`
+      INSERT INTO public.agent_projects (id, user_id, title)
+      VALUES (${projectId}, ${userId}, 'Migration test project')
+    `;
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to)
+      VALUES
+        (${dependencyId}, ${projectId}, ${userId}, 'Dependency', 'human'),
+        (${taskId}, ${projectId}, ${userId}, 'ChatGPT task', 'chatgpt')
+    `;
+    await tx`
+      INSERT INTO public.agent_task_dependencies (project_id, user_id, task_id, depends_on_task_id)
+      VALUES (${projectId}, ${userId}, ${taskId}, ${dependencyId})
+    `;
+    const blockedClaim = await tx`
+      SELECT * FROM public.claim_agent_task(${taskId}::uuid, 300)
+    `;
+    if (blockedClaim.length !== 0)
+      throw new Error("A task was claimable before its dependency completed.");
+    await tx`UPDATE public.agent_tasks SET status = 'completed' WHERE id = ${dependencyId}`;
+    const claim = await tx`
+      SELECT * FROM public.claim_agent_task(${taskId}::uuid, 300)
+    `;
+    if (claim.length !== 1 || claim[0].lease_owner !== "chatgpt")
+      throw new Error("The atomic ChatGPT task lease did not work.");
+
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to)
+      VALUES
+        (${lumquoDependencyId}, ${projectId}, ${userId}, 'Lumquo dependency', 'human'),
+        (${lumquoTaskId}, ${projectId}, ${userId}, 'Lumquo task', 'lumquo')
+    `;
+    await tx`
+      INSERT INTO public.agent_task_dependencies (project_id, user_id, task_id, depends_on_task_id)
+      VALUES (${projectId}, ${userId}, ${lumquoTaskId}, ${lumquoDependencyId})
+    `;
+    const blockedLumquoClaim = await tx`
+      SELECT * FROM public.claim_lumquo_agent_task(${lumquoTaskId}::uuid, 300)
+    `;
+    if (blockedLumquoClaim.length !== 0)
+      throw new Error("Lumquo claimed a task before its dependency completed.");
+    await tx`UPDATE public.agent_tasks SET status = 'completed' WHERE id = ${lumquoDependencyId}`;
+    const lumquoClaim = await tx`
+      SELECT * FROM public.claim_lumquo_agent_task(${lumquoTaskId}::uuid, 300)
+    `;
+    if (lumquoClaim.length !== 1 || lumquoClaim[0].lease_owner !== "lumquo")
+      throw new Error("The atomic Lumquo task lease did not work.");
+    await tx`
+      UPDATE public.agent_tasks
+      SET lease_expires_at = now() - interval '1 second'
+      WHERE id = ${lumquoTaskId}
+    `;
+    const recoveredLease = await tx`
+      SELECT * FROM public.claim_lumquo_agent_task(${lumquoTaskId}::uuid, 300)
+    `;
+    if (recoveredLease.length !== 1 || recoveredLease[0].lease_owner !== "lumquo")
+      throw new Error("Lumquo could not reclaim its expired task lease.");
+  });
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
+      VALUES (
+        ${codeTaskId}, ${projectId}, ${userId}, 'Generate a source file', 'lumquo', 'review',
+        '{"output_mode":"code"}'::jsonb,
+        '{"mode":"code","files":[{"path":"src/main.ts","content":"export const ready = true;"}]}'::jsonb
+      )
+    `;
+    const accepted = await tx`SELECT public.accept_agent_code_task(${codeTaskId}::uuid) AS result`;
+    if (accepted[0]?.result?.status !== "completed" || accepted[0]?.result?.files?.length !== 1)
+      throw new Error("The code proposal was not atomically accepted.");
+    const files = await tx`
+      SELECT path, content, version, is_current
+      FROM public.agent_project_files
+      WHERE project_id = ${projectId} AND user_id = ${userId}
+    `;
+    if (files.length !== 1 || files[0].path !== "src/main.ts" || files[0].content !== "export const ready = true;" || files[0].version !== 1 || files[0].is_current !== true)
+      throw new Error("The accepted source file was not persisted correctly.");
+    const completed = await tx`SELECT status FROM public.agent_tasks WHERE id = ${codeTaskId}`;
+    if (completed[0]?.status !== "completed")
+      throw new Error("Accepting code did not complete its task.");
+
+    await tx`
+      INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input, output)
+      VALUES (
+        ${codeTaskV2Id}, ${projectId}, ${userId}, 'Update a source file', 'lumquo', 'review',
+        '{"output_mode":"code"}'::jsonb,
+        '{"mode":"code","files":[{"path":"src/main.ts","content":"export const ready = false;"}]}'::jsonb
+      )
+    `;
+    await tx`SELECT public.accept_agent_code_task(${codeTaskV2Id}::uuid)`;
+    const versions = await tx`
+      SELECT version, content, is_current
+      FROM public.agent_project_files
+      WHERE project_id = ${projectId} AND user_id = ${userId} AND path = 'src/main.ts'
+      ORDER BY version
+    `;
+    if (versions.length !== 2 || versions[0].is_current !== false || versions[1].version !== 2
+        || versions[1].content !== "export const ready = false;" || versions[1].is_current !== true)
+      throw new Error("Project file versioning did not preserve the previous version and promote the new one.");
+  });
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${otherUserId}, true)`;
+    const visible = await tx`SELECT id FROM public.agent_projects`;
+    if (visible.length !== 0)
+      throw new Error("RLS exposed another user's project.");
+    const visibleFiles = await tx`SELECT id FROM public.agent_project_files`;
+    if (visibleFiles.length !== 0)
+      throw new Error("RLS exposed another user's project files.");
+  });
+
+  let disabledBudgetRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE service_role");
+      await tx`SELECT set_config('request.jwt.claim.role', 'service_role', true)`;
+      await tx`SELECT public.reserve_agent_usage(${otherUserId}::uuid, NULL, NULL, 'openrouter', 'text_generation', 1000, 'disabled-budget-test', 900)`;
+    });
+  } catch (error) {
+    disabledBudgetRejected = error instanceof Error && error.message.includes("USAGE_BUDGET_DISABLED");
+  }
+  if (!disabledBudgetRejected) throw new Error("A user without an enabled budget was allowed to reserve paid usage.");
+
+  const reservationIds = await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE service_role");
+    await tx`SELECT set_config('request.jwt.claim.role', 'service_role', true)`;
+    await tx`INSERT INTO public.agent_usage_budgets (user_id, enabled, per_run_limit_micro_usd, daily_limit_micro_usd, monthly_limit_micro_usd) VALUES (${userId}, true, 1000000, 2000000, 5000000)`;
+    const first = await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'openrouter', 'text_generation', 1000000, 'test-run-reservation-1', 900) AS result`;
+    const firstId = first[0]?.result?.reservation_id;
+    if (!firstId) throw new Error("The first usage reservation was not created.");
+    const replay = await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'openrouter', 'text_generation', 1000000, 'test-run-reservation-1', 900) AS result`;
+    if (replay[0]?.result?.reservation_id !== firstId || replay[0]?.result?.idempotent_replay !== true) throw new Error("Usage reservation idempotency did not return the existing reservation.");
+    const second = await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'vercel_sandbox', 'sandbox_build', 1000000, 'test-run-reservation-2', 900) AS result`;
+    const secondId = second[0]?.result?.reservation_id;
+    if (!secondId) throw new Error("The second usage reservation was not created.");
+    return { firstId, secondId };
+  });
+
+  let dailyLimitRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE service_role");
+      await tx`SELECT set_config('request.jwt.claim.role', 'service_role', true)`;
+      await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'openrouter', 'text_generation', 1, 'test-run-reservation-3', 900)`;
+    });
+  } catch (error) {
+    dailyLimitRejected = error instanceof Error && error.message.includes("DAILY_USAGE_BUDGET_EXCEEDED");
+  }
+  if (!dailyLimitRejected) throw new Error("The daily usage ceiling did not reject an over-budget reservation.");
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE service_role");
+    await tx`SELECT set_config('request.jwt.claim.role', 'service_role', true)`;
+    const released = await tx`SELECT public.release_agent_usage(${reservationIds.secondId}::uuid) AS released`;
+    if (released[0]?.released !== true) throw new Error("The usage reservation could not be released.");
+    const next = await tx`SELECT public.reserve_agent_usage(${userId}::uuid, ${projectId}::uuid, ${taskId}::uuid, 'openrouter', 'text_generation', 1000000, 'test-run-reservation-4', 900) AS result`;
+    if (!next[0]?.result?.reservation_id) throw new Error("Releasing a reservation did not free the budget.");
+    const settled = await tx`SELECT public.settle_agent_usage(${reservationIds.firstId}::uuid, 750000) AS result`;
+    if (settled[0]?.result?.status !== "settled" || settled[0]?.result?.actual_micro_usd !== 750000) throw new Error("Actual usage was not settled against its reservation.");
+  });
+  let cycleRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+      await tx`
+        INSERT INTO public.agent_task_dependencies (project_id, user_id, task_id, depends_on_task_id)
+        VALUES (${projectId}, ${userId}, ${dependencyId}, ${taskId})
+      `;
+    });
+  } catch (error) {
+    cycleRejected = error instanceof Error && error.message.includes("Task dependency would create a cycle");
+    if (!cycleRejected) throw error;
+  }
+  if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
+
+  console.log("Shared workspace and usage-budget migrations passed: tenant isolation, dependency ordering, cycle prevention, atomic leases, expired-lease recovery, file versioning, code acceptance, disabled-by-default budgets, idempotent reservations, daily caps, release and settlement.");
+} finally {
+  await sql.end();
+}
