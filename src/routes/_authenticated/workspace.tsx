@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Workflow } from "lucide-react";
 import { LumquoMark } from "@/components/lumquo-logo";
@@ -7,6 +7,7 @@ import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, t
 import { getCapabilityCounts, LUMQUO_CAPABILITIES } from "@/lib/capability-registry";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { ensureThread } from "@/lib/chat-history";
 
 type Project = {
   id: string;
@@ -76,6 +77,7 @@ function statusLabel(status: Task["status"]) {
 }
 
 function SharedWorkspace() {
+  const navigate = useNavigate();
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [files, setFiles] = useState<ProjectFile[]>([]);
@@ -223,6 +225,25 @@ function SharedWorkspace() {
       setMemorySaved(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Project memory could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openProjectChat() {
+    if (!selectedProject) return;
+    setBusy(true);
+    setError("");
+    try {
+      const threadId = crypto.randomUUID();
+      await ensureThread(threadId, selectedProject.title + " project workspace");
+      void navigate({
+        to: "/chat/$threadId",
+        params: { threadId },
+        search: { projectId: selectedProject.id },
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The project chat could not be opened.");
     } finally {
       setBusy(false);
     }
@@ -598,7 +619,13 @@ function SharedWorkspace() {
                             Shared context that stays with this project across task and model handoffs.
                           </p>
                         </div>
-                        {memorySaved && <span role="status" className="text-[11px] font-medium text-primary">Saved</span>}
+                        <div className="flex items-center gap-2">
+                          {memorySaved && <span role="status" className="text-[11px] font-medium text-primary">Saved</span>}
+                          <button type="button" onClick={() => void openProjectChat()} disabled={busy || loading}
+                            className="rounded-lg border border-border bg-background px-3 py-1.5 text-[10px] font-semibold hover:bg-accent disabled:opacity-50">
+                            Open project chat
+                          </button>
+                        </div>
                       </div>
                       <div className="grid gap-3 md:grid-cols-2">
                         <label>
