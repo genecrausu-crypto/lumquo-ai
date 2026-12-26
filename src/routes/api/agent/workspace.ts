@@ -105,7 +105,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
         const auth = await getAuthenticatedClient(request);
         if (auth instanceof Response) return auth;
 
-        const [projectsResult, tasksResult, filesResult, artifactsResult] = await Promise.all([
+        const [projectsResult, tasksResult, filesResult, artifactsResult, dependenciesResult] = await Promise.all([
           auth.supabase.from("agent_projects")
             .select("id,title,description,status,metadata,created_at,updated_at")
             .order("updated_at", { ascending: false }).limit(50),
@@ -118,20 +118,23 @@ export const Route = createFileRoute("/api/agent/workspace")({
           auth.supabase.from("agent_artifacts")
             .select("id,project_id,task_id,name,kind,media_type,external_url,version,checksum,created_by,metadata,created_at")
             .order("created_at", { ascending: false }).limit(100),
+          auth.supabase.from("agent_task_dependencies")
+            .select("project_id,task_id,depends_on_task_id,created_at")
+            .order("created_at").limit(200),
         ]);
 
-        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error) || schemaUnavailable(artifactsResult.error)) {
+        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error) || schemaUnavailable(artifactsResult.error) || schemaUnavailable(dependenciesResult.error)) {
           return Response.json(
             { error: "The shared workspace database migration has not been enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" },
             { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
-        if (projectsResult.error || tasksResult.error || filesResult.error || artifactsResult.error) {
+        if (projectsResult.error || tasksResult.error || filesResult.error || artifactsResult.error || dependenciesResult.error) {
           return Response.json({ error: "The shared workspace could not be loaded." }, { status: 500 });
         }
 
         return Response.json(
-          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: artifactsResult.data ?? [] },
+          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: artifactsResult.data ?? [], dependencies: dependenciesResult.data ?? [] },
           { headers: { "Cache-Control": "private, no-store" } },
         );
       },
