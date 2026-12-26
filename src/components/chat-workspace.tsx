@@ -54,7 +54,7 @@ export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId
     // survives ChatWorkspace remounts when the user opens a different thread.
     if (typeof window === "undefined") return DEFAULT_CHAT_MODEL;
     try {
-      return resolveChatModel(window.localStorage.getItem("lumquo.chatModel")).id;
+      return resolveChatModel(window.localStorage.getItem("lumquo.chatModel") ?? undefined).id;
     } catch {
       return DEFAULT_CHAT_MODEL;
     }
@@ -136,7 +136,7 @@ export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId
     }
 
     if (action === "code-block-download-button") {
-      const language = codeBlock.dataset.language?.toLowerCase() ?? "";
+      const language = codeBlock.dataset["language"]?.toLowerCase() ?? "";
       const extensions: Record<string, string> = {
         lua: "lua",
         luau: "luau",
@@ -300,7 +300,7 @@ export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId
       {
         id: localAssistantId,
         role: "assistant",
-        parts: [{ type: "text", text: "", modelId: editPhoto || createImage ? "lumquo-1" : selectedModel }],
+        parts: [{ type: "text", text: "", modelId: editPhoto || createImage ? "lumquo-1" : selectedModel } as UIMessage["parts"][number] & { modelId: string }],
       },
     ];
     setMessages((current) => [...current, ...optimistic]);
@@ -440,7 +440,7 @@ export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId
       <ThreadSidebar
         threads={threads}
         activeThreadId={threadId}
-        projectId={projectId}
+        {...(projectId ? { projectId } : {})}
         plan={plan}
         user={user}
         profile={profile}
@@ -620,7 +620,7 @@ export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId
                               : "w-full text-[15px] leading-7"
                           }
                         >
-                          <MessageResponse onClickCapture={handleCodeActionCapture}>{text}</MessageResponse>
+                          <div onClickCapture={handleCodeActionCapture}><MessageResponse>{text}</MessageResponse></div>
                         </MessageContent>
                       )}
                     </Message>
