@@ -433,7 +433,7 @@ export const Route = createFileRoute("/api/chat")({
                   input.codeMode ? `${instructions}\n\n${CODE_MODE_INSTRUCTIONS}` : instructions,
                   turns,
                 );
-                const streamModel = async function* (modelId: string, modelName: string, maxOutputTokens: number, reasoningEffort: "low" | "medium" | "high") {
+                const streamModel = async function* (modelName: string, maxOutputTokens: number, reasoningEffort: "low" | "medium" | "high") {
                   for await (const delta of streamOpenRouterChat({
                     model: modelName,
                     messages,
@@ -444,7 +444,6 @@ export const Route = createFileRoute("/api/chat")({
                 };
                 try {
                   for await (const delta of streamModel(
-                    selectedModel.id,
                     model,
                     input.codeMode && planConfig.id === "standard"
                       ? Math.min(planConfig.maxOutputTokens, 650)
@@ -462,7 +461,6 @@ export const Route = createFileRoute("/api/chat")({
                   const fallbackModel = resolveChatModel("muso");
                   responseModelId = fallbackModel.id;
                   for await (const delta of streamModel(
-                    fallbackModel.id,
                     fallbackModel.model,
                     planConfig.maxOutputTokens,
                     "low",
