@@ -29,7 +29,7 @@ export const Route = createFileRoute("/api/stripe/webhook")({
 
           if (event.type === "checkout.session.completed") {
             const session = event.data.object as Stripe.Checkout.Session;
-            userId = session.metadata?.user_id ?? session.client_reference_id ?? null;
+            userId = session.metadata?.["user_id"] ?? session.client_reference_id ?? null;
             if (typeof session.subscription === "string") {
               subscription = await stripe.subscriptions.retrieve(session.subscription);
             }
