@@ -10,6 +10,7 @@ const budgetMigrationPath = "supabase/migrations/20261225140000_agent_usage_budg
 const projectHistoryMigrationPath = "supabase/migrations/20261226190000_agent_project_history.sql";
 const projectFileRestoreMigrationPath = "supabase/migrations/20261226200000_agent_project_file_restore.sql";
 const projectArchiveGuardMigrationPath = "supabase/migrations/20261226210000_agent_project_archive_guards.sql";
+const projectRequirementsDecisionMigrationPath = "supabase/migrations/20261226220000_agent_project_requirements_decisions.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -31,6 +32,7 @@ try {
   await sql.file(projectHistoryMigrationPath);
   await sql.file(projectFileRestoreMigrationPath);
   await sql.file(projectArchiveGuardMigrationPath);
+  await sql.file(projectRequirementsDecisionMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -303,6 +305,12 @@ try {
     const visibleProjectEvents = await tx`SELECT id FROM public.agent_project_events`;
     if (visibleProjectEvents.length !== 0)
       throw new Error("RLS exposed another user's project history.");
+    const visibleRequirements = await tx`SELECT id FROM public.agent_project_requirements`;
+    if (visibleRequirements.length !== 0)
+      throw new Error("RLS exposed another user's project requirements.");
+    const visibleDecisions = await tx`SELECT id FROM public.agent_project_decisions`;
+    if (visibleDecisions.length !== 0)
+      throw new Error("RLS exposed another user's project decisions.");
   });
 
   let disabledBudgetRejected = false;
@@ -369,6 +377,86 @@ try {
     if (!cycleRejected) throw error;
   }
   if (!cycleRejected) throw new Error("The task dependency trigger allowed a cycle.");
+
+  const requirementId = randomUUID();
+  const decisionId = randomUUID();
+  const supersedingDecisionId = randomUUID();
+
+  await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`
+      INSERT INTO public.agent_project_requirements (
+        id, project_id, user_id, title, description, category, priority, acceptance_criteria
+      )
+      VALUES (
+        ${requirementId}, ${projectId}, ${userId}, 'Multiplayer authority',
+        'The server remains authoritative for player movement.',
+        'security', 'must', ARRAY['Server validates all movement changes', 'Invalid updates are rejected']
+      )
+    `;
+    await tx`
+      INSERT INTO public.agent_project_decisions (
+        id, project_id, user_id, title, decision, rationale, alternatives
+      )
+      VALUES (
+        ${decisionId}, ${projectId}, ${userId}, 'Movement validation',
+        'Validate movement on the server.',
+        'The client must not control authoritative player state.',
+        ARRAY['Trust the client', 'Use server validation']
+      )
+    `;
+    await tx`
+      UPDATE public.agent_project_requirements
+      SET status = 'accepted', priority = 'must'
+      WHERE id = ${requirementId}
+    `;
+    const requirement = await tx`
+      SELECT status, priority, acceptance_criteria
+      FROM public.agent_project_requirements WHERE id = ${requirementId}
+    `;
+    if (requirement[0]?.status !== 'accepted'
+        || requirement[0]?.priority !== 'must'
+        || requirement[0]?.acceptance_criteria.length !== 2)
+      throw new Error("Structured project requirement create/update did not persist correctly.");
+
+    await tx`
+      INSERT INTO public.agent_project_decisions (
+        id, project_id, user_id, title, decision, rationale, supersedes_id
+      )
+      VALUES (
+        ${supersedingDecisionId}, ${projectId}, ${userId}, 'Movement validation',
+        'Validate movement and speed on the server.',
+        'The updated version adds speed checks.',
+        ${decisionId}
+      )
+    `;
+    const decisions = await tx`
+      SELECT id, supersedes_id FROM public.agent_project_decisions
+      WHERE project_id = ${projectId} ORDER BY created_at, id
+    `;
+    if (decisions.length !== 2
+        || decisions[1]?.id !== supersedingDecisionId
+        || decisions[1]?.supersedes_id !== decisionId)
+      throw new Error("The project decision log did not preserve the superseding relationship.");
+  });
+
+  let decisionMutationRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("SET LOCAL ROLE authenticated");
+      await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+      await tx`UPDATE public.agent_project_decisions SET decision = 'rewritten' WHERE id = ${decisionId}`;
+    });
+  } catch (error) {
+    decisionMutationRejected = error instanceof Error && (
+      error.message.includes("permission denied")
+      || ("code" in error && error.code === "42501")
+    );
+    if (!decisionMutationRejected) throw error;
+  }
+  if (!decisionMutationRejected)
+    throw new Error("An immutable project decision could be edited in place.");
 
   const archivedTaskId = randomUUID();
   const archivedCodeTaskId = randomUUID();
@@ -446,6 +534,21 @@ try {
     [projectId, archivedTaskId, userId],
   );
   await assertArchivedMutationRejected(
+    "requirement insert",
+    "INSERT INTO public.agent_project_requirements (project_id, user_id, title) VALUES ($1, $2, 'bypass')",
+    [projectId, userId],
+  );
+  await assertArchivedMutationRejected(
+    "requirement update",
+    "UPDATE public.agent_project_requirements SET status = 'satisfied' WHERE id = $1",
+    [requirementId],
+  );
+  await assertArchivedMutationRejected(
+    "decision insert",
+    "INSERT INTO public.agent_project_decisions (project_id, user_id, title, decision) VALUES ($1, $2, 'bypass', 'bypass')",
+    [projectId, userId],
+  );
+  await assertArchivedMutationRejected(
     "task event insert",
     "INSERT INTO public.agent_task_events (project_id, task_id, user_id, actor, event_type, payload) VALUES ($1, $2, $3, 'human', 'reviewed', '{}'::jsonb)",
     [projectId, archivedTaskId, userId],
@@ -512,7 +615,7 @@ try {
       throw new Error("Project edits were not re-enabled after restore.");
   });
 
-  console.log("Shared workspace, project-history, file restore, archive guards and usage-budget migrations passed: tenant isolation, project history, dependency ordering, cycle prevention, atomic leases, safe code-file paths, file versioning, archived-project read-only triggers, blocked task claims/reviews/restores, restore-to-active, disabled budgets, idempotent reservations, daily caps, release and settlement.");
+  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions and usage-budget migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement.");
 } finally {
   await sql.end();
 }
