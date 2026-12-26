@@ -247,7 +247,7 @@ export function ChatComposer({
           placeholder={editPhoto ? "Describe your photo edit…" : createImage ? "Describe the image you want to create…" : "Ask anything. Make something. Think out loud."}
           className="min-h-20 px-5 py-5 text-base placeholder:text-muted-foreground/70"
         />
-        <PromptInputFooter className="flex-wrap items-center gap-2 px-3 pb-3">
+        <PromptInputFooter className="justify-start px-3 pb-3">
           <input
             ref={fileRef}
             type="file"
@@ -261,6 +261,7 @@ export function ChatComposer({
               if (files.length) void attach(files);
             }}
           />
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
           <PromptInputButton
             aria-label="Attach photos or videos"
             disabled={disabled}
@@ -335,6 +336,7 @@ export function ChatComposer({
             disabled={!canSend && !busy}
             className="ml-auto size-9 shrink-0 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
           />
+          </div>
         </PromptInputFooter>
       </PromptInput>
       {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Cloudflare AI. Each generation uses one photo allowance.</p>}
