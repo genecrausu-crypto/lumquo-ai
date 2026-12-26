@@ -101,9 +101,9 @@ BEGIN
   END IF;
 
   INSERT INTO public.agent_project_events (
-    project_id, user_id, actor, event_type, payload
+    project_id, user_id, actor, event_type, payload, created_at
   )
-  VALUES (NEW.id, NEW.user_id, event_actor, event_name, event_payload);
+  VALUES (NEW.id, NEW.user_id, event_actor, event_name, event_payload, clock_timestamp());
 
   RETURN NEW;
 END;
