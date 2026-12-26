@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Workflow } from "lucide-react";
+import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Sparkles, Workflow } from "lucide-react";
 import { LumquoMark } from "@/components/lumquo-logo";
 import { AIAvatar } from "@/components/ai-avatar";
 import { getProjectBlueprint, instantiateProjectBlueprint, PROJECT_BLUEPRINTS, type BlueprintSpecialistRole, type ProjectBlueprintId } from "@/lib/project-blueprints";
@@ -558,11 +558,14 @@ function SharedWorkspace() {
       }
 
       for (let index = 0; index < plan.length; index += 1) {
-        for (const dependencyIndex of plan[index].dependsOn) {
+        const step = plan[index]!;
+        const task = createdTasks[index]!;
+        for (const dependencyIndex of step.dependsOn) {
+          const prerequisite = createdTasks[dependencyIndex]!;
           await callApi("POST", {
             action: "add_dependency",
-            task_id: createdTasks[index].id,
-            depends_on_task_id: createdTasks[dependencyIndex].id,
+            task_id: task.id,
+            depends_on_task_id: prerequisite.id,
             confirmed: true,
           });
         }
@@ -642,7 +645,7 @@ function SharedWorkspace() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Link to="/chat/" className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent">Chat</Link>
+            <Link to="/chat" className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent">Chat</Link>
             <Link to="/integrations" className="rounded-lg border border-border px-3 py-2 text-xs font-medium hover:bg-accent">Integrations</Link>
           </div>
         </div>
@@ -919,7 +922,7 @@ function SharedWorkspace() {
                                       Scene {sceneNumber}{sceneArtifact ? " · v" + sceneArtifact.version : " · no visual yet"}
                                     </p>
                                     <p className="mt-1 text-xs leading-5">{scene}</p>
-                                    {sceneArtifact?.metadata?.status === "generating" && (
+                                    {sceneArtifact?.metadata?.["status"] === "generating" && (
                                       <p className="mt-1 text-[10px] text-muted-foreground">Image record pending provider completion.</p>
                                     )}
                                   </div>
@@ -1280,8 +1283,8 @@ function SharedWorkspace() {
                   : projectTasks.length === 0 ? <p className="py-8 text-center text-xs text-muted-foreground">No tasks yet. Add the first task above.</p>
                   : <div className="space-y-3">
                     {projectTasks.map((task) => {
-                      const summary = typeof task.output?.summary === "string" ? task.output.summary : "";
-                      const role = typeof task.input?.specialist_role === "string"
+                      const summary = typeof task.output?.["summary"] === "string" ? task.output.summary : "";
+                      const role = typeof task.input?.["specialist_role"] === "string"
                         ? task.input.specialist_role.replaceAll("_", " ")
                         : "";
                       const prerequisites = projectDependencies
@@ -1321,7 +1324,7 @@ function SharedWorkspace() {
                               {task.assigned_to === "lumquo" ? <AIAvatar modelId="lumquo-1" className="size-4" /> : task.assigned_to === "chatgpt" ? <AIAvatar modelId="astra-6-3" className="size-4" /> : <Bot className="size-3" />}
                               {task.assigned_to === "human" ? "Me" : task.assigned_to}
                             </span>
-                            {typeof task.input?.specialist_role === "string" && (
+                            {typeof task.input?.["specialist_role"] === "string" && (
                               <span className="rounded-full border border-border px-2 py-0.5 text-[10px] capitalize">
                                 {task.input.specialist_role.replaceAll("_", " ")} role
                               </span>
@@ -1339,12 +1342,12 @@ function SharedWorkspace() {
                           {summary && (
                             <div className="mt-3 rounded-lg border border-border bg-card p-3">
                               <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">
-                                {task.output?.mode === "code" ? "Code proposal" : "Submitted result"}
+                                {task.output?.["mode"] === "code" ? "Code proposal" : "Submitted result"}
                               </p>
                               <p className="mt-1 whitespace-pre-wrap text-xs leading-5">{summary}</p>
                             </div>
                           )}
-                          {Array.isArray(task.output?.files) && task.output.files.length > 0 && (
+                          {Array.isArray(task.output?.["files"]) && task.output.files.length > 0 && (
                             <div className="mt-3 space-y-2">
                               <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Proposed files · {task.output.files.length}</p>
                               {task.output.files.map((file, index) => {
@@ -1366,7 +1369,7 @@ function SharedWorkspace() {
                             <div className="mt-3 flex flex-wrap gap-2">
                               <button type="button" disabled={busy} onClick={() => void reviewTask(task.id, "accept")}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
-                                <CheckCircle2 className="size-3.5" /> {task.output?.mode === "code" ? "Accept files into project" : "Accept result"}
+                                <CheckCircle2 className="size-3.5" /> {task.output?.["mode"] === "code" ? "Accept files into project" : "Accept result"}
                               </button>
                               <button type="button" disabled={busy} onClick={() => void reviewTask(task.id, "rework")}
                                 className="rounded-lg border border-border px-3 py-2 text-[11px] font-medium hover:bg-accent disabled:opacity-50">
@@ -1394,8 +1397,8 @@ function SharedWorkspace() {
                       const task = event.scope === "task" && event.task_id
                         ? projectTasks.find((item) => item.id === event.task_id)
                         : null;
-                      const decision = typeof event.payload?.decision === "string" ? event.payload.decision : "";
-                      const changedFields = event.scope === "project" && Array.isArray(event.payload?.changed_fields)
+                      const decision = typeof event.payload?.["decision"] === "string" ? event.payload.decision : "";
+                      const changedFields = event.scope === "project" && Array.isArray(event.payload?.["changed_fields"])
                         ? event.payload.changed_fields.filter((field): field is string => typeof field === "string")
                         : [];
                       const detail = event.scope === "project"
