@@ -43,7 +43,7 @@ import { latestSceneAssets, splitShortScenes } from "@/lib/shorts-export";
 
 export const Route = createFileRoute("/_authenticated/editor")({
   validateSearch: (search: Record<string, unknown>) => ({
-    projectId: typeof search.projectId === "string" ? search.projectId : undefined,
+    projectId: typeof search["projectId"] === "string" ? search["projectId"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -140,7 +140,7 @@ function EditorPage() {
         };
         if (!response.ok) throw new Error(data.error ?? "Project assets could not be loaded.");
         const project = (data.projects ?? []).find((item) => item.id === projectId);
-        const script = typeof project?.metadata?.short_script === "string" ? project.metadata.short_script : "";
+        const script = typeof project?.metadata?.["short_script"] === "string" ? project.metadata.short_script : "";
         const narrationByScene = splitShortScenes(script);
         const assets = latestSceneAssets((data.artifacts ?? [])
           .filter((artifact) => artifact.project_id === projectId && artifact.kind === "image" && artifact.signed_url));
@@ -281,7 +281,7 @@ function EditorPage() {
           <Link to="/videos" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
             <Clapperboard className="size-3.5" /><span className="hidden sm:inline">Studio</span>
           </Link>
-          <Link to="/editor" aria-current="page" className="flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary">
+          <Link to="/editor" search={{ projectId }} aria-current="page" className="flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary">
             <Scissors className="size-3.5" /><span className="hidden sm:inline">Editor</span>
           </Link>
         </nav>
