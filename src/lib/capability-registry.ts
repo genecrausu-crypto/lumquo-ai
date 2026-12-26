@@ -63,9 +63,9 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     id: "image_generation",
     name: "Image generation",
     category: "creation",
-    status: "limited",
-    summary: "The app has image-related generation/editing work in development branches and connected image-provider surfaces.",
-    boundary: "The current integration branch still needs a single verified end-to-end project asset workflow with persistent project attachment and versioning.",
+    status: "available",
+    summary: "Generate an individual image in chat or create versioned scene visuals inside a project using the connected image endpoint.",
+    boundary: "Each generation uses the account's normal photo allowance. The app does not generate an entire scene set automatically or render those images into true AI video.",
   },
   {
     id: "video_studio",
