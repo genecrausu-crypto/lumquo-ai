@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ArrowUpRight, Clapperboard, Trash2, MessageSquare, Scissors } from "lucide-react";
 import { toast } from "sonner";
 import { LumquoLogo } from "@/components/lumquo-logo";
+import { CreativeProviderSelector } from "@/components/creative-provider-selector";
 import { AnimatedPlayer } from "@/components/animated-player";
 import { ScenePlayer } from "@/components/scene-player";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
@@ -31,12 +32,12 @@ export const Route = createFileRoute("/_authenticated/videos")({
       { title: "Video studio — Lumquo" },
       {
         name: "description",
-        content: "Turn a short script into a narrated animated story, drawn right in your browser.",
+        content: "Turn a short script into a scene-by-scene animated storyboard, drawn right in your browser.",
       },
       { property: "og:title", content: "Lumquo video studio" },
       {
         property: "og:description",
-        content: "Write one sentence per scene and watch it become a narrated animated video.",
+        content: "Write one sentence per scene and watch it become a browser-drawn animated storyboard.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -127,9 +128,13 @@ function VideoStudioPage() {
             Give an idea <em className="font-normal text-primary">motion.</em>
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
-            Your script, animated and narrated. No AI video credits. No adult or graphic content.
+            Your script, animated in your browser. No AI video credits. No adult or graphic content.
           </p>
         </section>
+
+        <div className="mt-8">
+          <CreativeProviderSelector />
+        </div>
 
         <section className="mx-auto mt-9 max-w-4xl rounded-2xl border border-border/80 bg-card/90 p-5 shadow-2xl shadow-black/10 sm:p-7">
           <div className="flex items-baseline justify-between gap-3">

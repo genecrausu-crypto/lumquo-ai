@@ -1,0 +1,164 @@
+export type CreativeModality = "image" | "video";
+export type CreativeProviderStatus = "manual" | "not_connected" | "blocked";
+export type CreativeProviderBilling = "consumer_app" | "paid_api" | "local_compute";
+
+export type CreativeProvider = {
+  id: string;
+  name: string;
+  modality: CreativeModality;
+  kind: "cloud" | "local";
+  status: CreativeProviderStatus;
+  billing: CreativeProviderBilling;
+  enabledByDefault: false;
+  canGenerateInLumquo: false;
+  summary: string;
+  requirements: string;
+};
+
+/**
+ * Informational catalogue only. Consumer-app options require manual export/import.
+ * API entries have no registered adapter and cannot receive prompts from Lumquo.
+ */
+export const CREATIVE_PROVIDERS = [
+  {
+    id: "gemini-nano-banana-3-app",
+    name: "Gemini app · Nano Banana 3",
+    modality: "image",
+    kind: "cloud",
+    status: "manual",
+    billing: "consumer_app",
+    enabledByDefault: false,
+    canGenerateInLumquo: false,
+    summary:
+      "Create an image in the Gemini consumer app, save it, then upload it to Lumquo Chat or a project.",
+    requirements:
+      "Consumer-app access and any free usage limits depend on your Google account and current plan. This is a manual app workflow, not a free Gemini developer API.",
+  },
+  {
+    id: "gemini-nano-banana-3-api",
+    name: "Gemini API · Nano Banana 3",
+    modality: "image",
+    kind: "cloud",
+    status: "not_connected",
+    billing: "paid_api",
+    enabledByDefault: false,
+    canGenerateInLumquo: false,
+    summary: "Potential cloud image adapter for Nano Banana 3.",
+    requirements:
+      "Paid developer API route. No adapter is registered; credentials and paid usage are not configured or approved.",
+  },
+  {
+    id: "google-vids-manual",
+    name: "Google Vids · manual import",
+    modality: "video",
+    kind: "cloud",
+    status: "manual",
+    billing: "consumer_app",
+    enabledByDefault: false,
+    canGenerateInLumquo: false,
+    summary:
+      "Create a clip in the Google Vids consumer app, export it, then import it into the Lumquo Editor.",
+    requirements:
+      "Any free consumer-app quota is governed by the Google account and plan. This is manual export/import, not a Lumquo API or a free developer API.",
+  },
+  {
+    id: "gemini-omni-video-api",
+    name: "Gemini video API · Omni 1.2 Flash",
+    modality: "video",
+    kind: "cloud",
+    status: "not_connected",
+    billing: "paid_api",
+    enabledByDefault: false,
+    canGenerateInLumquo: false,
+    summary: "Potential cloud video-generation adapter.",
+    requirements:
+      "Paid developer API route. No adapter is registered; credentials and paid usage are not configured or approved.",
+  },
+  {
+    id: "kling-video-api",
+    name: "Kling video API",
+    modality: "video",
+    kind: "cloud",
+    status: "not_connected",
+    billing: "paid_api",
+    enabledByDefault: false,
+    canGenerateInLumquo: false,
+    summary: "Optional premium cloud video provider candidate.",
+    requirements:
+      "Requires a provider integration, server-side credentials and explicit approval of any usage charges. Nothing is connected.",
+  },
+  {
+    id: "ltx-2-5-local",
+    name: "LTX-2.5 local generation",
+    modality: "video",
+    kind: "local",
+    status: "blocked",
+    billing: "local_compute",
+    enabledByDefault: false,
+    canGenerateInLumquo: false,
+    summary: "Optional self-hosted open-model route for compatible hardware only.",
+    requirements:
+      "Not supported on this machine: the known 4 GB Radeon RX 580 is below the supported LTX Desktop GPU requirements. Lumquo must not use this PC for model inference.",
+  },
+] as const satisfies readonly CreativeProvider[];
+
+export type CreativeProviderId = (typeof CREATIVE_PROVIDERS)[number]["id"];
+
+export function getCreativeProviders(modality: CreativeModality): CreativeProvider[] {
+  return CREATIVE_PROVIDERS.filter((provider) => provider.modality === modality);
+}
+
+export function getCreativeProvider(id: string): CreativeProvider | undefined {
+  return CREATIVE_PROVIDERS.find((provider) => provider.id === id);
+}
+
+export type CreativeProviderReadiness = {
+  state: CreativeProviderStatus | "unknown";
+  canGenerateInLumquo: false;
+  explanation: string;
+  nextStep: string;
+};
+
+/**
+ * Static preflight information, not a live health check or provider connection test.
+ */
+export function getCreativeProviderReadiness(id: string): CreativeProviderReadiness {
+  const provider = getCreativeProvider(id);
+
+  if (!provider) {
+    return {
+      state: "unknown",
+      canGenerateInLumquo: false,
+      explanation: "This provider is not in the approved catalogue.",
+      nextStep: "Choose a listed provider option.",
+    };
+  }
+
+  if (provider.status === "manual") {
+    return {
+      state: "manual",
+      canGenerateInLumquo: false,
+      explanation: "Manual consumer-app workflow only. Lumquo cannot call this route.",
+      nextStep:
+        provider.modality === "image"
+          ? "Generate and save the image in the Gemini app, then upload it in Lumquo Chat or a project."
+          : "Generate and export the clip in Google Vids, then import it into the Lumquo Editor.",
+    };
+  }
+
+  if (provider.status === "blocked") {
+    return {
+      state: "blocked",
+      canGenerateInLumquo: false,
+      explanation: "Local generation is blocked for the known 4 GB Radeon RX 580.",
+      nextStep: "Use a cloud consumer app manually, or wait until a compatible provider is explicitly approved.",
+    };
+  }
+
+  return {
+    state: "not_connected",
+    canGenerateInLumquo: false,
+    explanation: "No provider adapter is registered. This API is disconnected and disabled.",
+    nextStep: "No action is available until the owner explicitly approves a provider and its usage costs.",
+  };
+}

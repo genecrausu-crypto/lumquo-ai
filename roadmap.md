@@ -1,5 +1,8 @@
 # Latest development verification
 
+- [x] Pre-change branch head `5ee1400bcda131c6542c8f0527df77eeb9fe4250` passed GitHub Quality run `52003307035` (#586): PostgreSQL 17 migration validation, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
+- [ ] No Vercel preview was found for that exact branch head; the READY preview for `f2f5e249cce264ccab6a72d0fe9594f673f2ab5a` is a different commit and must not be treated as verification of the branch head.
+
 - [x] Exact development commit `ec82051e8fba62691134a87128c0f9e8eac97ca5` passed GitHub Quality checks run `51995640898`: PostgreSQL 17 migration validation, Supabase MCP Deno type-check, formatting, lint, Vitest, production build and strict application TypeScript.
 - [x] Vercel preview deployment `dpl_3rcVzMaRLUhp6t6Uk5cykskLQtAm` is READY for that exact commit.
 - [ ] Authenticated browser end-to-end testing of the workspace, photo editing and media editor remains outstanding.
@@ -120,12 +123,13 @@
 - The current video editor and storyboard renderer run locally in the browser; this is not true AI-generated footage.
 - Production schema changes, deployment and publishing remain owner-approved actions.
 
-# Video provider options — safe foundation
+# Image/video provider options — safe foundation
 
-- [x] Add an informational provider registry for manual Google Vids export/import, future Gemini API, local LTX and optional Kling API routes.
-- [x] Keep every provider disabled by default; the registry does not read secrets, make provider requests, start jobs or incur usage charges.
-- [x] Explicitly distinguish free consumer-app use from a free developer API; Google Vids is a manual export/import route, not a Lumquo API integration.
-- [x] Mark the supported LTX Desktop route incompatible with the current 4 GB Radeon RX 580 rather than promising local generation.
-- [ ] Build a user-facing provider selector and per-provider readiness/consent checks without enabling paid calls.
-- [ ] Add an actual provider adapter only after the owner chooses a provider and explicitly approves any required billing/credentials.
-- [ ] Verify manual clip import from Google Vids in the authenticated editor workflow.
+- [x] Add an informational catalogue for Gemini Nano Banana 3, Google Vids, Gemini Omni video API, Kling API and LTX local options.
+- [x] Distinguish manual consumer-app use from developer APIs; any consumer-app free allowance is account/plan dependent and is not a free API.
+- [x] Keep every listed option disabled by default; paid APIs remain disconnected and cannot receive prompts.
+- [x] Mark LTX local generation incompatible with the known 4 GB Radeon RX 580; Lumquo must not use this PC for model inference.
+- [x] Add an image/video provider picker with static readiness explanations and manual import handoffs; it does not change active generation routing or make network requests.
+- [x] Add a normalized cloud-adapter contract with an intentionally empty adapter registry; no credentials, provider clients or generation calls are present.
+- [ ] Implement a server-only provider adapter only after the owner explicitly approves the exact provider and any required billing/credentials.
+- [ ] Verify manual image upload and Google Vids clip import in authenticated browser workflows.
