@@ -66,7 +66,11 @@ export function ThreadSidebar({
       await removeThread(threadId);
       await onThreadsChange();
       if (activeThreadId === threadId)
-        void navigate({ to: "/chat/$threadId", params: { threadId: crypto.randomUUID() } });
+        void navigate({
+          to: "/chat/$threadId",
+          params: { threadId: crypto.randomUUID() },
+          ...(projectId ? { search: { projectId } } : {}),
+        });
     } finally {
       setDeleting(null);
     }
