@@ -69,7 +69,7 @@ export function createShortFactoryPackageZip(input: {
     projectTitle: input.projectTitle,
     script: input.script,
     visualStyle: input.visualStyle,
-    targetPlatform: input.targetPlatform,
+    ...(input.targetPlatform !== undefined ? { targetPlatform: input.targetPlatform } : {}),
   });
   const manifest = {
     ...baseManifest,
