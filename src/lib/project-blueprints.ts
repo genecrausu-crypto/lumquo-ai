@@ -136,7 +136,7 @@ const BLUEPRINTS: Record<ProjectBlueprintId, ProjectBlueprint> = {
       },
       {
         title: "Create the core project foundation",
-        description: "Produce a coherent set of source-file proposals for the project foundation. Return proposed files as a files array with exact safe relative paths and complete content. The user can accept the proposal to save versioned project files. Do not execute code or claim it was tested.",
+        description: "Produce a coherent set of source-file proposals for the project foundation. Return output with mode: \"code\" and a files array of { path, content } entries. Use safe relative paths only (no absolute paths, '..', drive letters or control characters), up to 20 files, each under 128 KB. Include exact setup instructions. Do not execute code or claim it was tested.",
         assigned_to: "chatgpt",
         specialist_role: "coder",
         priority: 5,
@@ -145,7 +145,7 @@ const BLUEPRINTS: Record<ProjectBlueprintId, ProjectBlueprint> = {
       },
       {
         title: "Implement the first gameplay systems",
-        description: "Generate the highest-priority gameplay systems as complete source-file proposals in a files array. Follow the accepted architecture and existing project conventions. Include validation, error handling and exact setup instructions. Do not claim that scripts were run in the target game engine.",
+        description: "Generate the highest-priority gameplay systems as complete source-file proposals. Return output with mode: \"code\" and a files array of { path, content } entries. Use safe relative paths only and keep each file under 128 KB. Follow the accepted architecture and existing project conventions. Include validation, error handling and exact setup instructions. Do not claim that scripts were run in the target game engine.",
         assigned_to: "chatgpt",
         specialist_role: "coder",
         priority: 5,
@@ -224,7 +224,7 @@ const BLUEPRINTS: Record<ProjectBlueprintId, ProjectBlueprint> = {
       },
       {
         title: "Generate the application foundation",
-        description: "Produce complete source-file proposals for the agreed application foundation in a files array. Follow existing project conventions, include exact paths and setup instructions and never claim that proposed code was built or tested.",
+        description: "Produce complete source-file proposals for the agreed application foundation. Return output with mode: \"code\" and a files array of { path, content } entries. Use safe relative paths only, no absolute paths or path traversal, up to 20 files and each under 128 KB. Follow existing project conventions, include setup instructions and never claim that proposed code was built or tested.",
         assigned_to: "chatgpt",
         specialist_role: "coder",
         priority: 5,
@@ -233,7 +233,7 @@ const BLUEPRINTS: Record<ProjectBlueprintId, ProjectBlueprint> = {
       },
       {
         title: "Implement the core user workflows",
-        description: "Generate the next coherent implementation slice as complete source-file proposals in a files array. Include loading, empty, error and success states, preserve authentication and per-user data isolation, and explain how to test the changes.",
+        description: "Generate the next coherent implementation slice as complete source-file proposals. Return output with mode: \"code\" and a files array of { path, content } entries. Use safe relative paths only, no path traversal, up to 20 files and each under 128 KB. Include loading, empty, error and success states, preserve authentication and per-user data isolation, and explain how to test the changes.",
         assigned_to: "chatgpt",
         specialist_role: "coder",
         priority: 5,
