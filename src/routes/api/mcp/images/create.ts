@@ -70,8 +70,9 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         }
         if (input.projectId) {
           const { data: project, error: projectError } = await supabase.from("agent_projects")
-            .select("id").eq("id", input.projectId).maybeSingle();
+            .select("id,status").eq("id", input.projectId).maybeSingle();
           if (projectError || !project) return json({ error: "This project could not be found." }, 404);
+          if (project.status !== "active") return json({ error: "Archived projects are read-only. Restore this project before generating images." }, 409);
           if (input.taskId) {
             const { data: task, error: taskError } = await supabase.from("agent_tasks")
               .select("id,project_id").eq("id", input.taskId).maybeSingle();
