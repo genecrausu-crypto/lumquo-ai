@@ -76,7 +76,7 @@ export function latestSceneAssets<T extends VersionedSceneAsset>(
 ): Array<{ asset: T; sceneIndex: number }> {
   const latest = new Map<number, T>();
   for (const asset of assets) {
-    const sceneIndex = Number(asset.metadata?.scene_index);
+    const sceneIndex = Number(asset.metadata?.["scene_index"]);
     if (!Number.isInteger(sceneIndex) || sceneIndex < 1) continue;
     const current = latest.get(sceneIndex);
     if (!current || asset.version > current.version) latest.set(sceneIndex, asset);
