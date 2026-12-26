@@ -114,7 +114,7 @@ export async function* streamOpenRouterChat(input: {
     response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
       method: "POST",
       headers: requestHeaders(),
-      signal: input.signal,
+      ...(input.signal ? { signal: input.signal } : {}),
       body: JSON.stringify({
         model: input.model,
         messages: input.messages,
@@ -220,7 +220,7 @@ export async function editImageWithOpenRouter(input: {
     response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
       method: "POST",
       headers: requestHeaders(),
-      signal: input.signal,
+      ...(input.signal ? { signal: input.signal } : {}),
       body: JSON.stringify({
         model,
         prompt: input.prompt,
@@ -273,7 +273,7 @@ export async function generateImageWithOpenRouter(input: {
     response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
       method: "POST",
       headers: requestHeaders(),
-      signal: input.signal,
+      ...(input.signal ? { signal: input.signal } : {}),
       body: JSON.stringify({
         model,
         prompt: input.prompt,
@@ -330,7 +330,7 @@ export async function generateImageWithCloudflare(input: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        signal: input.signal,
+        ...(input.signal ? { signal: input.signal } : {}),
         body: JSON.stringify({ prompt: input.prompt, steps: 4 }),
       },
     );
