@@ -3,7 +3,7 @@ import { ChatWorkspace } from "@/components/chat-workspace";
 
 export const Route = createFileRoute("/_authenticated/chat/$threadId")({
   validateSearch: (search: Record<string, unknown>) => ({
-    projectId: typeof search.projectId === "string" ? search.projectId : undefined,
+    projectId: typeof search["projectId"] === "string" ? search["projectId"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -28,5 +28,5 @@ export const Route = createFileRoute("/_authenticated/chat/$threadId")({
 function ThreadPage() {
   const { threadId } = Route.useParams();
   const { projectId } = Route.useSearch();
-  return <ChatWorkspace key={threadId} threadId={threadId} projectId={projectId} />;
+  return <ChatWorkspace key={threadId} threadId={threadId} {...(projectId ? { projectId } : {})} />;
 }
