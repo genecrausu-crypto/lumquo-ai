@@ -429,17 +429,47 @@ export const Route = createFileRoute("/api/chat")({
                     "configuration",
                   );
                 }
-                for await (const delta of streamOpenRouterChat({
-                  model,
-                  messages: toOpenRouterMessages(input.codeMode ? `${instructions}\n\n${CODE_MODE_INSTRUCTIONS}` : instructions, turns),
-                  maxOutputTokens: input.codeMode && planConfig.id === "standard"
-                    ? Math.min(planConfig.maxOutputTokens, 650)
-                    : planConfig.maxOutputTokens,
-                  reasoningEffort: planConfig.reasoningEffort,
-                  signal: request.signal,
-                })) {
-                  fullText += delta;
-                  send({ type: "response.output_text.delta", delta });
+                const messages = toOpenRouterMessages(
+                  input.codeMode ? `${instructions}\n\n${CODE_MODE_INSTRUCTIONS}` : instructions,
+                  turns,
+                );
+                const streamModel = async function* (modelId: string, modelName: string, maxOutputTokens: number, reasoningEffort: "low" | "medium" | "high") {
+                  for await (const delta of streamOpenRouterChat({
+                    model: modelName,
+                    messages,
+                    maxOutputTokens,
+                    reasoningEffort,
+                    signal: request.signal,
+                  })) yield delta;
+                };
+                try {
+                  for await (const delta of streamModel(
+                    selectedModel.id,
+                    model,
+                    input.codeMode && planConfig.id === "standard"
+                      ? Math.min(planConfig.maxOutputTokens, 650)
+                      : planConfig.maxOutputTokens,
+                    planConfig.reasoningEffort,
+                  )) {
+                    fullText += delta;
+                    send({ type: "response.output_text.delta", delta });
+                  }
+                } catch (error) {
+                  // Retry unaffordable requests on Muso and report the model that answered.
+                  if (!(error instanceof OpenRouterError) || error.code !== "payment_required" || selectedModel.id === "muso" || hasVideo) {
+                    throw error;
+                  }
+                  const fallbackModel = resolveChatModel("muso");
+                  responseModelId = fallbackModel.id;
+                  for await (const delta of streamModel(
+                    fallbackModel.id,
+                    fallbackModel.model,
+                    planConfig.maxOutputTokens,
+                    "low",
+                  )) {
+                    fullText += delta;
+                    send({ type: "response.output_text.delta", delta });
+                  }
                 }
               }
 
