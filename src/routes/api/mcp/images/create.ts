@@ -197,6 +197,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
             .update({ size_bytes: bytes.byteLength })
             .eq("id", id).eq("user_id", userId);
           if (updateError) throw new Error("The generated image record could not be updated.");
+          let artifactWarning: string | null = null;
           if (artifactId) {
             const { error: artifactUpdateError } = await supabaseAdmin.from("agent_artifacts")
               .update({
@@ -208,7 +209,9 @@ export const Route = createFileRoute("/api/mcp/images/create")({
                 },
               })
               .eq("id", artifactId).eq("user_id", userId);
-            if (artifactUpdateError) throw new Error("The image was generated but its project artifact could not be finalized.");
+            // Do not discard a successfully generated image or refund its allowance
+            // merely because the secondary project-metadata update failed.
+            if (artifactUpdateError) artifactWarning = "Image generated, but project metadata could not be refreshed.";
           }
           const { data: signed, error: signError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
             .createSignedUrl(path, 60 * 60 * 2);
@@ -251,6 +254,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
               expires_in_seconds: 7200,
               ...(artifactId ? { artifact_id: artifactId } : {}),
             },
+            ...(artifactWarning ? { warning: artifactWarning } : {}),
             plan: access.plan,
             allowance: allowance === null ? "unlimited" : allowance,
             provider: useCloudflare ? "cloudflare-workers-ai-flux-schnell" : "openrouter",
