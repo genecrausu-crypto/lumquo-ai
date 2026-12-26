@@ -46,6 +46,7 @@ type ProjectArtifact = {
   kind: "source" | "document" | "image" | "video" | "audio" | "build" | "other";
   media_type: string | null;
   external_url: string | null;
+  signed_url: string | null;
   version: number;
   checksum: string | null;
   created_by: string;
@@ -748,10 +749,17 @@ function SharedWorkspace() {
                             <p className="truncate text-xs font-medium">{artifact.name} <span className="ml-1 text-[10px] text-muted-foreground">v{artifact.version}</span></p>
                             <p className="mt-0.5 text-[10px] capitalize text-muted-foreground">{artifact.kind} · {artifact.created_by} · {new Date(artifact.created_at).toLocaleString()}</p>
                           </div>
-                          {artifact.external_url ? (
+                          {artifact.signed_url && artifact.kind === "image" ? (
+                            <a href={artifact.signed_url} target="_blank" rel="noreferrer" aria-label={`Open ${artifact.name}`} className="block">
+                              <img src={artifact.signed_url} alt={artifact.name} loading="lazy"
+                                className="h-16 w-24 rounded-md border border-border object-cover" />
+                            </a>
+                          ) : artifact.signed_url ? (
+                            <a href={artifact.signed_url} target="_blank" rel="noreferrer" className="text-[10px] font-medium text-primary hover:underline">Open private asset</a>
+                          ) : artifact.external_url ? (
                             <a href={artifact.external_url} target="_blank" rel="noreferrer" className="text-[10px] font-medium text-primary hover:underline">Open reference</a>
                           ) : (
-                            <span className="text-[10px] text-muted-foreground">Private file reference</span>
+                            <span className="text-[10px] text-muted-foreground">Asset link unavailable</span>
                           )}
                         </div>
                       ))}
