@@ -49,6 +49,8 @@ jobs:
         run: bun run scripts/check-agent-workspace-migration.ts
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/lumquo_test
+      - name: Type-check application TypeScript
+        run: bun x tsc --noEmit
       - name: Type-check Supabase MCP Edge Function
         run: deno check --config supabase/functions/mcp/deno.json --no-lock supabase/functions/mcp/index.ts
       - name: Lint (existing migration baseline is non-blocking)
