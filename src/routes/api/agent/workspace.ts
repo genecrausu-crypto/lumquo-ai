@@ -312,32 +312,31 @@ export const Route = createFileRoute("/api/agent/workspace")({
           return Response.json({ success: true }, { status: 201, headers: { "Cache-Control": "no-store" } });
         }
 
-        if (action.decision === "accept") {
-          const { data: taskForReview, error: taskLookupError } = await auth.supabase.from("agent_tasks")
-            .select("id,input").eq("id", action.task_id).eq("status", "review").maybeSingle();
-          if (schemaUnavailable(taskLookupError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
-          if (taskLookupError || !taskForReview)
-            return Response.json({ error: "That task is no longer waiting for review." }, { status: 409 });
+        const { data: taskForReview, error: taskLookupError } = await auth.supabase.from("agent_tasks")
+          .select("id,input,assigned_to").eq("id", action.task_id).eq("status", "review").maybeSingle();
+        if (schemaUnavailable(taskLookupError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+        if (taskLookupError || !taskForReview)
+          return Response.json({ error: "That task is no longer waiting for review." }, { status: 409 });
 
-          if (taskForReview.input && typeof taskForReview.input === "object" && !Array.isArray(taskForReview.input)
-              && taskForReview.input.output_mode === "code") {
-            const { data: accepted, error: acceptError } = await auth.supabase.rpc("accept_agent_code_task", { p_task_id: action.task_id });
-            if (acceptError || !accepted)
-              return Response.json({ error: "The code files could not be accepted. Check the proposal and try again." }, { status: 409 });
-            const { data: updatedTask, error: updatedTaskError } = await auth.supabase.from("agent_tasks")
-              .select("id,project_id,title,status,assigned_to,output,updated_at")
-              .eq("id", action.task_id).maybeSingle();
-            if (updatedTaskError || !updatedTask)
-              return Response.json({ error: "The files were accepted, but the task summary could not be refreshed." }, { status: 500 });
-            return Response.json({ task: updatedTask, accepted }, { headers: { "Cache-Control": "no-store" } });
-          }
+        if (action.decision === "accept"
+            && taskForReview.input && typeof taskForReview.input === "object" && !Array.isArray(taskForReview.input)
+            && taskForReview.input.output_mode === "code") {
+          const { data: accepted, error: acceptError } = await auth.supabase.rpc("accept_agent_code_task", { p_task_id: action.task_id });
+          if (acceptError || !accepted)
+            return Response.json({ error: "The code files could not be accepted. Check the proposal and try again." }, { status: 409 });
+          const { data: updatedTask, error: updatedTaskError } = await auth.supabase.from("agent_tasks")
+            .select("id,project_id,title,status,assigned_to,output,updated_at")
+            .eq("id", action.task_id).maybeSingle();
+          if (updatedTaskError || !updatedTask)
+            return Response.json({ error: "The files were accepted, but the task summary could not be refreshed." }, { status: 500 });
+          return Response.json({ task: updatedTask, accepted }, { headers: { "Cache-Control": "no-store" } });
         }
 
         const nextStatus = action.decision === "accept" ? "completed" : "queued";
         const update = await auth.supabase.from("agent_tasks")
           .update({
             status: nextStatus,
-            ...(action.decision === "rework" ? { assigned_to: "lumquo" } : {}),
+            ...(action.decision === "rework" ? { assigned_to: taskForReview.assigned_to } : {}),
             lease_owner: null,
             lease_expires_at: null,
             updated_at: new Date().toISOString(),
@@ -348,7 +347,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
         if (update.error || !update.data) return Response.json({ error: "That task is no longer waiting for review." }, { status: 409 });
         await auth.supabase.from("agent_task_events").insert({
           user_id: auth.userId, project_id: update.data.project_id, task_id: update.data.id,
-          actor: "human", event_type: "reviewed", payload: { decision: action.decision },
+          actor: "human", event_type: "reviewed", payload: { decision: action.decision, requeued_to: action.decision === "rework" ? taskForReview.assigned_to : null },
         });
         return Response.json({ task: update.data }, { headers: { "Cache-Control": "no-store" } });
       },
