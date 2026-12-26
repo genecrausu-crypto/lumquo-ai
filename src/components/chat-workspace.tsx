@@ -47,16 +47,24 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [plan, setPlan] = useState<PlanId>("standard");
-  const [modelId, setModelId] = useState<ChatModelId>(DEFAULT_CHAT_MODEL);
-
-  useEffect(() => {
-    const saved = window.localStorage.getItem("lumquo.chatModel");
-    if (saved === "muso" || saved === "lumquo-1" || saved === "astra-6-3") setModelId(saved);
-  }, []);
+  const [modelId, setModelId] = useState<ChatModelId>(() => {
+    // Restore the last selected model before the composer renders. This also
+    // survives ChatWorkspace remounts when the user opens a different thread.
+    if (typeof window === "undefined") return DEFAULT_CHAT_MODEL;
+    try {
+      return resolveChatModel(window.localStorage.getItem("lumquo.chatModel")).id;
+    } catch {
+      return DEFAULT_CHAT_MODEL;
+    }
+  });
 
   const changeModel = (next: ChatModelId) => {
     setModelId(next);
-    window.localStorage.setItem("lumquo.chatModel", next);
+    try {
+      window.localStorage.setItem("lumquo.chatModel", next);
+    } catch {
+      // Keep the in-memory selection even when browser storage is unavailable.
+    }
   };
   const [status, setStatus] = useState<ChatStatus>("ready");
   const [editPhotoMode, setEditPhotoMode] = useState(false);
@@ -174,6 +182,9 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       return;
     }
     if (!canSendMessage(loading, status, Boolean(abortRef.current))) return;
+    // Persist the exact model submitted with this message, not just the value
+    // shown by the dropdown. The choice remains selected for the next turn.
+    changeModel(selectedModel);
     if (createImage && attachments.length) {
       setError("Remove attachments before creating a new image.");
       return;
