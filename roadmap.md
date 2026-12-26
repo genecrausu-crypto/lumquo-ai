@@ -71,11 +71,15 @@
 - [x] Hand private scene images to the local browser editor as editable photo clips, mapping latest image revision to its scene narration and timing.
 - [x] Create a drawn storyboard draft in Video Studio and link it to the project.
 - [x] Export Short narration, scene-timed SRT captions and a JSON project manifest.
+- [x] Add append-only project-level history for creation, memory edits, updates and archive/restore actions, with owner-only read access.
+- [x] Browse accepted source-file revisions and restore an older revision as a new immutable current version.
+- [x] Enforce safe project code-file paths, block secret/config and dependency folders, and reject case-insensitive duplicate paths at database level.
+- [x] Validate project history, revision restore, tenant isolation and code-path rejection in the PostgreSQL 17 migration test.
 
 ### Remaining product work
 
 - [ ] Expand artifact storage into a complete versioned library for generated source, documents, audio, video and builds.
-- [ ] Add structured requirements, decisions and project-level change history beyond the current metadata fields.
+- [ ] Add structured requirements and decision records beyond the current project metadata fields.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
 - [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.
