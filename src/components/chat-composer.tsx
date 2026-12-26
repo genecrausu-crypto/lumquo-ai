@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import type { ChatStatus } from "ai";
-import { Film, ImagePlus, Loader2, Paperclip, Sparkles, X } from "lucide-react";
+import { Code2, Film, ImagePlus, Loader2, Paperclip, Sparkles, X } from "lucide-react";
 import {
   PromptInput,
   PromptInputButton,
@@ -54,6 +54,8 @@ export function ChatComposer({
   onEditPhotoChange,
   createImage,
   onCreateImageChange,
+  codeMode,
+  onCodeModeChange,
   centered = false,
   disabled = false,
   sendingDisabled = false,
@@ -63,13 +65,15 @@ export function ChatComposer({
   onUploadsChanged,
 }: {
   status: ChatStatus;
-  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean, createImage?: boolean, modelId?: ChatModelId) => Promise<void>;
+  onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean, createImage?: boolean, modelId?: ChatModelId, codeMode?: boolean) => Promise<void>;
   modelId: ChatModelId;
   onModelChange: (model: ChatModelId) => void;
   editPhoto: boolean;
   onEditPhotoChange: (value: boolean) => void;
   createImage: boolean;
   onCreateImageChange: (value: boolean) => void;
+  codeMode: boolean;
+  onCodeModeChange: (value: boolean) => void;
   onStop: () => void;
   centered?: boolean;
   disabled?: boolean;
@@ -200,7 +204,7 @@ export function ChatComposer({
           setInput("");
           setDrafts([]);
           setNotice(null);
-          void onSend(text, attachments, editPhoto, createImage, modelId);
+          void onSend(text, attachments, editPhoto, createImage, modelId, codeMode);
         }}
       >
         {drafts.length > 0 && (
@@ -250,7 +254,7 @@ export function ChatComposer({
           aria-label="Message Lumquo"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder={editPhoto ? "Describe your photo edit…" : createImage ? "Describe the image you want to create…" : "Ask anything. Make something. Think out loud."}
+          placeholder={editPhoto ? "Describe your photo edit…" : createImage ? "Describe the image you want to create…" : codeMode ? "Describe the script, feature, or code you want to build…" : "Ask anything. Make something. Think out loud."}
           className="min-h-20 px-5 py-5 text-base placeholder:text-muted-foreground/70"
         />
         <PromptInputFooter className="justify-start px-3 pb-3">
@@ -280,7 +284,7 @@ export function ChatComposer({
             aria-label="Edit photo"
             aria-pressed={editPhoto}
             disabled={disabled || busy}
-            onClick={() => { onEditPhotoChange(!editPhoto); onCreateImageChange(false); }}
+            onClick={() => { onEditPhotoChange(!editPhoto); onCreateImageChange(false); onCodeModeChange(false); }}
             className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", editPhoto ? "bg-primary/10 text-primary" : "text-muted-foreground")}
           >
             <ImagePlus className="size-4" />Edit photo
@@ -292,10 +296,24 @@ export function ChatComposer({
             onClick={() => {
               onCreateImageChange(!createImage);
               onEditPhotoChange(false);
+              onCodeModeChange(false);
             }}
             className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", createImage ? "bg-primary/10 text-primary" : "text-muted-foreground")}
           >
             <Sparkles className="size-4" />Create image
+          </PromptInputButton>
+          <PromptInputButton
+            aria-label="Code mode"
+            aria-pressed={codeMode}
+            disabled={disabled || busy}
+            onClick={() => {
+              onCodeModeChange(!codeMode);
+              onEditPhotoChange(false);
+              onCreateImageChange(false);
+            }}
+            className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", codeMode ? "bg-primary/10 text-primary" : "text-muted-foreground")}
+          >
+            <Code2 className="size-4" />Code
           </PromptInputButton>
           <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border px-2 text-xs text-muted-foreground">
             <span className="hidden sm:inline">AI</span>
@@ -345,7 +363,7 @@ export function ChatComposer({
           </div>
         </PromptInputFooter>
       </PromptInput>
-      {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Cloudflare AI. Each generation uses one photo allowance.</p>}
+      {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Cloudflare AI. Each generation uses one photo allowance.</p>}{codeMode && <p className="mt-2 px-3 text-xs text-muted-foreground">Code Mode: build game scripts, apps, tools, and other legitimate code. Lumquo will explain where files belong and how to test them.</p>}
     </div>
   );
 }
