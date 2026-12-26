@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Bot, CheckCircle2, Clock3, Plus, RefreshCw, Workflow } from "lucide-react";
 import { LumquoMark } from "@/components/lumquo-logo";
@@ -8,6 +9,7 @@ import { getCapabilityCounts, LUMQUO_CAPABILITIES } from "@/lib/capability-regis
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { ensureThread } from "@/lib/chat-history";
+import { createVideo } from "@/lib/videos.functions";
 
 type Project = {
   id: string;
@@ -78,6 +80,7 @@ function statusLabel(status: Task["status"]) {
 
 function SharedWorkspace() {
   const navigate = useNavigate();
+  const createStoryboardVideo = useServerFn(createVideo);
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [files, setFiles] = useState<ProjectFile[]>([]);
@@ -266,6 +269,29 @@ function SharedWorkspace() {
       await loadWorkspace();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The project could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createShortStoryboardDraft() {
+    if (!selectedProject || !shortScript.trim() || !memorySaved || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await createStoryboardVideo({
+        data: {
+          script: shortScript.trim(),
+          style: shortVisualStyle,
+          projectId: selectedProject.id,
+        },
+      });
+      if (!result.ok) throw new Error(result.error);
+      await loadWorkspace();
+      if (result.warning) setError(result.warning);
+      void navigate({ to: "/videos" });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The drawn storyboard could not be created.");
     } finally {
       setBusy(false);
     }
@@ -751,6 +777,19 @@ function SharedWorkspace() {
                         <p className="mt-3 text-[10px] leading-4 text-muted-foreground">
                           Each image uses one normal photo allowance. Visuals are saved as private project artifacts with versions; no images are generated until you press a scene button. This creates storyboard images, not rendered video footage.
                         </p>
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                          <div>
+                            <p className="text-xs font-semibold">Create a drawn storyboard video</p>
+                            <p className="mt-1 max-w-xl text-[10px] leading-4 text-muted-foreground">
+                              Uses Lumquo Video Studio to turn the narration into its existing browser-drawn animation. It uses one normal daily video allowance, no paid AI video provider, and is not realistic AI footage.
+                            </p>
+                          </div>
+                          <button type="button" disabled={busy || generatingScene !== null || !memorySaved || !shortScript.trim()}
+                            onClick={() => void createShortStoryboardDraft()}
+                            className="shrink-0 rounded-lg border border-primary/30 bg-background px-3 py-2 text-[10px] font-semibold text-primary hover:bg-primary/5 disabled:opacity-50">
+                            {busy ? "Creating…" : "Create storyboard draft"}
+                          </button>
+                        </div>
                       </section>
                     )}
                     <div className="mt-6 rounded-xl border border-primary/20 bg-primary/5 p-4">
