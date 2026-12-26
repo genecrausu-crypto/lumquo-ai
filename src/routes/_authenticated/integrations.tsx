@@ -603,7 +603,7 @@ function IntegrationsPage() {
                                 {youtubeResults.length} search results
                               </p>
                               {youtubeResults.map((video) => {
-                                const details = details;
+                                const details = youtubeDetails[video.id];
                                 return (
                                 <div
                                   key={video.id}
