@@ -50,6 +50,10 @@ export function ChatComposer({
   onStop,
   modelId,
   onModelChange,
+  editPhoto,
+  onEditPhotoChange,
+  createImage,
+  onCreateImageChange,
   centered = false,
   disabled = false,
   sendingDisabled = false,
@@ -62,6 +66,10 @@ export function ChatComposer({
   onSend: (text: string, attachments: SentAttachment[], editPhoto?: boolean, createImage?: boolean, modelId?: ChatModelId) => Promise<void>;
   modelId: ChatModelId;
   onModelChange: (model: ChatModelId) => void;
+  editPhoto: boolean;
+  onEditPhotoChange: (value: boolean) => void;
+  createImage: boolean;
+  onCreateImageChange: (value: boolean) => void;
   onStop: () => void;
   centered?: boolean;
   disabled?: boolean;
@@ -75,8 +83,6 @@ export function ChatComposer({
   onUploadsChanged?: () => void;
 }) {
   const [input, setInput] = useState("");
-  const [editPhoto, setEditPhoto] = useState(false);
-  const [createImage, setCreateImage] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -274,7 +280,7 @@ export function ChatComposer({
             aria-label="Edit photo"
             aria-pressed={editPhoto}
             disabled={disabled || busy}
-            onClick={() => { setEditPhoto((value) => !value); setCreateImage(false); }}
+            onClick={() => { onEditPhotoChange(!editPhoto); onCreateImageChange(false); }}
             className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", editPhoto ? "bg-primary/10 text-primary" : "text-muted-foreground")}
           >
             <ImagePlus className="size-4" />Edit photo
@@ -284,8 +290,8 @@ export function ChatComposer({
             aria-pressed={createImage}
             disabled={disabled || busy}
             onClick={() => {
-              setCreateImage((value) => !value);
-              setEditPhoto(false);
+              onCreateImageChange(!createImage);
+              onEditPhotoChange(false);
             }}
             className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", createImage ? "bg-primary/10 text-primary" : "text-muted-foreground")}
           >
