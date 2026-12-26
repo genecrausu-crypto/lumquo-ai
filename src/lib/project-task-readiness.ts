@@ -119,16 +119,22 @@ export function buildProjectExecutionPlan<T extends ProjectTaskLike>(
     const state = getProjectTaskReadiness(task, tasks, dependencies).state;
     return state === "ready" || state === "waiting";
   }).map((task) => task.id));
+  // A prerequisite included in an earlier proposed wave is considered resolved
+  // for planning the next wave, without changing its persisted task status.
+  const resolvedIds = new Set(tasks.filter((task) => task.status === "completed").map((task) => task.id));
 
   while (remaining.size > 0) {
     const wave = queued.filter((task) => remaining.has(task.id)).filter((task) =>
       dependencies
         .filter((dependency) => dependency.task_id === task.id)
-        .every((dependency) => byId.get(dependency.depends_on_task_id)?.status === "completed"),
+        .every((dependency) => resolvedIds.has(dependency.depends_on_task_id)),
     );
     if (wave.length === 0) break;
     plan.readyWaves.push(wave);
-    for (const task of wave) remaining.delete(task.id);
+    for (const task of wave) {
+      remaining.delete(task.id);
+      resolvedIds.add(task.id);
+    }
   }
 
   for (const task of queued) {
