@@ -45,7 +45,16 @@ type Task = {
   updated_at: string;
 };
 
-type ProjectFile = { id: string; project_id: string; task_id: string; path: string; content: string; version: number; created_at: string };
+type ProjectFile = {
+  id: string;
+  project_id: string;
+  task_id: string;
+  path: string;
+  content: string;
+  version: number;
+  is_current: boolean;
+  created_at: string;
+};
 type ProjectArtifact = {
   id: string;
   project_id: string;
@@ -140,6 +149,7 @@ function SharedWorkspace() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [files, setFiles] = useState<ProjectFile[]>([]);
+  const [restoringFileId, setRestoringFileId] = useState<string | null>(null);
   const [artifacts, setArtifacts] = useState<ProjectArtifact[]>([]);
   const [dependencies, setDependencies] = useState<TaskDependency[]>([]);
   const [events, setEvents] = useState<TaskEvent[]>([]);
@@ -231,6 +241,20 @@ function SharedWorkspace() {
     () => files.filter((file) => file.project_id === selectedProjectId),
     [files, selectedProjectId],
   );
+  const projectFilePaths = useMemo(() => {
+    const grouped = new Map<string, ProjectFile[]>();
+    for (const file of projectFiles) {
+      const current = grouped.get(file.path) ?? [];
+      current.push(file);
+      grouped.set(file.path, current);
+    }
+    return [...grouped.entries()]
+      .map(([path, versions]) => ({
+        path,
+        versions: versions.sort((left, right) => right.version - left.version),
+      }))
+      .sort((left, right) => left.path.localeCompare(right.path));
+  }, [projectFiles]);
   const projectArtifacts = useMemo(
     () => artifacts.filter((artifact) => artifact.project_id === selectedProjectId),
     [artifacts, selectedProjectId],
@@ -563,6 +587,30 @@ function SharedWorkspace() {
     anchor.download = path.replaceAll("/", "__");
     anchor.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function restoreProjectFile(file: ProjectFile) {
+    if (file.is_current || restoringFileId) return;
+    const approved = window.confirm(
+      "Restore " + file.path + " from version " + file.version + "? This creates a new current version and preserves every existing revision.",
+    );
+    if (!approved) return;
+    setRestoringFileId(file.id);
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "restore_project_file",
+        file_id: file.id,
+        confirmed: true,
+      });
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The project file revision could not be restored.");
+    } finally {
+      setBusy(false);
+      setRestoringFileId(null);
+    }
   }
 
   async function reviewTask(taskId: string, decision: "accept" | "rework") {
@@ -1097,23 +1145,52 @@ function SharedWorkspace() {
                 <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <h2 className="text-sm font-semibold">Project files</h2>
-                    <span className="text-[10px] text-muted-foreground">{projectFiles.length} current files</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {projectFilePaths.length} files · {projectFiles.length} revisions
+                    </span>
                   </div>
-                  {projectFiles.length ? (
+                  {projectFilePaths.length ? (
                     <div className="space-y-2">
-                      {projectFiles.map((file) => (
-                        <details key={file.id} className="overflow-hidden rounded-lg border border-border">
-                          <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
-                            {file.path} <span className="ml-2 text-[10px] text-muted-foreground">v{file.version}</span>
-                          </summary>
-                          <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
-                            <span className="text-[10px] text-muted-foreground">Version {file.version}</span>
-                            <button type="button" onClick={() => downloadProjectFile(file.path, file.content)}
-                              className="text-[10px] font-medium text-primary hover:underline">Download file</button>
-                          </div>
-                          <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
-                        </details>
-                      ))}
+                      {projectFilePaths.map(({ path, versions }) => {
+                        const currentVersion = versions.find((file) => file.is_current);
+                        return (
+                          <details key={path} className="overflow-hidden rounded-lg border border-border">
+                            <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+                              {path}
+                              <span className="ml-2 text-[10px] text-muted-foreground">
+                                {currentVersion ? "current v" + currentVersion.version : "current version unavailable"} · {versions.length} loaded
+                              </span>
+                            </summary>
+                            <div className="space-y-2 border-t border-border p-3">
+                              {versions.map((file) => (
+                                <details key={file.id} className="overflow-hidden rounded-lg border border-border/70">
+                                  <summary className="cursor-pointer px-3 py-2 text-[11px] font-medium">
+                                    v{file.version}
+                                    <span className="ml-2 text-[10px] text-muted-foreground">
+                                      {file.is_current ? "Current revision" : "Previous revision"}
+                                    </span>
+                                  </summary>
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2">
+                                    <span className="text-[10px] text-muted-foreground">Saved {new Date(file.created_at).toLocaleString()}</span>
+                                    <div className="flex items-center gap-3">
+                                      {!file.is_current && (
+                                        <button type="button" disabled={busy || restoringFileId !== null}
+                                          onClick={() => void restoreProjectFile(file)}
+                                          className="text-[10px] font-semibold text-primary hover:underline disabled:opacity-50">
+                                          {restoringFileId === file.id ? "Restoring…" : "Restore as current"}
+                                        </button>
+                                      )}
+                                      <button type="button" onClick={() => downloadProjectFile(file.path, file.content)}
+                                        className="text-[10px] font-medium text-primary hover:underline">Download</button>
+                                    </div>
+                                  </div>
+                                  <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 text-[11px] leading-5"><code>{file.content}</code></pre>
+                                </details>
+                              ))}
+                            </div>
+                          </details>
+                        );
+                      })}
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">No accepted source files yet. Generate a code proposal and accept it to create the first project files.</p>
