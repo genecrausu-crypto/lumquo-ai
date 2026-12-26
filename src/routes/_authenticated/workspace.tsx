@@ -656,19 +656,19 @@ function SharedWorkspace() {
     try {
       const structuredContext = [
         projectRequirements.length
-          ? "STRUCTURED REQUIREMENTS:\\n" + projectRequirements.map((requirement) =>
+          ? "STRUCTURED REQUIREMENTS:\n" + projectRequirements.map((requirement) =>
               "[" + requirement.priority.toUpperCase() + " / " + requirement.status.toUpperCase() + "] " +
               requirement.title + ": " + requirement.description +
-              (requirement.acceptance_criteria.length ? "\\nAcceptance: " + requirement.acceptance_criteria.join("; ") : "")
-            ).join("\\n")
+              (requirement.acceptance_criteria.length ? "\nAcceptance: " + requirement.acceptance_criteria.join("; ") : "")
+            ).join("\n")
           : "",
         projectDecisions.length
-          ? "PROJECT DECISION LOG:\\n" + projectDecisions.map((decision) =>
+          ? "PROJECT DECISION LOG:\n" + projectDecisions.map((decision) =>
               decision.title + ": " + decision.decision +
-              (decision.rationale ? "\\nRationale: " + decision.rationale : "")
-            ).join("\\n")
+              (decision.rationale ? "\nRationale: " + decision.rationale : "")
+            ).join("\n")
           : "",
-      ].filter(Boolean).join("\\n\\n");
+      ].filter(Boolean).join("\n\n");
       await callApi("POST", {
         action: "create_task",
         project_id: selectedProjectId,
