@@ -247,7 +247,7 @@ export function ChatComposer({
           placeholder={editPhoto ? "Describe your photo edit…" : createImage ? "Describe the image you want to create…" : "Ask anything. Make something. Think out loud."}
           className="min-h-20 px-5 py-5 text-base placeholder:text-muted-foreground/70"
         />
-        <PromptInputFooter className="px-3 pb-3">
+        <PromptInputFooter className="flex-wrap items-center gap-2 px-3 pb-3">
           <input
             ref={fileRef}
             type="file"
