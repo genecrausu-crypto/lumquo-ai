@@ -287,6 +287,11 @@ CREATE TABLE public.agent_project_files (
   path text NOT NULL CHECK (
     char_length(path) BETWEEN 1 AND 240
     AND path !~ '(^/|(^|/)\.\.?(/|$)|\\|:|[[:cntrl:]])'
+    AND position('//' in path) = 0
+    AND right(path, 1) <> '/'
+    AND path !~ '(^|/)\.env($|\.)'
+    AND path !~ '(^|/)node_modules(/|$)'
+    AND path !~ '(^|/)\.git(/|$)'
   ),
   content text NOT NULL CHECK (octet_length(content) <= 131072),
   version integer NOT NULL CHECK (version > 0),
@@ -354,6 +359,14 @@ BEGIN
   IF jsonb_array_length(task_row.output->'files') NOT BETWEEN 1 AND 20 THEN
     RAISE EXCEPTION 'Code proposal must contain between 1 and 20 files';
   END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(task_row.output->'files') AS proposal(value)
+    GROUP BY lower(proposal.value->>'path')
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'A code proposal cannot include the same file path more than once';
+  END IF;
 
   PERFORM pg_advisory_xact_lock(
     hashtextextended(task_row.user_id::text || ':' || task_row.project_id::text, 0)
@@ -368,6 +381,9 @@ BEGIN
     IF file_path IS NULL
        OR char_length(file_path) NOT BETWEEN 1 AND 240
        OR file_path ~ '(^/|(^|/)\.\.?(/|$)|//|/$|\\|:|[[:cntrl:]])'
+       OR file_path ~ '(^|/)\.env($|\.)'
+       OR file_path ~ '(^|/)node_modules(/|$)'
+       OR file_path ~ '(^|/)\.git(/|$)'
        OR file_content IS NULL
        OR octet_length(file_content) > 131072 THEN
       RAISE EXCEPTION 'A proposed file has an invalid path or content size';
