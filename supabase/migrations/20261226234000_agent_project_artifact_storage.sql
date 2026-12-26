@@ -16,6 +16,8 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit = EXCLUDED.file_size_limit,
   allowed_mime_types = EXCLUDED.allowed_mime_types;
 
+GRANT SELECT ON storage.objects TO authenticated;
+
 DROP POLICY IF EXISTS "Users read their own project artifact uploads" ON storage.objects;
 CREATE POLICY "Users read their own project artifact uploads"
   ON storage.objects FOR SELECT TO authenticated

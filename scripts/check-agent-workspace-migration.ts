@@ -24,7 +24,7 @@ try {
   await sql.unsafe("CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL DEFAULT false, file_size_limit bigint, allowed_mime_types text[])");
   await sql.unsafe("CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, UNIQUE (bucket_id, name))");
   await sql.unsafe("ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY");
-  await sql.unsafe("CREATE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $ SELECT CASE WHEN array_length(string_to_array(name, '/'), 1) > 1 THEN (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] ELSE ARRAY[]::text[] END $");
+  await sql.unsafe("CREATE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $folder$ SELECT CASE WHEN array_length(string_to_array(name, '/'), 1) > 1 THEN (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] ELSE ARRAY[]::text[] END $folder$");
   await sql.unsafe("GRANT USAGE ON SCHEMA storage TO authenticated");
   await sql.unsafe("GRANT SELECT ON storage.objects, storage.buckets TO authenticated");
   await sql.unsafe("CREATE TABLE auth.users (id uuid PRIMARY KEY)");
