@@ -105,7 +105,7 @@ describe("saved scene visual downloads", () => {
     const archive = createShortFactoryPackageZip({
       projectTitle: "Partial visual package",
       projectId: "project-4",
-      script: "Scene one\\nScene two\\nScene three",
+      script: "Scene one\nScene two\nScene three",
       visualStyle: "illustrated",
       visuals: result.visuals,
     });
