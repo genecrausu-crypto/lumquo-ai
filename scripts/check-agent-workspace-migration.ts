@@ -61,18 +61,19 @@ try {
       { title: "Blueprint implementation", description: "Create the first proposal.", assigned_to: "chatgpt", priority: 5, input: { output_mode: "code", specialist_role: "coder" }, depends_on: [0] },
       { title: "Blueprint review", description: "Review the proposal.", assigned_to: "human", priority: 4, input: { output_mode: "text", specialist_role: "qa" }, depends_on: [1] },
     ];
+    const blueprintPlanPayload = blueprintPlan.map((task) => ({
+      title: task.title,
+      description: task.description,
+      assigned_to: task.assigned_to,
+      priority: task.priority,
+      output_mode: task.input.output_mode,
+      specialist_role: task.input.specialist_role,
+      depends_on: task.depends_on,
+    }));
     const atomicPlan = await tx`
       SELECT public.create_agent_blueprint_plan(
         ${projectId}::uuid,
-        ${JSON.stringify(blueprintPlan.map((task) => ({
-          title: task.title,
-          description: task.description,
-          assigned_to: task.assigned_to,
-          priority: task.priority,
-          output_mode: task.input.output_mode,
-          specialist_role: task.input.specialist_role,
-          depends_on: task.depends_on,
-        })))}::jsonb
+        ${sql.json(blueprintPlanPayload)}
       ) AS result
     `;
     const planResult = atomicPlan[0]?.result;
@@ -103,17 +104,28 @@ try {
       throw new Error("The atomic blueprint plan did not create task audit events.");
 
     let invalidBlueprintRejected = false;
+    await tx.unsafe("SAVEPOINT invalid_blueprint_plan");
     try {
       await tx`
         SELECT public.create_agent_blueprint_plan(
           ${projectId}::uuid,
-          '[{"title":"Must not persist","description":"","assigned_to":"chatgpt","priority":3,"output_mode":"text","specialist_role":"planner","depends_on":[0]}]'::jsonb
+          ${sql.json([{
+            title: "Must not persist",
+            description: "",
+            assigned_to: "chatgpt",
+            priority: 3,
+            output_mode: "text",
+            specialist_role: "planner",
+            depends_on: [0],
+          }])}
         )
       `;
     } catch (error) {
+      await tx.unsafe("ROLLBACK TO SAVEPOINT invalid_blueprint_plan");
       invalidBlueprintRejected = error instanceof Error && error.message.includes("AGENT_BLUEPRINT_INVALID_DEPENDENCY");
       if (!invalidBlueprintRejected) throw error;
     }
+    await tx.unsafe("RELEASE SAVEPOINT invalid_blueprint_plan");
     if (!invalidBlueprintRejected)
       throw new Error("The atomic blueprint RPC accepted a self-referencing dependency.");
     const invalidPlanTaskCount = await tx`
