@@ -575,6 +575,90 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_project_requirements: {
+        Row: {
+          id: string
+          project_id: string
+          user_id: string
+          title: string
+          description: string
+          category: string
+          priority: string
+          status: string
+          acceptance_criteria: string[]
+          created_by: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          user_id: string
+          title: string
+          description?: string
+          category?: string
+          priority?: string
+          status?: string
+          acceptance_criteria?: string[]
+          created_by?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          user_id?: string
+          title?: string
+          description?: string
+          category?: string
+          priority?: string
+          status?: string
+          acceptance_criteria?: string[]
+          created_by?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_project_decisions: {
+        Row: {
+          id: string
+          project_id: string
+          user_id: string
+          title: string
+          decision: string
+          rationale: string
+          alternatives: string[]
+          supersedes_id: string | null
+          created_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          user_id: string
+          title: string
+          decision: string
+          rationale?: string
+          alternatives?: string[]
+          supersedes_id?: string | null
+          created_by?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          user_id?: string
+          title?: string
+          decision?: string
+          rationale?: string
+          alternatives?: string[]
+          supersedes_id?: string | null
+          created_by?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       agent_usage_budgets: {
         Row: {
           user_id: string
