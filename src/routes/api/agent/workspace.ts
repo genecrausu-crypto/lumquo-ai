@@ -52,6 +52,18 @@ const updateProjectSchema = z.object({
   confirmed: z.literal(true),
 });
 
+const addArtifactSchema = z.object({
+  action: z.literal("add_artifact"),
+  project_id: z.string().uuid(),
+  task_id: z.string().uuid().optional(),
+  name: z.string().trim().min(1).max(240),
+  kind: z.enum(["source", "document", "image", "video", "audio", "build", "other"]).default("other"),
+  media_type: z.string().max(160).optional(),
+  external_url: z.string().trim().url().max(2000),
+  checksum: z.string().max(200).optional(),
+  confirmed: z.literal(true),
+});
+
 const createTaskSchema = z.object({
   action: z.literal("create_task"),
   project_id: z.string().uuid(),
@@ -80,6 +92,7 @@ const reviewTaskSchema = z.object({
 const actionSchema = z.discriminatedUnion("action", [
   createProjectSchema,
   updateProjectSchema,
+  addArtifactSchema,
   createTaskSchema,
   addDependencySchema,
   reviewTaskSchema,
@@ -92,7 +105,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
         const auth = await getAuthenticatedClient(request);
         if (auth instanceof Response) return auth;
 
-        const [projectsResult, tasksResult, filesResult] = await Promise.all([
+        const [projectsResult, tasksResult, filesResult, artifactsResult] = await Promise.all([
           auth.supabase.from("agent_projects")
             .select("id,title,description,status,metadata,created_at,updated_at")
             .order("updated_at", { ascending: false }).limit(50),
@@ -102,20 +115,23 @@ export const Route = createFileRoute("/api/agent/workspace")({
           auth.supabase.from("agent_project_files")
             .select("id,project_id,task_id,path,content,version,created_at")
             .eq("is_current", true).order("path").limit(40),
+          auth.supabase.from("agent_artifacts")
+            .select("id,project_id,task_id,name,kind,media_type,external_url,version,checksum,created_by,metadata,created_at")
+            .order("created_at", { ascending: false }).limit(100),
         ]);
 
-        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error)) {
+        if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error) || schemaUnavailable(artifactsResult.error)) {
           return Response.json(
             { error: "The shared workspace database migration has not been enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" },
             { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
-        if (projectsResult.error || tasksResult.error || filesResult.error) {
+        if (projectsResult.error || tasksResult.error || filesResult.error || artifactsResult.error) {
           return Response.json({ error: "The shared workspace could not be loaded." }, { status: 500 });
         }
 
         return Response.json(
-          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [] },
+          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: artifactsResult.data ?? [] },
           { headers: { "Cache-Control": "private, no-store" } },
         );
       },
@@ -188,6 +204,52 @@ export const Route = createFileRoute("/api/agent/workspace")({
             actor: "human", event_type: "created", payload: { title: action.title, assigned_to: action.assigned_to },
           });
           return Response.json({ task: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "add_artifact") {
+          const parsedUrl = new URL(action.external_url);
+          if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
+            return Response.json({ error: "Artifact links must use HTTPS and cannot embed login credentials." }, { status: 400 });
+          }
+
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .select("id").eq("id", action.project_id).maybeSingle();
+          if (schemaUnavailable(projectError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (projectError || !project) return Response.json({ error: "That project was not found in your workspace." }, { status: 404 });
+
+          if (action.task_id) {
+            const { data: task, error: taskError } = await auth.supabase.from("agent_tasks")
+              .select("id,project_id").eq("id", action.task_id).maybeSingle();
+            if (schemaUnavailable(taskError)) return Response.json({ error: "The shared workspace database migration is not enabled yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+            if (taskError || !task || task.project_id !== action.project_id)
+              return Response.json({ error: "The selected task must belong to this project." }, { status: 400 });
+          }
+
+          const { data: versions, error: versionsError } = await auth.supabase.from("agent_artifacts")
+            .select("version").eq("project_id", action.project_id).eq("name", action.name)
+            .order("version", { ascending: false }).limit(1);
+          if (versionsError) return Response.json({ error: "The current artifact version could not be checked." }, { status: 500 });
+          const nextVersion = (versions?.[0]?.version ?? 0) + 1;
+
+          const { data, error } = await auth.supabase.from("agent_artifacts")
+            .insert({
+              project_id: action.project_id,
+              task_id: action.task_id ?? null,
+              user_id: auth.userId,
+              name: action.name,
+              kind: action.kind,
+              media_type: action.media_type || null,
+              external_url: parsedUrl.toString(),
+              version: nextVersion,
+              checksum: action.checksum || null,
+              created_by: "human",
+              metadata: {},
+            })
+            .select("id,project_id,task_id,name,kind,media_type,external_url,version,checksum,created_by,metadata,created_at")
+            .single();
+          if (schemaUnavailable(error)) return Response.json({ error: "The artifact table is not enabled on this deployment.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !data) return Response.json({ error: "The artifact reference could not be saved." }, { status: 500 });
+          return Response.json({ artifact: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
         }
 
         if (action.action === "add_dependency") {
