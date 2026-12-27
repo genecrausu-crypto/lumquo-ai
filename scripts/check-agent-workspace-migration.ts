@@ -984,6 +984,30 @@ const createdProjectEvents = await tx`
     await tx.unsafe("SELECT public.cancel_agent_execution_session($1::uuid, true)", [testingStart[0].id]);
 
     await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"autonomous\"'::jsonb, true) WHERE id = $1", [projectId]);
+    let mismatchedPlanRejected = false;
+    try {
+      await tx.unsafe(
+        "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
+        [projectId, JSON.stringify({ mode: "test_checkpoints", decision: "pause_for_testing", nextWave: [] })],
+      );
+    } catch (error) {
+      mismatchedPlanRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_PLAN_POLICY_MISMATCH");
+      if (!mismatchedPlanRejected) throw error;
+    }
+    if (!mismatchedPlanRejected) throw new Error("A stale execution-mode preview was accepted by the session RPC.");
+
+    let ineligibleTaskRejected = false;
+    try {
+      await tx.unsafe(
+        "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
+        [projectId, JSON.stringify({ mode: "autonomous", decision: "continue", nextWave: [{ id: randomUUID() }] })],
+      );
+    } catch (error) {
+      ineligibleTaskRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_PLAN_CONTAINS_INELIGIBLE_TASK");
+      if (!ineligibleTaskRejected) throw error;
+    }
+    if (!ineligibleTaskRejected) throw new Error("An execution session accepted a task ID outside its project.");
+
     const autonomousStart = await tx.unsafe(
       "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', '{\"decision\":\"continue\",\"nextWave\":[]}'::jsonb, true)",
       [projectId],
