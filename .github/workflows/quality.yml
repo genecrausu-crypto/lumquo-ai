@@ -49,6 +49,14 @@ jobs:
         run: bun run scripts/check-agent-workspace-migration.ts
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/lumquo_test
+      - name: Set up Python for desktop and Blender integration tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test desktop companion and Blender add-on contracts
+        run: |
+          python -m unittest discover -s integrations/desktop -p "test_*.py"
+          python -m unittest discover -s integrations/blender -p "test_*.py"
       - name: Type-check Supabase MCP Edge Function
         run: deno check --config supabase/functions/mcp/deno.json --no-lock supabase/functions/mcp/index.ts
       - name: Format TypeScript with Prettier
