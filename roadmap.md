@@ -153,9 +153,10 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 ## Roblox + Blender autonomous game creation
 
 - [ ] Add a Roblox game blueprint that covers game design, project scaffold, modular Luau scripting, UI, assets, testing, repair cycles and release packaging.
-- [ ] Design and implement a real permission-scoped Roblox Studio integration (Studio plugin plus authenticated local companion/bridge where required).
-- [ ] Support safe project inspection, script/file creation and updates, hierarchy inspection, asset import, play-test control and log/error retrieval through verified Studio capabilities.
-- [ ] Add a Blender integration using a permission-scoped add-on/bridge for model/scene creation, materials, UVs, rigging, animation and validated exports.
+- [x] Implement the first permission-scoped Roblox source-transfer layer in the development branch: owner-approved device pairing, artifact read/write scopes, checksummed companion transfer, and a Studio plugin that imports current scaffold files into mapped services while keeping Script/LocalScript copies disabled.
+- [ ] Verify the plugin in real Roblox Studio against a paired non-production project; then add safe project inspection, full hierarchy management, asset import, play-test control and Output-log retrieval through verified Studio capabilities.
+- [x] Implement the first permission-scoped Blender primitive scene-plan bridge in the development branch (runtime verification remains pending).
+- [ ] Expand Blender integration to model/scene creation, custom meshes, materials, UVs, rigging, animation and validated exports.
 - [ ] Transfer Blender source files and validated exports into versioned Lumquo project artifacts and the Roblox project.
 - [ ] Add automated Luau/static checks, server/client play tests, multiplayer tests where supported, failure diagnosis and bounded repair loops.
 - [ ] Produce a complete editable Roblox/Blender project package and test report; keep public publishing and live updates approval-gated.
