@@ -225,5 +225,22 @@ class CompanionContractTests(unittest.TestCase):
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=2)
 
+    def test_local_api_rejects_invalid_roblox_playtest_log_without_cloud_upload(self):
+        token = "local-secret-token-value-that-is-long-enough"
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_local_handler("https://example.com", "device-secret", token))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        body = {"name": "Roblox Playtest Log 2026-12-27", "entries": [{"level": "info", "message": "not permitted"}]}
+        thread.start()
+        try:
+            with patch("lumquo_desktop_bridge.request_json") as cloud:
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                connection.request("POST", "/v1/roblox/playtest-logs", body=json.dumps(body), headers={"X-Lumquo-Local-Token": token, "Content-Type": "application/json"})
+                response = connection.getresponse()
+                self.assertEqual(response.status, 400)
+                cloud.assert_not_called()
+                connection.close()
+        finally:
+            server.shutdown(); server.server_close(); thread.join(timeout=2)
+
 if __name__ == "__main__":
     unittest.main()

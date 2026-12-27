@@ -178,3 +178,13 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 - [ ] Demonstrate one complete video vertical slice from brief/research through assets, narration/captions, timeline edit, render and editable delivery.
 - [ ] Add authenticated E2E coverage for connector pairing, permission boundaries, cancellation, retries, audit history, artifact revisions and recovery.
 - [ ] Keep paid execution, provider billing, production deployment, public publishing and destructive external actions disabled until separately approved.
+
+
+## Roblox Studio bridge — current status (December 2026)
+
+- [x] Project-scoped Luau source transfer with path/class/destination validation and disabled Script/LocalScript imports.
+- [x] Opt-in capture of new Studio Output errors and warnings; capture is manually started/stopped, bounded to 80 entries / 24 KB, and includes API-key/JWT pattern redaction.
+- [x] Explicit upload and local clear controls; uploaded logs become private, versioned project artifacts under the paired device's `artifact:write` permission and are audit-recorded.
+- [x] Python companion validation and local endpoint contract tests for valid and invalid playtest log submissions.
+- [ ] Verify the plugin and capture against a real, non-production Roblox Studio place; CI cannot emulate Studio runtime behavior.
+- [ ] Add a user-started playtest workflow, structured error review, bounded repair proposals and manual approval before applying fixes; publishing remains a separate explicit action.
