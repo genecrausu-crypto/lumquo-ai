@@ -41,7 +41,7 @@ class CompanionContractTests(unittest.TestCase):
         self.assertIn("imported.Disabled = true", source)
         self.assertIn("Lumquo Review", source)
         self.assertIn("item.source_path", source)
-        self.assertIn("source_path does not match", source)
+        self.assertIn("source path does not match", source)
         self.assertNotIn("loadstring(", source.lower())
 
     def test_scene_plan_allowlist(self):
