@@ -199,13 +199,13 @@ function DesktopBridgePanel() {
   if(!token) throw new Error("Please sign in again.");
   const response=await fetch("/api/agent/desktop-bridge",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});
   const result=await response.json() as Record<string,unknown>;
-  if(!response.ok) throw new Error(typeof result.error==="string"?result.error:"Desktop bridge request failed.");
+  if(!response.ok) throw new Error(typeof result["error"]==="string"?result["error"]:"Desktop bridge request failed.");
   return result;
  }
  async function refresh(id=projectId) {
   if(!id)return;
   const result=await api({action:"list_devices",project_id:id});
-  setDevices(Array.isArray(result.devices)?result.devices as typeof devices:[]);
+  setDevices(Array.isArray(result["devices"])?result["devices"] as typeof devices:[]);
  }
  useEffect(()=>{
   let cancelled=false;
@@ -223,13 +223,13 @@ function DesktopBridgePanel() {
  useEffect(()=>{setChallenge("");setCredential("");if(projectId)void refresh(projectId).catch(e=>setError(e instanceof Error?e.message:"Could not load devices."));},[projectId]);
  async function createChallenge(){
   setBusy(true);setError("");setNotice("");setCredential("");
-  try{const result=await api({action:"create_challenge",project_id:projectId,device_label:label.trim(),scopes});if(typeof result.challenge!=="string")throw new Error("No pairing challenge returned.");setChallenge(result.challenge);setNotice("Review project and permissions before approving.");}
+  try{const result=await api({action:"create_challenge",project_id:projectId,device_label:label.trim(),scopes});if(typeof result["challenge"]!=="string")throw new Error("No pairing challenge returned.");setChallenge(result["challenge"] as string);setNotice("Review project and permissions before approving.");}
   catch(e){setError(e instanceof Error?e.message:"Pairing request failed.");}finally{setBusy(false);}
  }
  async function approve(){
   if(!challenge||!window.confirm("Approve this desktop device and issue its one-time credential?"))return;
   setBusy(true);setError("");setNotice("");
-  try{const result=await api({action:"approve_pairing",challenge,scopes,confirmed:true});if(typeof result.credential!=="string")throw new Error("No device credential returned.");setCredential(result.credential);setChallenge("");setNotice("Paired. Copy the credential into the companion's hidden prompt.");await refresh();}
+  try{const result=await api({action:"approve_pairing",challenge,scopes,confirmed:true});if(typeof result["credential"]!=="string")throw new Error("No device credential returned.");setCredential(result["credential"] as string);setChallenge("");setNotice("Paired. Copy the credential into the companion's hidden prompt.");await refresh();}
   catch(e){setError(e instanceof Error?e.message:"Pairing approval failed.");}finally{setBusy(false);}
  }
  async function revoke(id:string){
