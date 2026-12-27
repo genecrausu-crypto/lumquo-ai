@@ -109,7 +109,17 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           : { data: [], error: null };
         if (signed.error) return Response.json({ error: "Roblox script download links could not be created." }, { status: 503 });
         const urls = new Map((signed.data ?? []).map((item) => [item.path, item.signedUrl]));
-        const scripts = artifacts.flatMap((item) => {
+        const scripts: Array<{
+          id: string;
+          name: string;
+          version: number;
+          checksum: string | null;
+          script_class: string;
+          target_service: string;
+          download_url?: string;
+          source?: string;
+          source_path?: string;
+        }> = artifacts.flatMap((item) => {
           const metadata = item.metadata && typeof item.metadata === "object" && !Array.isArray(item.metadata)
             ? item.metadata as Record<string, unknown> : {};
           const scriptClass = metadata["script_class"];
@@ -118,7 +128,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           if (!downloadUrl || !["Script", "LocalScript", "ModuleScript"].includes(String(scriptClass))
             || !["ServerScriptService", "ServerStorage", "StarterPlayerScripts", "ReplicatedStorage"].includes(String(targetService))) return [];
           return [{ id: item.id, name: item.name, version: item.version, checksum: item.checksum,
-            script_class: scriptClass, target_service: targetService, download_url: downloadUrl }];
+            script_class: String(scriptClass), target_service: String(targetService), download_url: downloadUrl }];
         });
         scripts.splice(6);
         const { data: projectFiles, error: projectFilesError } = await auth.supabaseAdmin.from("agent_project_files")
