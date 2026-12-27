@@ -635,7 +635,7 @@ Deno.serve(
             const { data: session, error } = await supabase.rpc("start_agent_execution_session", {
               p_project_id: project_id,
               p_checkpoint: checkpoint,
-              p_plan_snapshot: preview,
+              p_plan_snapshot: JSON.parse(JSON.stringify(preview)),
               p_confirmed: true,
             });
             if (error || !session) throw new Error("The execution session could not be persisted. An active session may already exist.");

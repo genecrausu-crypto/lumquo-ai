@@ -890,6 +890,28 @@ export type Database = {
         Args: { p_reservation_id: string }
         Returns: boolean
       }
+      start_agent_execution_session: {
+        Args: {
+          p_project_id: string
+          p_checkpoint: string
+          p_plan_snapshot: Json
+          p_confirmed: boolean
+        }
+        Returns: Database["public"]["Tables"]["agent_execution_sessions"]["Row"]
+      }
+      resume_agent_execution_session: {
+        Args: {
+          p_session_id: string
+          p_confirmed: boolean
+          p_test_passed?: boolean
+          p_checkpoint_summary?: string | null
+        }
+        Returns: Database["public"]["Tables"]["agent_execution_sessions"]["Row"]
+      }
+      cancel_agent_execution_session: {
+        Args: { p_session_id: string; p_confirmed: boolean }
+        Returns: Database["public"]["Tables"]["agent_execution_sessions"]["Row"]
+      }
     }
     Enums: {
       app_role: "owner"
