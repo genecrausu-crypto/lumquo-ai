@@ -54,7 +54,7 @@ def validate_roblox_script(name: Any, script_class: Any, target_service: Any, so
     )
     if not compatible:
         raise ValueError("Roblox script class and destination are incompatible.")
-    if not isinstance(source, str) or not source.strip() or "\\0" in source:
+    if not isinstance(source, str) or not source.strip() or "\0" in source:
         raise ValueError("Roblox script source must be non-empty UTF-8 text without NUL bytes.")
     if len(source.encode("utf-8")) > MAX_ROBLOX_SCRIPT_BYTES:
         raise ValueError("Roblox script source exceeds 64 KB.")
@@ -225,7 +225,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                     response["scene_plans"].append(plan_item)
                 self._json(200, response)
             except Exception:
-                self._json(503, {"error":"Lumquo scene plans could not be retrieved."})
+                self._json(503, {"error":"Lumquo desktop artifacts could not be retrieved."})
         def do_POST(self):
             if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts"):
                 self.send_error(404); return
