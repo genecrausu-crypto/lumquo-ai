@@ -141,7 +141,7 @@ BEGIN
     AND session.user_id = owner_id
     AND session.status = 'running'
     AND project.status = 'active'
-  FOR UPDATE OF session;
+  FOR SHARE OF session;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'EXECUTION_SESSION_NOT_RUNNING';
@@ -230,7 +230,7 @@ BEGIN
     AND session.user_id = owner_id
     AND session.status = 'running'
     AND project.status = 'active'
-  FOR UPDATE OF session;
+  FOR SHARE OF session;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'EXECUTION_SESSION_NOT_RUNNING';
@@ -293,7 +293,7 @@ BEGIN
   WHERE session.id = p_session_id
     AND session.user_id = owner_id
     AND project.status = 'active'
-  FOR UPDATE OF session;
+  FOR SHARE OF session;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'EXECUTION_SESSION_NOT_FOUND_OR_PROJECT_NOT_ACTIVE';
@@ -308,7 +308,6 @@ BEGIN
     WHERE task.execution_session_id = session_row.id
       AND task.project_id = session_row.project_id
       AND task.user_id = owner_id
-      AND task.id = ANY(session_row.current_wave)
       AND task.status = 'claimed'
       AND task.lease_owner = 'chatgpt'
       AND task.lease_expires_at <= clock_timestamp()
@@ -362,7 +361,7 @@ BEGIN
     AND session.user_id = owner_id
     AND session.status = 'running'
     AND project.status = 'active'
-  FOR UPDATE OF session;
+  FOR SHARE OF session;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'EXECUTION_SESSION_NOT_RUNNING';
