@@ -94,7 +94,7 @@ const connectors: Connector[] = [
     status: "In development",
     icon: Box,
     accent: "text-orange-400",
-    detail: "Pair a desktop companion to an active project, synchronize validated scene plans, and manage device permissions. Direct in-Blender sync remains in development.",
+    detail: "Pair a desktop companion to an active project, synchronize validated scene plans through the Blender add-on, and manage device permissions. Game-ready mesh transfer and full asset workflows are still in development.",
   },
   {
     id: "roblox",
