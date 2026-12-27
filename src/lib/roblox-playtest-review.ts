@@ -1,3 +1,5 @@
+import { resolveRobloxPlaytestSourceReference, type RobloxSourceFileRevision } from "@/lib/roblox-playtest-source-reference";
+
 export type RobloxPlaytestEntry = {
   level: "error" | "warning";
   message: string;
@@ -19,6 +21,7 @@ export type RobloxDiagnostic = {
   summary: string;
   investigation_steps: string[];
   automatic_fix_available: false;
+  source_reference: ReturnType<typeof resolveRobloxPlaytestSourceReference>;
 };
 
 const DIAGNOSTIC_RULES: Array<{
@@ -91,7 +94,7 @@ function cleanMessage(message: string): string {
  * Creates a deterministic triage report from Studio Output.
  * This is diagnostic guidance only: it never edits source or executes code.
  */
-export function createRobloxPlaytestReview(entries: RobloxPlaytestEntry[]) {
+export function createRobloxPlaytestReview(entries: RobloxPlaytestEntry[], sourceFiles: RobloxSourceFileRevision[] = []) {
   const boundedEntries = entries.slice(0, 80);
   const diagnostics: RobloxDiagnostic[] = boundedEntries.map((entry, entryIndex) => {
     const message = cleanMessage(entry.message);
@@ -100,6 +103,7 @@ export function createRobloxPlaytestReview(entries: RobloxPlaytestEntry[]) {
       entry_index: entryIndex,
       level: entry.level,
       message,
+      source_reference: resolveRobloxPlaytestSourceReference(message, sourceFiles),
       category: match?.category ?? "runtime_error",
       summary: match?.summary ?? "Studio reported a runtime issue that needs manual inspection.",
       investigation_steps: match?.steps ?? [

@@ -233,7 +233,16 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           artifactError = result.error; if (result.error?.code !== "23505") break;
         }
         if (artifactError || !artifact) { await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]); return Response.json({ error: "Roblox playtest log metadata could not be saved." }, { status: 503 }); }
-        const review = createRobloxPlaytestReview(parsed.data.entries);
+        const { data: currentSourceFiles, error: sourceFilesError } = await auth.supabaseAdmin.from("agent_project_files")
+          .select("id,path,content,version")
+          .eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id)
+          .eq("is_current", true).like("path", "src/%.lua").limit(100);
+        if (sourceFilesError) {
+          await auth.supabaseAdmin.from("agent_artifacts").delete().eq("id", artifact.id).eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id);
+          await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]);
+          return Response.json({ error: "Current Roblox source revisions could not be checked for stack-trace references." }, { status: 503 });
+        }
+        const review = createRobloxPlaytestReview(parsed.data.entries, currentSourceFiles ?? []);
         const reviewEncoded = JSON.stringify(review);
         const reviewBytes = Buffer.byteLength(reviewEncoded, "utf8");
         const reviewName = parsed.data.name.replace("Roblox Playtest Log", "Roblox Playtest Review");

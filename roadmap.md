@@ -198,3 +198,6 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 
 - [x] Preserve sanitized Studio Output text inside each diagnostic so the owner can inspect the original evidence without exposing common secret patterns.
 - [ ] Extract verified script/line references from Studio stack traces and link them to the exact current project-file revision before drafting any code change.
+
+- [x] Resolve explicit Roblox Studio stack frames to a unique current Lumquo Luau file revision and line number; ambiguous or out-of-range references remain unresolved.
+- [ ] Turn verified source references into a separate repair proposal artifact with an owner approval gate; no source writes or execution before approval.
