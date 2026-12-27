@@ -12,7 +12,7 @@ const requestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("upload_scene_plan"), name: z.string().trim().min(1).max(240), plan: z.unknown() }),
   z.object({ action: z.literal("list_roblox_scripts") }),
   z.object({ action: z.literal("upload_roblox_script"), name: z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9 _.-]+$/), script_class: z.enum(["Script", "LocalScript", "ModuleScript"]), target_service: z.enum(["ServerScriptService", "ServerStorage", "StarterPlayerScripts", "ReplicatedStorage"]), source: z.string().min(1).max(64 * 1024) }),
-  z.object({ action: z.literal("upload_roblox_playtest_log"), name: z.string().trim().min(1).max(80).regex(/^Roblox Playtest Log [A-Za-z0-9 _:-]+$/), entries: z.array(z.object({ level: z.enum(["error", "warning"]), message: z.string().min(1).max(500).refine((value) => !/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/.test(value)) }).strict()).min(1).max(80) }),
+  z.object({ action: z.literal("upload_roblox_playtest_log"), name: z.string().trim().min(1).max(80).regex(/^Roblox Playtest Log [A-Za-z0-9 _:-]+$/), entries: z.array(z.object({ level: z.enum(["error", "warning"]), message: z.string().min(1).max(500).refine((value) => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(value)) }).strict()).min(1).max(80) }),
 ]);
 type DeviceIdentity = { device_id: string; user_id: string; project_id: string; label: string; scopes: string[]; expires_at: string };
 
