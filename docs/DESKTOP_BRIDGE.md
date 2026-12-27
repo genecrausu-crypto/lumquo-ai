@@ -62,18 +62,26 @@ Migration `20261227150000_authenticate_desktop_bridge_devices.sql` adds a servic
 
 `POST /api/agent/desktop-bridge/device` authenticates the device on every request. `list_scene_plans` requires `scene:read`; `upload_scene_plan` requires `scene:write`. Uploads are limited to 256 KB and 100 objects, validate the Blender v1 primitive/material/transform allowlist, reject extra fields and duplicate names, store JSON in the private project artifact bucket, and append an audit event containing metadata only. The endpoint does not execute Python or issue arbitrary filesystem operations. The Python companion exposes a token-protected API bound only to `127.0.0.1:8765`; the Blender add-on uses that local API for Pull Scene Plans and Send Selected. This is a live scene-plan bridge, but not a general project-file transport or a full Blender asset pipeline.
 
+## Device-authenticated Roblox script transfer
+
+The device API also supports versioned Roblox Luau source artifacts using the existing narrow artifact permissions. `list_roblox_scripts` requires `artifact:read`; `upload_roblox_script` requires `artifact:write`. Source is capped at 64 KB, stored in the private project artifact bucket with a SHA-256 checksum, and tagged with its Script class and allowed destination. The companion exposes these operations only through its token-protected loopback API at `/v1/roblox/scripts`.
+
+The Studio plugin at `integrations/roblox/LumquoStudioPlugin.lua` lists reviewed source artifacts and lets the user import them into a `Lumquo Review` folder. Script and LocalScript imports are created disabled; ModuleScripts remain inert unless another script requires them. The plugin can upload exactly one selected Lua source container to the paired project. It does not execute, enable, publish, or test code. This first connector is a controlled source-transfer layer, not a complete Roblox Studio automation agent.
+
 ## Remaining implementation gates
 
 - [x] Authenticated owner-facing challenge creation, explicit approval, device listing and revocation; challenge approval is atomic and returns the raw device credential once.
 - [x] Device credential authentication with per-request expiry, revocation, active-project and scope enforcement; safe scene-plan list/upload API.
 - [x] Desktop pairing panel with project selection, explicit permission review, one-time credential display/copy, device listing and revocation.
-- [x] Python desktop companion with OS credential storage, HTTPS cloud sync, inbox/outbox support and a bounded localhost-only API protected by a separate rotating local token.
+- [x] Python desktop companion with OS credential storage, HTTPS cloud sync, inbox/outbox support, and bounded localhost-only Blender and Roblox APIs protected by a separate rotating local token.
 - [x] Blender add-on live Pull Scene Plans and Send Selected actions through the local companion API; manual JSON import/export remains available.
 - [ ] Credential rotation, reconnect/re-pair guidance and a signed installer/package.
 - [x] SHA-256 verification of downloaded scene-plan payloads before validation/import; the API lists only the newest revision per artifact name.
 - [ ] Robust retries/cancellation and explicit duplicate-revision handling in the companion.
 - [ ] Route-level automated tests for authentication, tenant isolation, scope denials, request limits, signed URL failures and audit-failure rollback.
 - [ ] Real Blender runtime test and end-to-end test against a non-production environment.
-- [ ] Expand beyond primitive scene plans to game-ready meshes, materials, UVs, rigs, animation and supported interchange formats.
+- [x] First Roblox source-transfer layer: artifact-scoped cloud API, 64 KB Luau validation, checksummed companion transfer, and a Studio plugin that imports scripts disabled for review.
+- [ ] Expand beyond primitive Blender scene plans to game-ready meshes, materials, UVs, rigs, animation and supported interchange formats.
+- [ ] Extend Roblox integration to approved place hierarchy generation, Studio playtests, Output-log collection, bounded repair/retest loops and explicit publish approval.
 
 No migration should be applied to production and no paid execution service is required for this work.
