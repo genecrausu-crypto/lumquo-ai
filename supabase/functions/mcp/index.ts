@@ -698,6 +698,33 @@ Deno.serve(
         );
 
 
+
+        server.registerTool(
+          "lumquo_claim_next_session_task",
+          {
+            title: "Claim the next eligible task in an execution session",
+            description: "Atomically claim the highest-priority eligible ChatGPT task from the specified running session's current wave. The database enforces project ownership, current-wave membership and completed dependencies, and skips tasks another collaborator is already claiming. Returns task:null when nothing is currently claimable. This reserves work only; it does not run workers, models, providers or paid services.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              lease_seconds: z.number().int().min(30).max(3600).default(300),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, lease_seconds }) => {
+            const { data, error } = await supabase.rpc("claim_next_agent_execution_task", {
+              p_session_id: session_id, p_lease_seconds: lease_seconds,
+            });
+            if (error) throw new Error("The next task could not be claimed from this execution session.");
+            const task = data?.[0] ?? null;
+            return jsonResult({
+              task,
+              message: task
+                ? "The highest-priority eligible task is now reserved for ChatGPT. No worker or provider was invoked."
+                : "No ChatGPT task is currently claimable in this session's active wave.",
+            });
+          },
+        );
+
         server.registerTool(
           "lumquo_claim_session_task",
           {

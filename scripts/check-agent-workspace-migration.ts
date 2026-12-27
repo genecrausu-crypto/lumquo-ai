@@ -21,6 +21,7 @@ const desktopBridgeDeviceAuthMigrationPath = "supabase/migrations/20261227150000
 const executionSessionsMigrationPath = "supabase/migrations/20261227160000_agent_execution_sessions.sql";
 const executionTaskLeasesMigrationPath = "supabase/migrations/20261228120000_agent_execution_task_leases.sql";
 const executionSessionProgressionMigrationPath = "supabase/migrations/20261228130000_agent_execution_session_progression.sql";
+const executionNextTaskMigrationPath = "supabase/migrations/20261228140000_agent_execution_next_task.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -60,6 +61,7 @@ try {
   await sql.file(executionSessionsMigrationPath);
   await sql.file(executionTaskLeasesMigrationPath);
   await sql.file(executionSessionProgressionMigrationPath);
+  await sql.file(executionNextTaskMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -1247,20 +1249,92 @@ const createdProjectEvents = await tx`
         || progressionComplete[0]?.finished_at == null)
       throw new Error("Completing the final planned task did not finish the execution session.");
 
+    // ChatGPT can atomically pick the highest-priority ready task without a task ID.
+    await tx.unsafe(
+      "UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"autonomous\"'::jsonb, true) WHERE id = $1",
+      [projectId],
+    );
+    const nextTaskHigh = randomUUID();
+    const nextTaskLow = randomUUID();
+    const nextTaskOtherAssignee = randomUUID();
+    await tx.unsafe(
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, priority) VALUES ($1, $2, $3, 'Next task high', 'chatgpt', 'queued', 5), ($4, $2, $3, 'Next task low', 'chatgpt', 'queued', 2), ($5, $2, $3, 'Lumquo-only task', 'lumquo', 'queued', 4)",
+      [nextTaskHigh, projectId, userId, nextTaskLow, nextTaskOtherAssignee],
+    );
+    const nextTaskStart = await tx.unsafe(
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'routine', $2::jsonb, true)",
+      [projectId, {
+        mode: "autonomous",
+        decision: "continue",
+        nextWave: [
+          { id: nextTaskHigh, title: "Next task high", status: "queued", assigned_to: "chatgpt", priority: 5 },
+          { id: nextTaskLow, title: "Next task low", status: "queued", assigned_to: "chatgpt", priority: 2 },
+          { id: nextTaskOtherAssignee, title: "Lumquo-only task", status: "queued", assigned_to: "lumquo", priority: 4 },
+        ],
+        plannedTaskIds: [nextTaskHigh, nextTaskLow, nextTaskOtherAssignee],
+      }],
+    );
+    const nextTaskSessionId = nextTaskStart[0]?.id;
+    if (nextTaskStart[0]?.status !== "running" || nextTaskStart[0]?.current_wave?.length !== 3)
+      throw new Error("The task-picker execution session did not persist its complete current wave.");
+
+    const firstAutomaticClaim = await tx.unsafe(
+      "SELECT * FROM public.claim_next_agent_execution_task($1::uuid, 90)",
+      [nextTaskSessionId],
+    );
+    if (firstAutomaticClaim.length !== 1 || firstAutomaticClaim[0]?.id !== nextTaskHigh
+        || firstAutomaticClaim[0]?.lease_owner !== "chatgpt"
+        || firstAutomaticClaim[0]?.execution_session_id !== nextTaskSessionId)
+      throw new Error("The task picker did not claim the highest-priority eligible ChatGPT task.");
+
+    const secondAutomaticClaim = await tx.unsafe(
+      "SELECT * FROM public.claim_next_agent_execution_task($1::uuid, 90)",
+      [nextTaskSessionId],
+    );
+    if (secondAutomaticClaim.length !== 1 || secondAutomaticClaim[0]?.id !== nextTaskLow)
+      throw new Error("The task picker did not return the next eligible ChatGPT task.");
+
+    const noMoreAutomaticClaims = await tx.unsafe(
+      "SELECT * FROM public.claim_next_agent_execution_task($1::uuid, 90)",
+      [nextTaskSessionId],
+    );
+    if (noMoreAutomaticClaims.length !== 0)
+      throw new Error("The task picker claimed a task assigned to another executor or returned duplicate work.");
+
+    const pickerEvents = await tx.unsafe(
+      "SELECT count(*)::integer AS count FROM public.agent_task_events WHERE task_id = ANY($1::uuid[]) AND event_type = 'claimed'",
+      [[nextTaskHigh, nextTaskLow]],
+    );
+    if (pickerEvents[0]?.count !== 2)
+      throw new Error("Automatic task claims were not individually audited.");
+
+    const cancelledPickerSession = await tx.unsafe(
+      "SELECT * FROM public.cancel_agent_execution_session($1::uuid, true)",
+      [nextTaskSessionId],
+    );
+    if (cancelledPickerSession[0]?.status !== "cancelled")
+      throw new Error("The automatic task-picker session could not be cancelled.");
+    const pickerLeaseCleanup = await tx.unsafe(
+      "SELECT count(*)::integer AS count FROM public.agent_tasks WHERE id = ANY($1::uuid[]) AND status <> 'queued'",
+      [[nextTaskHigh, nextTaskLow]],
+    );
+    if (pickerLeaseCleanup[0]?.count !== 0)
+      throw new Error("Cancelling the task-picker session did not release its outstanding claims.");
+
     const history = await tx.unsafe(
       "SELECT event_type FROM public.agent_execution_session_events WHERE session_id = ANY($1::uuid[]) ORDER BY created_at",
-      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id, leaseSessionId, progressionSessionId]],
+      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id, leaseSessionId, progressionSessionId, nextTaskSessionId]],
     );
     if (history.map((event) => event.event_type).join(",") !==
-        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled,started,paused_for_testing,resumed_after_testing,completed")
+        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled,started,paused_for_testing,resumed_after_testing,completed",started,cancelled)
       throw new Error("Execution session state changes were not written to the append-only audit trail.");
 
     const writePrivileges = await tx.unsafe(
-      "SELECT has_table_privilege('authenticated','public.agent_execution_sessions','INSERT') AS can_insert_sessions, has_table_privilege('authenticated','public.agent_execution_sessions','UPDATE') AS can_update_sessions, has_table_privilege('authenticated','public.agent_execution_session_events','UPDATE') AS can_rewrite_events, has_function_privilege('authenticated','public.start_agent_execution_session(uuid,text,jsonb,boolean)','EXECUTE') AS can_start_rpc, has_function_privilege('authenticated','public.resume_agent_execution_session(uuid,boolean,boolean,text)','EXECUTE') AS can_resume_rpc",
+      "SELECT has_table_privilege('authenticated','public.agent_execution_sessions','INSERT') AS can_insert_sessions, has_table_privilege('authenticated','public.agent_execution_sessions','UPDATE') AS can_update_sessions, has_table_privilege('authenticated','public.agent_execution_session_events','UPDATE') AS can_rewrite_events, has_function_privilege('authenticated','public.start_agent_execution_session(uuid,text,jsonb,boolean)','EXECUTE') AS can_start_rpc, has_function_privilege('authenticated','public.resume_agent_execution_session(uuid,boolean,boolean,text)','EXECUTE') AS can_resume_rpc, has_function_privilege('authenticated','public.claim_next_agent_execution_task(uuid,integer)','EXECUTE') AS can_claim_next_rpc",
     );
     if (writePrivileges[0]?.can_insert_sessions || writePrivileges[0]?.can_update_sessions
         || writePrivileges[0]?.can_rewrite_events || !writePrivileges[0]?.can_start_rpc
-        || !writePrivileges[0]?.can_resume_rpc)
+        || !writePrivileges[0]?.can_resume_rpc || !writePrivileges[0]?.can_claim_next_rpc)
       throw new Error("Execution session writes are not restricted to the explicit-confirmation RPCs.");
 
     await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [otherUserId]);
@@ -1268,9 +1342,9 @@ const createdProjectEvents = await tx`
     const foreignEvents = await tx.unsafe("SELECT count(*)::integer AS count FROM public.agent_execution_session_events");
     if (foreignSessions[0]?.count !== 0 || foreignEvents[0]?.count !== 0)
       throw new Error("Execution session RLS exposed another user's sessions or events.");
-    return { sessions: 5, events: history.length };
+    return { sessions: 6, events: history.length };
   });
-  if (sessionTests.sessions !== 5 || sessionTests.events !== 14)
+  if (sessionTests.sessions !== 6 || sessionTests.events !== 16)
     throw new Error("Execution session migration checks returned unexpected counts.");
 
   console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing and execution-session migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit, persistent session modes, explicit checkpoint acknowledgements, cancellation and tenant isolation.");
