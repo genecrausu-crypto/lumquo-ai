@@ -1,7 +1,7 @@
 bl_info={"name":"Lumquo Scene Builder","author":"Lumquo AI","version":(0,1,0),"blender":(4,2,0),"location":"View3D > Sidebar > Lumquo","description":"Build reviewed declarative scene plans without executing scripts","category":"3D View"}
-import bpy,json,math,os,re
+import bpy,json,math,os,re,urllib.request,urllib.error
 from bpy.props import StringProperty
-from bpy.types import Operator,Panel,PropertyGroup
+from bpy.types import Operator,Panel,PropertyGroup,AddonPreferences
 MAX_FILE_BYTES=256*1024
 MAX_OBJECTS=100
 ALLOWED_PRIMITIVES={"CUBE","UV_SPHERE","ICO_SPHERE","CYLINDER","CONE","PLANE"}
@@ -100,6 +100,83 @@ def selected_scene_plan(objects,scene_name):
     plan={"schema_version":1,"name":safe_scene_name,"objects":items}
     validate_plan(plan)
     return plan
+
+LOCAL_BRIDGE_URL="http://127.0.0.1:8765"
+def local_bridge_request(context,path,method="GET",body=None):
+    addon=context.preferences.addons.get(__name__)
+    token=addon.preferences.local_token if addon else ""
+    if not token or len(token)<40: raise ValueError("Set the local bridge token in Blender add-on preferences.")
+    payload=json.dumps(body,allow_nan=False).encode("utf-8") if body is not None else None
+    headers={"X-Lumquo-Local-Token":token,"Accept":"application/json"}
+    if payload is not None: headers["Content-Type"]="application/json"
+    request=urllib.request.Request(LOCAL_BRIDGE_URL+path,data=payload,headers=headers,method=method)
+    try:
+        with urllib.request.urlopen(request,timeout=30) as response:
+            raw=response.read(MAX_FILE_BYTES*2)
+    except urllib.error.HTTPError as error:
+        raise ValueError("Local Lumquo bridge returned HTTP "+str(error.code)) from error
+    result=json.loads(raw.decode("utf-8"))
+    if not isinstance(result,dict): raise ValueError("Invalid local bridge response")
+    if result.get("error"): raise ValueError(str(result["error"]))
+    return result
+
+class LUMQUO_AddonPreferences(AddonPreferences):
+    bl_idname=__name__
+    local_token:StringProperty(name="Local bridge token",subtype="PASSWORD")
+    def draw(self,context):
+        self.layout.label(text="Paste the token printed by the Lumquo companion serve command.")
+        self.layout.prop(self,"local_token")
+
+class LUMQUO_OT_pull_live(Operator):
+    bl_idname="lumquo.pull_live"; bl_label="Pull Scene Plans from Lumquo"; bl_options={"REGISTER","UNDO"}
+    def invoke(self,context,event):
+        return context.window_manager.invoke_props_dialog(self,width=420)
+    def draw(self,context):
+        self.layout.label(text="Download reviewed scene plans from the paired Lumquo project?")
+        self.layout.label(text="Each plan is imported into a new collection; existing objects are not replaced.")
+    def execute(self,context):
+        created=[]; collections=[]
+        try:
+            result=local_bridge_request(context,"/v1/scene-plans")
+            plans=result.get("scene_plans")
+            if not isinstance(plans,list) or not plans: raise ValueError("No scene plans are available in Lumquo.")
+            if len(plans)>50: raise ValueError("Too many scene plans returned.")
+            for entry in plans:
+                if not isinstance(entry,dict): raise ValueError("Invalid scene plan response.")
+                scene,items=validate_plan(entry.get("plan"))
+                collection=bpy.data.collections.new((scene+" "+str(entry.get("version",""))).strip()[:64])
+                context.scene.collection.children.link(collection); collections.append(collection)
+                for item in items:
+                    obj=create_obj(item)
+                    for old in list(obj.users_collection): old.objects.unlink(obj)
+                    collection.objects.link(obj); created.append(obj)
+                collection["lumquo_artifact_id"]=str(entry.get("id",""))
+            self.report({"INFO"},"Imported "+str(len(plans))+" scene plan(s) as new collections.")
+            return {"FINISHED"}
+        except Exception as error:
+            for obj in created:
+                if obj.name in bpy.data.objects: bpy.data.objects.remove(obj,do_unlink=True)
+            for collection in collections:
+                if collection.name in bpy.data.collections: bpy.data.collections.remove(collection)
+            self.report({"ERROR"},str(error)); return {"CANCELLED"}
+
+class LUMQUO_OT_push_live(Operator):
+    bl_idname="lumquo.push_live"; bl_label="Send Selected to Lumquo"; bl_options={"REGISTER"}
+    def invoke(self,context,event):
+        return context.window_manager.invoke_props_dialog(self,width=420)
+    def draw(self,context):
+        self.layout.label(text="Upload selected Lumquo-created primitives as a new artifact revision?")
+        self.layout.label(text="Only allowlisted primitive geometry and material properties are transferred.")
+    def execute(self,context):
+        try:
+            plan=selected_scene_plan(context.selected_objects,context.scene.name)
+            result=local_bridge_request(context,"/v1/scene-plans","POST",{"name":plan["name"],"plan":plan})
+            artifact=result.get("artifact",{})
+            self.report({"INFO"},"Sent scene plan to Lumquo (version "+str(artifact.get("version","new"))+").")
+            return {"FINISHED"}
+        except Exception as error:
+            self.report({"ERROR"},str(error)); return {"CANCELLED"}
+
 class LUMQUO_PG_settings(PropertyGroup):
     plan_path:StringProperty(name="Scene plan",subtype="FILE_PATH")
     export_path:StringProperty(name="Export plan",subtype="FILE_PATH")
@@ -143,8 +220,8 @@ class LUMQUO_OT_export_scene(Operator):
 class LUMQUO_PT_scene_builder(Panel):
     bl_label="Lumquo Scene Builder"; bl_idname="LUMQUO_PT_scene_builder"; bl_space_type="VIEW_3D"; bl_region_type="UI"; bl_category="Lumquo"
     def draw(self,context):
-        l=self.layout; l.label(text="Import a reviewed Lumquo JSON plan."); l.prop(context.scene.lumquo_settings,"plan_path"); l.operator("lumquo.build_scene",icon="OUTLINER_OB_MESH"); l.separator(); l.label(text="Return selected Lumquo objects to Lumquo."); l.prop(context.scene.lumquo_settings,"export_path"); l.operator("lumquo.export_scene",icon="EXPORT"); l.separator(); l.label(text="Allowlisted primitives only.",icon="SHIELD"); l.label(text="No scripts or network commands run.")
-CLASSES=(LUMQUO_PG_settings,LUMQUO_OT_build_scene,LUMQUO_OT_export_scene,LUMQUO_PT_scene_builder)
+        l=self.layout; l.label(text="Import a reviewed Lumquo JSON plan."); l.prop(context.scene.lumquo_settings,"plan_path"); l.operator("lumquo.build_scene",icon="OUTLINER_OB_MESH"); l.separator(); l.label(text="Return selected Lumquo objects to Lumquo."); l.prop(context.scene.lumquo_settings,"export_path"); l.operator("lumquo.export_scene",icon="EXPORT"); l.separator(); l.label(text="Live connection (start Lumquo companion first).",icon="LINKED"); l.operator("lumquo.pull_live",icon="IMPORT"); l.operator("lumquo.push_live",icon="EXPORT"); l.separator(); l.label(text="Allowlisted primitives only.",icon="SHIELD"); l.label(text="No scripts or shell commands run.")
+CLASSES=(LUMQUO_AddonPreferences,LUMQUO_PG_settings,LUMQUO_OT_build_scene,LUMQUO_OT_export_scene,LUMQUO_OT_pull_live,LUMQUO_OT_push_live,LUMQUO_PT_scene_builder)
 def register():
     for c in CLASSES: bpy.utils.register_class(c)
     bpy.types.Scene.lumquo_settings=bpy.props.PointerProperty(type=LUMQUO_PG_settings)

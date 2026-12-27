@@ -5,8 +5,15 @@ SOURCE = pathlib.Path(__file__).with_name("lumquo_scene_builder.py").read_text(e
 
 class BlenderAddonContractTests(unittest.TestCase):
     def test_no_dynamic_execution_or_network_client(self):
-        for token in ("exec(", "eval(", "subprocess", "socket", "requests.", "urllib.request"):
+        for token in ("exec(", "eval(", "subprocess", "socket", "requests."):
             self.assertNotIn(token, SOURCE)
+
+    def test_live_transport_is_loopback_and_token_authenticated(self):
+        self.assertIn('LOCAL_BRIDGE_URL="http://127.0.0.1:8765"', SOURCE)
+        self.assertIn("X-Lumquo-Local-Token", SOURCE)
+        self.assertIn("urllib.request.urlopen(request,timeout=30)", SOURCE)
+        self.assertIn("lumquo.pull_live", SOURCE)
+        self.assertIn("lumquo.push_live", SOURCE)
 
     def test_contract_is_bounded_and_allowlisted(self):
         for token in ('"schema_version"', "MAX_OBJECTS=100", "MAX_FILE_BYTES=256*1024", "ALLOWED_PRIMITIVES", "validate_plan(plan)"):
