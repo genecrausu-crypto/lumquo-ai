@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHash, randomUUID } from "node:crypto";
 import { validateDesktopBridgeScenePlan } from "@/lib/desktop-bridge-scene-plan";
+import { mapRobloxProjectSourceFile } from "@/lib/roblox-project-source";
 
 const MAX_PLAN_BYTES = 256 * 1024;
 const requestSchema = z.discriminatedUnion("action", [
@@ -139,24 +140,15 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
         if (projectFilesError) return Response.json({ error: "Roblox project source files could not be listed." }, { status: 503 });
         let sourceBytes = 0;
         for (const file of projectFiles ?? []) {
-          const match = /^src\/(server|client|shared)\/([A-Za-z0-9_./-]+)\.lua$/.exec(file.path);
-          if (!match || file.content.includes("\0")) continue;
-          const bytes = Buffer.byteLength(file.content, "utf8");
-          if (bytes < 1 || bytes > 64 * 1024 || sourceBytes + bytes > 192 * 1024) continue;
-          const targetService = match[1] === "server" ? "ServerScriptService"
-            : match[1] === "client" ? "StarterPlayerScripts" : "ReplicatedStorage";
-          const scriptClass = match[1] === "server" ? "Script"
-            : match[1] === "client" ? "LocalScript" : "ModuleScript";
-          const relativePath = match[2] ?? "";
-          if (relativePath.split("/").some((part) => !part || part === "." || part === "..")) continue;
-          const fileName = relativePath.split("/").pop()?.replace(/\.lua$/, "") ?? "";
-          const safeName = fileName.replace(/\.(server|client)$/, "");
-          if (!/^[A-Za-z0-9 _.-]{1,80}$/.test(safeName)) continue;
+          const mapped = mapRobloxProjectSourceFile(file.path, file.content);
+          if (!mapped) continue;
+          const bytes = Buffer.byteLength(mapped.source, "utf8");
+          if (sourceBytes + bytes > 192 * 1024) continue;
           scripts.push({
-            id: file.id, name: safeName, version: file.version,
-            checksum: createHash("sha256").update(file.content, "utf8").digest("hex"),
-            script_class: scriptClass, target_service: targetService,
-            source: file.content, source_path: file.path,
+            id: file.id, name: mapped.name, version: file.version,
+            checksum: mapped.checksum, script_class: mapped.script_class,
+            target_service: mapped.target_service, source: mapped.source,
+            source_path: mapped.source_path,
           });
           sourceBytes += bytes;
           if (scripts.length >= 12) break;
