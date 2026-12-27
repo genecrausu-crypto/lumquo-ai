@@ -30,9 +30,17 @@ class CompanionContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_roblox_script("Bad", "LocalScript", "ServerScriptService", "print('x')")
         with self.assertRaises(ValueError):
-            validate_roblox_script("Bad", "Script", "ServerScriptService", "print('x')\\0")
+            validate_roblox_script("Bad", "Script", "ServerScriptService", "print('x')\0")
         with self.assertRaises(ValueError):
             validate_roblox_script("Bad", "Script", "ServerScriptService", "x" * (64 * 1024 + 1))
+
+    def test_studio_plugin_imports_only_disabled_review_scripts(self):
+        plugin_path = Path(__file__).parents[1] / "roblox" / "LumquoStudioPlugin.lua"
+        source = plugin_path.read_text(encoding="utf-8")
+        self.assertIn("http://127.0.0.1:8765", source)
+        self.assertIn("imported.Disabled = true", source)
+        self.assertIn("Lumquo Review", source)
+        self.assertNotIn("loadstring(", source.lower())
 
     def test_scene_plan_allowlist(self):
         self.assertEqual(validate_scene_plan(PLAN)["schema_version"], 1)
