@@ -85,7 +85,6 @@ export function createRobloxProjectScaffold(projectNameInput: string): RobloxPro
         "2. Open Blender and choose `blender/obby-blockout.scene.json` in the Lumquo sidebar.",
         "3. Press Validate & Build Scene, inspect the generated collection, then save your .blend file.",
         "4. This creates a basic blockout only; it does not create detailed art or transfer assets into Roblox Studio.",
-        ""
         "",
         "## Project layout",
         "",
@@ -106,7 +105,7 @@ export function createRobloxProjectScaffold(projectNameInput: string): RobloxPro
     },
     {
       path: "blender/obby-blockout.scene.json",
-      content: JSON.stringify(blenderScenePlan, null, 2) + "\\n",
+      content: JSON.stringify(blenderScenePlan, null, 2) + "\n",
     },
     {
       path: "src/shared/GameConfig.lua",
