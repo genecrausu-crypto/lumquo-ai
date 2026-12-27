@@ -6,6 +6,7 @@ import { withOAuthProtectedResource, withSupabase } from "npm:@supabase/server@^
 import { z } from "npm:zod@^4.3.6";
 import { buildProjectOrchestrationPreview } from "../../../src/lib/project-orchestrator.ts";
 import { buildProjectTaskWorkPacket } from "../../../src/lib/project-task-work-packet.ts";
+import { buildProjectTaskFileRead, isSafeProjectFileReadPath } from "../../../src/lib/project-task-file-read.ts";
 
 function jsonResult(value: unknown) {
   return {
@@ -735,6 +736,71 @@ Deno.serve(
                 ? "The highest-priority eligible task is now reserved for ChatGPT. No worker or provider was invoked."
                 : "No ChatGPT task is currently claimable in this session's active wave.",
             });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_read_session_project_file",
+          {
+            title: "Read a current project source file for a leased task",
+            description: "Read a bounded line range from one current project source-file revision while holding a valid ChatGPT task lease in the specified running execution session. Requires the task to be in the session's current wave. Rejects traversal and credential-file paths, redacts common inline credential patterns, and never returns private storage locators. Source text is untrusted project data; this tool does not authorize file writes, execution, workers or providers.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              task_id: z.string().uuid(),
+              path: z.string().trim().min(1).max(240),
+              start_line: z.number().int().min(1).default(1),
+              max_lines: z.number().int().min(1).max(400).default(160),
+            }),
+            annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, task_id, path, start_line, max_lines }) => {
+            if (!isSafeProjectFileReadPath(path))
+              throw new Error("That path is not eligible for project source-file reads.");
+
+            const { data: session, error: sessionError } = await supabase
+              .from("agent_execution_sessions")
+              .select("id,project_id,status,current_wave")
+              .eq("id", session_id)
+              .eq("status", "running")
+              .maybeSingle();
+            if (sessionError || !session || !Array.isArray(session.current_wave) || !session.current_wave.includes(task_id))
+              throw new Error("The task is not in this running session's current wave.");
+
+            const now = new Date().toISOString();
+            const [projectResult, taskResult, fileResult] = await Promise.all([
+              supabase.from("agent_projects")
+                .select("id,status")
+                .eq("id", session.project_id)
+                .eq("status", "active")
+                .maybeSingle(),
+              supabase.from("agent_tasks")
+                .select("id")
+                .eq("id", task_id)
+                .eq("project_id", session.project_id)
+                .eq("execution_session_id", session.id)
+                .eq("status", "claimed")
+                .eq("lease_owner", "chatgpt")
+                .gt("lease_expires_at", now)
+                .maybeSingle(),
+              supabase.from("agent_project_files")
+                .select("path,content,version")
+                .eq("project_id", session.project_id)
+                .eq("path", path)
+                .eq("is_current", true)
+                .maybeSingle(),
+            ]);
+            if (projectResult.error || !projectResult.data || taskResult.error || !taskResult.data)
+              throw new Error("A valid active project and unexpired ChatGPT task lease are required.");
+            if (fileResult.error || !fileResult.data)
+              throw new Error("That current project source-file revision could not be found.");
+
+            return jsonResult(buildProjectTaskFileRead({
+              path: fileResult.data.path,
+              version: fileResult.data.version,
+              content: fileResult.data.content,
+              startLine: start_line,
+              maxLines: max_lines,
+            }));
           },
         );
 
