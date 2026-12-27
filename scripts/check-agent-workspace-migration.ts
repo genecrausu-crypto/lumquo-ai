@@ -104,11 +104,12 @@ try {
         has_table_privilege('authenticated', 'public.desktop_bridge_device_events', 'SELECT') AS can_read_events,
         has_table_privilege('service_role', 'public.desktop_pairing_challenges', 'INSERT') AS server_can_create_challenges,
         has_table_privilege('service_role', 'public.desktop_bridge_devices', 'INSERT') AS server_can_create_devices,
-        has_table_privilege('service_role', 'public.desktop_bridge_device_events', 'INSERT') AS server_can_audit
+        has_table_privilege('service_role', 'public.desktop_bridge_device_events', 'INSERT') AS server_can_audit,
+        has_table_privilege('service_role', 'public.desktop_bridge_device_events', 'UPDATE') AS server_can_rewrite_audit
     `;
     const bridgeAccess = bridgeTables[0];
     if (bridgeAccess?.can_read_challenges || bridgeAccess?.can_read_devices || bridgeAccess?.can_read_events
-        || !bridgeAccess?.server_can_create_challenges || !bridgeAccess?.server_can_create_devices || !bridgeAccess?.server_can_audit)
+        || !bridgeAccess?.server_can_create_challenges || !bridgeAccess?.server_can_create_devices || !bridgeAccess?.server_can_audit || bridgeAccess?.server_can_rewrite_audit)
       throw new Error("Desktop bridge tables are not restricted to trusted server code.");
 
     const challengeId = randomUUID();
@@ -141,15 +142,6 @@ try {
         '{"transport":"https","credential_persisted":"hash_only"}'::jsonb
       )
     `;
-    let bridgeAuditMutationRejected = false;
-    try {
-      await tx`UPDATE public.desktop_bridge_device_events SET metadata = '{}'::jsonb WHERE device_id = ${deviceId}`;
-    } catch (error) {
-      bridgeAuditMutationRejected = typeof error === "object" && error !== null && "code" in error && error.code === "42501";
-      if (!bridgeAuditMutationRejected) throw error;
-    }
-    if (!bridgeAuditMutationRejected)
-      throw new Error("Desktop bridge audit history can be mutated after insertion.");
     await tx.unsafe("SET LOCAL ROLE authenticated");
 
     const atomicPlan = await tx`
