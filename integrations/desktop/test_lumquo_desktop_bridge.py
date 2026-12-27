@@ -29,8 +29,16 @@ class CompanionContractTests(unittest.TestCase):
         self.assertEqual(valid["name"], "Checkpoint")
         mapped = validate_roblox_script("GameConfig", "ModuleScript", "ReplicatedStorage", "return {}", "src/shared/GameConfig.lua")
         self.assertEqual(mapped["source_path"], "src/shared/GameConfig.lua")
-        with self.assertRaises(ValueError):
-            validate_roblox_script("Bad", "ModuleScript", "ReplicatedStorage", "return {}", "src/shared/../GameConfig.lua")
+        for unsafe_path in (
+            "src/shared/../GameConfig.lua",
+            "src/shared/./GameConfig.lua",
+            "src/shared//GameConfig.lua",
+            "src/shared\\GameConfig.lua",
+            "src/shared/bad<script>.lua",
+            "src/shared/" + "x" * 241 + ".lua",
+        ):
+            with self.subTest(path=unsafe_path), self.assertRaises(ValueError):
+                validate_roblox_script("Bad", "ModuleScript", "ReplicatedStorage", "return {}", unsafe_path)
         with self.assertRaises(ValueError):
             validate_roblox_script("Bad", "LocalScript", "ServerScriptService", "print('x')")
         with self.assertRaises(ValueError):
