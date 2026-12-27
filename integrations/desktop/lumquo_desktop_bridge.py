@@ -271,7 +271,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
             except Exception:
                 self._json(503, {"error":"Lumquo desktop artifacts could not be retrieved."})
         def do_POST(self):
-            if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts"):
+            if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts", "/v1/roblox/playtest-logs"):
                 self.send_error(404); return
             if not self._authorized(): return
             try:
