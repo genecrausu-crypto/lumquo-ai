@@ -1138,6 +1138,42 @@ const createdProjectEvents = await tx`
       throw new Error("A task with a valid current-wave lease could not read its current project source revision.");
     }
 
+    await tx.unsafe(
+      "UPDATE public.agent_tasks SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+      [leaseTaskA],
+    );
+    let expiredFileReadRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.read_agent_execution_task_project_file($1::uuid, $2::uuid, $3::text)",
+        [leaseSessionId, leaseTaskA, "src/session-read.lua"],
+      ));
+    } catch (error) {
+      expiredFileReadRejected = error instanceof Error
+        && error.message.includes("EXECUTION_TASK_FILE_NOT_FOUND_OR_LEASE_INVALID");
+      if (!expiredFileReadRejected) throw error;
+    }
+    if (!expiredFileReadRejected)
+      throw new Error("An expired task lease was allowed to read project source.");
+
+    await tx.unsafe(
+      "UPDATE public.agent_tasks SET lease_expires_at = now() + interval '180 seconds' WHERE id = $1",
+      [leaseTaskA],
+    );
+    let credentialPathRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.read_agent_execution_task_project_file($1::uuid, $2::uuid, $3::text)",
+        [leaseSessionId, leaseTaskA, ".env.local"],
+      ));
+    } catch (error) {
+      credentialPathRejected = error instanceof Error
+        && error.message.includes("EXECUTION_TASK_FILE_PATH_NOT_ALLOWED");
+      if (!credentialPathRejected) throw error;
+    }
+    if (!credentialPathRejected)
+      throw new Error("The project-file read RPC accepted a credential-file path.");
+
     const submitted = await tx.unsafe(
       "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Session task result ready for review.', $3::jsonb)",
       [leaseSessionId, leaseTaskA, { deliverable: "review-packet" }],

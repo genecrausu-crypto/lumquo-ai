@@ -33,6 +33,12 @@ describe("Lumquo capability registry", () => {
     expect(collaboration?.boundary).toContain("permanent background worker");
   });
 
+  it("documents lease-scoped project source reads for active collaboration", () => {
+    const collaboration = LUMQUO_CAPABILITIES.find((capability) => capability.id === "chatgpt_collaboration");
+    expect(collaboration?.summary).toContain("read current project source revisions");
+    expect(collaboration?.boundary).toContain("permanent background worker");
+  });
+
   it("keeps paid worker and ChatGPT collaboration limitations visible", () => {
     expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "lumquo_task_worker")?.status).toBe("limited");
     expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "chatgpt_collaboration")?.status).toBe("limited");

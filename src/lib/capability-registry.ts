@@ -64,7 +64,7 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "ChatGPT collaboration through MCP",
     category: "collaboration",
     status: "limited",
-    summary: "ChatGPT can claim assigned tasks, retrieve a lease-checked work packet with project context, requirements, decisions and dependency state, and submit text or code file proposals for review. Accepted code proposals become versioned project files.",
+    summary: "ChatGPT can claim assigned tasks, retrieve a lease-checked work packet, read current project source revisions under the active lease, and submit text or code proposals for review. Accepted code proposals become versioned project files.",
     boundary: "ChatGPT is not a permanent background worker and cannot be woken by Lumquo automatically in this configuration; its MCP client must be actively invoked.",
   },
   {
