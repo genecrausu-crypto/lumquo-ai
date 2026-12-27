@@ -1,0 +1,94 @@
+bl_info={"name":"Lumquo Scene Builder","author":"Lumquo AI","version":(0,1,0),"blender":(4,2,0),"location":"View3D > Sidebar > Lumquo","description":"Build reviewed declarative scene plans without executing scripts","category":"3D View"}
+import bpy,json,math,os,re
+from bpy.props import StringProperty
+from bpy.types import Operator,Panel,PropertyGroup
+MAX_FILE_BYTES=256*1024
+MAX_OBJECTS=100
+ALLOWED_PRIMITIVES={"CUBE","UV_SPHERE","ICO_SPHERE","CYLINDER","CONE","PLANE"}
+NAME_RE=re.compile(r"^[A-Za-z0-9 _.-]{1,64}$")
+HEX_RE=re.compile(r"^#[0-9A-Fa-f]{6}$")
+def number(v,label,lo,hi):
+    if isinstance(v,bool) or not isinstance(v,(int,float)): raise ValueError(f"{label} must be numeric")
+    v=float(v)
+    if not math.isfinite(v) or v<lo or v>hi: raise ValueError(f"{label} outside allowed range")
+    return v
+def validate_plan(p):
+    if not isinstance(p,dict) or p.get("schema_version")!=1: raise ValueError("Expected schema_version 1")
+    if set(p)-{"schema_version","name","objects"}: raise ValueError("Unsupported top-level field")
+    scene=p.get("name","Lumquo Scene")
+    if not isinstance(scene,str) or not NAME_RE.fullmatch(scene): raise ValueError("Invalid scene name")
+    items=p.get("objects")
+    if not isinstance(items,list) or not 1<=len(items)<=MAX_OBJECTS: raise ValueError(f"Plan must contain 1–{MAX_OBJECTS} objects")
+    result=[]; names=set()
+    for i,x in enumerate(items):
+        if not isinstance(x,dict) or set(x)-{"name","primitive","location","rotation_degrees","scale","material"}: raise ValueError(f"Invalid fields in object {i+1}")
+        name,prim=x.get("name"),x.get("primitive")
+        if not isinstance(name,str) or not NAME_RE.fullmatch(name) or name in names: raise ValueError(f"Invalid/duplicate object name at {i+1}")
+        names.add(name)
+        if prim not in ALLOWED_PRIMITIVES: raise ValueError(f"Unsupported primitive for {name}")
+        vectors={}
+        for key,default,lo,hi in (("location",[0,0,0],-1000,1000),("rotation_degrees",[0,0,0],-3600,3600),("scale",[1,1,1],.01,100)):
+            v=x.get(key,default)
+            if not isinstance(v,list) or len(v)!=3: raise ValueError(f"{name}.{key} must have 3 values")
+            vectors[key]=tuple(number(n,f"{name}.{key}",lo,hi) for n in v)
+        m=x.get("material"); clean=None
+        if m is not None:
+            if not isinstance(m,dict) or set(m)-{"name","base_color","metallic","roughness"}: raise ValueError(f"Invalid material on {name}")
+            mn=m.get("name",name+" Material"); color=m.get("base_color","#B8C7D9")
+            if not isinstance(mn,str) or not NAME_RE.fullmatch(mn) or not isinstance(color,str) or not HEX_RE.fullmatch(color): raise ValueError(f"Invalid material name/color on {name}")
+            clean={"name":mn,"base_color":color,"metallic":number(m.get("metallic",0),name+".metallic",0,1),"roughness":number(m.get("roughness",.5),name+".roughness",0,1)}
+        result.append({"name":name,"primitive":prim,**vectors,"material":clean})
+    return scene,result
+def rgba(h):
+    s=h.lstrip("#"); return tuple(int(s[i:i+2],16)/255 for i in (0,2,4))+(1.0,)
+def create_obj(x):
+    p=x["primitive"]
+    if p=="CUBE": bpy.ops.mesh.primitive_cube_add()
+    elif p=="UV_SPHERE": bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16)
+    elif p=="ICO_SPHERE": bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
+    elif p=="CYLINDER": bpy.ops.mesh.primitive_cylinder_add(vertices=32)
+    elif p=="CONE": bpy.ops.mesh.primitive_cone_add(vertices=32)
+    elif p=="PLANE": bpy.ops.mesh.primitive_plane_add()
+    o=bpy.context.object; o.name=x["name"]; o.location=x["location"]; o.rotation_euler=tuple(math.radians(v) for v in x["rotation_degrees"]); o.scale=x["scale"]
+    m=x["material"]
+    if m:
+        mat=bpy.data.materials.get(m["name"]) or bpy.data.materials.new(m["name"]); c=rgba(m["base_color"]); mat.diffuse_color=c; mat.use_nodes=True
+        bsdf=mat.node_tree.nodes.get("Principled BSDF")
+        if bsdf: bsdf.inputs["Base Color"].default_value=c; bsdf.inputs["Metallic"].default_value=m["metallic"]; bsdf.inputs["Roughness"].default_value=m["roughness"]
+        o.data.materials.append(mat)
+    return o
+class LUMQUO_PG_settings(PropertyGroup):
+    plan_path:StringProperty(name="Scene plan",subtype="FILE_PATH")
+class LUMQUO_OT_build_scene(Operator):
+    bl_idname="lumquo.build_scene"; bl_label="Validate & Build Scene"; bl_options={"REGISTER","UNDO"}
+    def execute(self,context):
+        path=bpy.path.abspath(context.scene.lumquo_settings.plan_path)
+        try:
+            if not path or not os.path.isfile(path): raise ValueError("Choose an existing JSON scene plan")
+            if os.path.getsize(path)>MAX_FILE_BYTES: raise ValueError("Plan exceeds 256 KB")
+            with open(path,"r",encoding="utf-8") as f: plan=json.load(f)
+            scene,items=validate_plan(plan)
+        except (OSError,UnicodeError,json.JSONDecodeError,ValueError) as e:
+            self.report({"ERROR"},str(e)); return {"CANCELLED"}
+        col=bpy.data.collections.new(scene); context.scene.collection.children.link(col); made=[]
+        try:
+            for item in items:
+                obj=create_obj(item)
+                for old in list(obj.users_collection): old.objects.unlink(obj)
+                col.objects.link(obj); made.append(obj)
+        except Exception as e:
+            for obj in made: bpy.data.objects.remove(obj,do_unlink=True)
+            bpy.data.collections.remove(col); self.report({"ERROR"},f"Build rolled back: {e}"); return {"CANCELLED"}
+        self.report({"INFO"},f"Created {len(made)} objects in {scene}. Save the .blend file when ready."); return {"FINISHED"}
+class LUMQUO_PT_scene_builder(Panel):
+    bl_label="Lumquo Scene Builder"; bl_idname="LUMQUO_PT_scene_builder"; bl_space_type="VIEW_3D"; bl_region_type="UI"; bl_category="Lumquo"
+    def draw(self,context):
+        l=self.layout; l.label(text="Import a reviewed Lumquo JSON plan."); l.prop(context.scene.lumquo_settings,"plan_path"); l.operator("lumquo.build_scene",icon="OUTLINER_OB_MESH"); l.separator(); l.label(text="Allowlisted primitives only.",icon="SHIELD"); l.label(text="No scripts or network commands run.")
+CLASSES=(LUMQUO_PG_settings,LUMQUO_OT_build_scene,LUMQUO_PT_scene_builder)
+def register():
+    for c in CLASSES: bpy.utils.register_class(c)
+    bpy.types.Scene.lumquo_settings=bpy.props.PointerProperty(type=LUMQUO_PG_settings)
+def unregister():
+    if hasattr(bpy.types.Scene,"lumquo_settings"): del bpy.types.Scene.lumquo_settings
+    for c in reversed(CLASSES): bpy.utils.unregister_class(c)
+if __name__=="__main__": register()

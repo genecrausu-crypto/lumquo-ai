@@ -1,0 +1,19 @@
+import pathlib
+import unittest
+
+SOURCE = pathlib.Path(__file__).with_name("lumquo_scene_builder.py").read_text(encoding="utf-8")
+
+class BlenderAddonContractTests(unittest.TestCase):
+    def test_no_dynamic_execution_or_network_client(self):
+        for token in ("exec(", "eval(", "subprocess", "socket", "requests.", "urllib.request"):
+            self.assertNotIn(token, SOURCE)
+
+    def test_contract_is_bounded_and_allowlisted(self):
+        for token in ('"schema_version"', "MAX_OBJECTS=100", "MAX_FILE_BYTES=256*1024", "ALLOWED_PRIMITIVES", "validate_plan(plan)"):
+            self.assertIn(token, SOURCE)
+
+    def test_source_compiles_without_importing_blender(self):
+        compile(SOURCE, "lumquo_scene_builder.py", "exec")
+
+if __name__ == "__main__":
+    unittest.main()
