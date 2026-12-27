@@ -394,8 +394,8 @@ export const Route = createFileRoute("/api/agent/workspace")({
 
           await auth.supabase.from("agent_task_events").insert({
             user_id: auth.userId, project_id: project.id, task_id: task.id,
-            actor: "human", event_type: "roblox_scaffold_created",
-            payload: { file_count: scaffold.files.length, scaffold_version: 1 },
+            actor: "human", event_type: "created",
+            payload: { kind: "roblox_scaffold_created", file_count: scaffold.files.length, scaffold_version: 1 },
           });
           return Response.json({
             project,
