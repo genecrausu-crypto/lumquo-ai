@@ -2,7 +2,7 @@
 
 ## Current implementation status
 
-The repository now contains the database foundation for pairing a trusted desktop companion with one specific Lumquo project. It is **not yet a working connector**: there is no pairing API, desktop companion process, Blender network client, automatic transfer, or production migration applied. The Blender add-on remains a local JSON import/export tool until those pieces are implemented and tested.
+The repository now contains the database foundation plus atomic SQL operations for user-approved pairing and device revocation. It is **not yet a working connector**: there is no pairing API, desktop companion process, Blender network client, automatic transfer, or production migration applied. The Blender add-on remains a local JSON import/export tool until those pieces are implemented and tested.
 
 The schema is deliberately server-only. Browser sessions and authenticated database clients cannot read or mutate pairing challenges, device credentials, or device audit events directly.
 
@@ -50,10 +50,12 @@ Migration `20261227120000_create_desktop_bridge_pairing.sql` adds:
 
 All three tables have RLS enabled and no direct grants to `anon` or `authenticated`. Only trusted server code using `service_role` can access them; the event table grants insert/select but not update/delete. The workspace migration test script checks these grants and the append-only privilege boundary. Server-only credential helpers now generate 256-bit URL-safe secrets, hash them with SHA-256, compare hashes with a constant-time comparison, and validate the narrow scope allowlist. Unit tests cover uniqueness, malformed credentials, digest length, verification, and invalid/duplicate scopes.
 
+Migration `20261227130000_desktop_bridge_approval_and_revocation.sql` adds two authenticated, narrowly scoped database functions. Pairing approval locks and validates the user's unexpired challenge, checks that approved scopes do not exceed the request, verifies the project is still active, consumes the challenge and creates the device plus audit event in one transaction. Revocation is owner-scoped, immediately marks the device revoked, and appends one audit event; repeating a revoke is idempotent. These functions never return or expose the stored credential hash. The migration test now exercises restricted-scope approval and idempotent revocation.
+
 ## Remaining implementation gates
 
-- [ ] Pairing challenge creation and user approval endpoints with rate limits and atomic one-use consumption.
-- [ ] Device credential issuance, hashing, rotation, expiry, revocation, and constant-time verification.
+- [ ] Pairing challenge creation and user approval HTTP endpoints with rate limits; the atomic approval database function is implemented, but no endpoint issues or returns credentials yet.
+- [ ] HTTP device credential issuance, authentication, rotation, expiry enforcement, and constant-time verification; revocation's database operation is implemented, but no device API exists yet.
 - [ ] Authenticated device API with project/scope/status checks on every request.
 - [ ] Minimal desktop companion with OS secure credential storage and explicit connect/disconnect controls.
 - [ ] Blender add-on transport using only validated scene-plan and artifact operations.

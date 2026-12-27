@@ -15,6 +15,7 @@ const artifactVersionGuardMigrationPath = "supabase/migrations/20261226230000_ag
 const atomicBlueprintPlanMigrationPath = "supabase/migrations/20261226233000_agent_blueprint_atomic_plan.sql";
 const projectArtifactStorageMigrationPath = "supabase/migrations/20261226234000_agent_project_artifact_storage.sql";
 const desktopBridgePairingMigrationPath = "supabase/migrations/20261227120000_create_desktop_bridge_pairing.sql";
+const desktopBridgeApprovalMigrationPath = "supabase/migrations/20261227130000_desktop_bridge_approval_and_revocation.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -48,6 +49,7 @@ try {
   await sql.file(atomicBlueprintPlanMigrationPath);
   await sql.file(projectArtifactStorageMigrationPath);
   await sql.file(desktopBridgePairingMigrationPath);
+  await sql.file(desktopBridgeApprovalMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -143,6 +145,44 @@ try {
       )
     `;
     await tx.unsafe("SET LOCAL ROLE authenticated");
+
+    const approvedCredentialHash = Buffer.from("c".repeat(64), "hex");
+    const approvalChallengeHash = Buffer.from("d".repeat(64), "hex");
+    await tx.unsafe("SET LOCAL ROLE service_role");
+    await tx`
+      INSERT INTO public.desktop_pairing_challenges (
+        user_id, project_id, challenge_hash, device_label, requested_scopes, expires_at
+      ) VALUES (
+        ${userId}, ${projectId}, ${approvalChallengeHash}, 'Approved Blender device',
+        ARRAY['scene:read', 'scene:write', 'artifact:read'], now() + interval '10 minutes'
+      )
+    `;
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    const approvedDevice = await tx`
+      SELECT * FROM public.approve_desktop_bridge_pairing(
+        ${approvalChallengeHash}, ${approvedCredentialHash},
+        ARRAY['scene:read', 'artifact:read'], now() + interval '7 days'
+      )
+    `;
+    if (approvedDevice.length !== 1
+        || approvedDevice[0]?.label !== "Approved Blender device"
+        || approvedDevice[0]?.scopes.join(",") !== "scene:read,artifact:read") {
+      throw new Error("Explicit desktop pairing approval did not issue the requested restricted device.");
+    }
+    const approvedDeviceId = approvedDevice[0].device_id as string;
+    const revoked = await tx`SELECT public.revoke_desktop_bridge_device(${approvedDeviceId}::uuid) AS revoked`;
+    const revokedAgain = await tx`SELECT public.revoke_desktop_bridge_device(${approvedDeviceId}::uuid) AS revoked`;
+    if (revoked[0]?.revoked !== true || revokedAgain[0]?.revoked !== false)
+      throw new Error("Desktop device revocation was not idempotent.");
+    const deviceState = await tx`
+      SELECT status, revoked_at FROM public.desktop_bridge_devices WHERE id = ${approvedDeviceId}
+    `;
+    const revokeAudit = await tx`
+      SELECT count(*)::integer AS count FROM public.desktop_bridge_device_events
+      WHERE device_id = ${approvedDeviceId} AND event_type = 'revoked'
+    `;
+    if (deviceState[0]?.status !== "revoked" || !deviceState[0]?.revoked_at || revokeAudit[0]?.count !== 1)
+      throw new Error("Device revocation did not update access state and append exactly one audit event.");
 
     const atomicPlan = await tx`
       SELECT public.create_agent_blueprint_plan(
