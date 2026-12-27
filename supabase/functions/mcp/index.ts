@@ -85,8 +85,11 @@ Deno.serve(
           }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ thread_id, limit }) => {
-          const { data: thread, error: threadError } = await supabase.from("threads")
-            .select("id,title").eq("id", thread_id).maybeSingle();
+            const { data: thread, error: threadError } = await supabase
+              .from("threads")
+              .select("id,title")
+              .eq("id", thread_id)
+              .maybeSingle();
           if (threadError || !thread) throw new Error("That chat was not found in the connected account.");
           const { data, error } = await supabase.from("messages")
             .select("id,role,parts,created_at").eq("thread_id", thread_id)
@@ -284,7 +287,10 @@ Deno.serve(
               } catch { /* Ignore non-JSON SSE lines. */ }
             }
 
-            if (streamError) throw new Error("Lumquo saved the user message, but AI generation failed: " + streamError);
+            if (streamError)
+              throw new Error(
+                "Lumquo saved the user message, but AI generation failed: " + streamError,
+              );
             if (!assistantMessageId || !answer.trim())
               throw new Error("Lumquo did not return a completed assistant response. Check the chat history before retrying to avoid duplicate messages.");
 
@@ -536,8 +542,11 @@ Deno.serve(
           }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ project_id, checkpoint }) => {
-          const { data: project, error: projectError } = await supabase.from("agent_projects")
-            .select("id,title,status,metadata").eq("id", project_id).maybeSingle();
+            const { data: project, error: projectError } = await supabase
+              .from("agent_projects")
+              .select("id,title,status,metadata")
+              .eq("id", project_id)
+              .maybeSingle();
           if (projectError || !project) throw new Error("That project was not found in the connected account.");
           if (project.status !== "active") throw new Error("Archived projects are read-only and cannot be orchestrated.");
           const [taskResult, dependencyResult] = await Promise.all([
@@ -586,9 +595,12 @@ Deno.serve(
             .eq("project_id", project_id).order("created_at", { ascending: false }).limit(1).maybeSingle();
           if (error) throw new Error("The project execution session could not be loaded.");
           if (!session) return { session: null, events: [], message: "No execution session has been started for this project." };
-          const { data: events, error: eventError } = await supabase.from("agent_execution_session_events")
-            .select("event_type,payload,created_at").eq("session_id", session.id)
-            .order("created_at", { ascending: false }).limit(30);
+            const { data: events, error: eventError } = await supabase
+              .from("agent_execution_session_events")
+              .select("event_type,payload,created_at")
+              .eq("session_id", session.id)
+              .order("created_at", { ascending: false })
+              .limit(30);
           if (eventError) throw new Error("Execution session history could not be loaded.");
           return { session, events: events ?? [] };
         });

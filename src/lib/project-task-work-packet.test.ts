@@ -89,7 +89,8 @@ describe("project task work packet", () => {
       artifacts: Array.from({ length: 40 }, (_, index) => ({ name: `Artifact ${index}` })),
       currentFiles: Array.from({ length: 60 }, (_, index) => ({ path: `file-${index}.ts` })),
     });
-    expect(packet.task.input).toMatchObject({ truncated: true });
+    expect(packet.task.input).toMatchObject({ prompt: expect.any(String) });
+    expect((packet.task.input as { prompt: string }).prompt).toHaveLength(4000);
     expect(packet.requirements).toHaveLength(30);
     expect(packet.decisions).toHaveLength(20);
     expect(packet.related_artifacts).toHaveLength(30);
