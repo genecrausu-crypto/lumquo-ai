@@ -998,7 +998,7 @@ const createdProjectEvents = await tx`
     try {
       await tx.savepoint(async (sp) => sp.unsafe(
         "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
-        [projectId, JSON.stringify({ mode: "test_checkpoints", decision: "pause_for_testing", nextWave: [] })],
+        [projectId, { mode: "test_checkpoints", decision: "pause_for_testing", nextWave: [] }],
       ));
     } catch (error) {
       mismatchedPlanRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_PLAN_POLICY_MISMATCH");

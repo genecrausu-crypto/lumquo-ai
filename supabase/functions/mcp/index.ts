@@ -693,6 +693,88 @@ Deno.serve(
           },
         );
 
+
+        server.registerTool(
+          "lumquo_claim_session_task",
+          {
+            title: "Claim a task in an approved execution session",
+            description: "Claim one queued task only when it belongs to the specified running Lumquo execution session's current wave, is assigned to ChatGPT, and all dependencies are complete. Records the claim atomically. This reserves work only; it does not invoke a worker, model, provider or paid service.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              task_id: z.string().uuid(),
+              lease_seconds: z.number().int().min(30).max(3600).default(300),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, task_id, lease_seconds }) => {
+            const { data, error } = await supabase.rpc("claim_agent_execution_task", {
+              p_session_id: session_id, p_task_id: task_id, p_lease_seconds: lease_seconds,
+            });
+            if (error || !data?.length) throw new Error("The task is not claimable in this session's active wave.");
+            return jsonResult({ task: data[0], message: "Session task claimed. No worker or provider was invoked." });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_renew_session_task_lease",
+          {
+            title: "Renew an active session task lease",
+            description: "Extend a still-valid ChatGPT lease for a task in the specified running session. An expired lease cannot be renewed; recover it and claim it again. This does not invoke a worker or provider.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              task_id: z.string().uuid(),
+              lease_seconds: z.number().int().min(30).max(3600).default(300),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, task_id, lease_seconds }) => {
+            const { data, error } = await supabase.rpc("renew_agent_execution_task_lease", {
+              p_session_id: session_id, p_task_id: task_id, p_lease_seconds: lease_seconds,
+            });
+            if (error || !data?.length) throw new Error("The task lease is expired, belongs to another session, or is no longer active.");
+            return jsonResult({ task: data[0], message: "The active session task lease was renewed." });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_recover_expired_session_tasks",
+          {
+            title: "Recover expired tasks from an execution session",
+            description: "Return expired ChatGPT leases in this session's current wave to the queued state and record each recovery. Does not delete work, submit results, invoke workers or call providers.",
+            inputSchema: z.object({ session_id: z.string().uuid() }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id }) => {
+            const { data, error } = await supabase.rpc("recover_expired_agent_execution_tasks", {
+              p_session_id: session_id,
+            });
+            if (error) throw new Error("Expired tasks could not be recovered for this session.");
+            return jsonResult({ recovered_tasks: data ?? [], count: data?.length ?? 0 });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_submit_session_task_result",
+          {
+            title: "Submit a result for a session task",
+            description: "Submit a result only for a task with a current ChatGPT lease in the specified running session. The task moves to review, never directly to completed. Do not include passwords, API keys or private credentials.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              task_id: z.string().uuid(),
+              summary: z.string().trim().min(1).max(4000),
+              output: z.record(z.string(), z.unknown()).default({}),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, task_id, summary, output }) => {
+            const { data, error } = await supabase.rpc("submit_agent_execution_task_result", {
+              p_session_id: session_id, p_task_id: task_id, p_summary: summary, p_output: output,
+            });
+            if (error || !data?.length) throw new Error("The result was not submitted because the session or task lease is no longer valid.");
+            return jsonResult({ task: data[0], message: "Session task result submitted for owner/Lumquo review. It is not marked complete." });
+          },
+        );
+
         server.registerTool(
           "lumquo_claim_task",
           {
@@ -744,6 +826,7 @@ Deno.serve(
               })
               .eq("id", task_id).eq("user_id", userData.user.id)
               .eq("status", "claimed").eq("lease_owner", "chatgpt").gt("lease_expires_at", now)
+              .is("execution_session_id", null)
               .select("id,project_id,title,status,assigned_to,output,updated_at").maybeSingle();
             if (error || !data) throw new Error("The ChatGPT task lease expired or is no longer owned by ChatGPT. The result was not submitted.");
             await supabase.from("agent_task_events").insert({
