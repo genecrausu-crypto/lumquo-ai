@@ -27,7 +27,7 @@ export function hashDesktopBridgeSecret(secret: string): Buffer {
 
 /** Compare a presented secret to a stored SHA-256 digest without timing leaks. */
 export function verifyDesktopBridgeSecret(secret: string, storedHash: Uint8Array): boolean {
-  if (!(storedHash instanceof Uint8Array) || storedHash.byteLength !== SHA256_BYTES) return false;
+  if (!storedHash || storedHash.byteLength !== SHA256_BYTES) return false;
   let candidate: Buffer;
   try {
     candidate = hashDesktopBridgeSecret(secret);
