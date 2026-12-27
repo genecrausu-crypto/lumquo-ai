@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lumquo Desktop Bridge: bounded scene-plan folder sync for Blender."""
 from __future__ import annotations
-import argparse, getpass, json, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request, hmac, secrets, threading
+import argparse, getpass, hashlib, json, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request, hmac, secrets, threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -62,7 +62,7 @@ def request_json(url: str, credential: str, body: dict[str, Any]) -> dict[str, A
 def verify_plan_checksum(payload: bytes, expected_checksum: Any) -> None:
     if not isinstance(expected_checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_checksum):
         raise RuntimeError("Scene plan is missing a valid SHA-256 checksum.")
-    actual = __import__("hashlib").sha256(payload).hexdigest()
+    actual = hashlib.sha256(payload).hexdigest()
     if not hmac.compare_digest(actual, expected_checksum):
         raise RuntimeError("Downloaded scene plan failed its SHA-256 integrity check.")
 
