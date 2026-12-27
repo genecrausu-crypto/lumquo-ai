@@ -188,3 +188,10 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 - [x] Python companion validation and local endpoint contract tests for valid and invalid playtest log submissions.
 - [ ] Verify the plugin and capture against a real, non-production Roblox Studio place; CI cannot emulate Studio runtime behavior.
 - [ ] Add a user-started playtest workflow, structured error review, bounded repair proposals and manual approval before applying fixes; publishing remains a separate explicit action.
+
+## Roblox Studio bridge — review preparation
+
+- [x] Add deterministic triage rules for common Output patterns (nil references, missing dependencies, invalid calls, missing members and permission/asset failures).
+- [x] Produce bounded, structured diagnostics with investigation steps and explicit human-review requirements; never claim a confirmed root cause or automatic fix.
+- [ ] Connect triage reports to private project artifacts and expose them in the workspace.
+- [ ] Add model-assisted repair proposals only after a report and relevant source files can be reviewed together; require owner approval and create a new source revision rather than overwriting accepted code.
