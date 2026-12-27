@@ -83,6 +83,31 @@ type ProjectArtifact = {
   created_at: string;
 };
 type TaskDependency = { project_id: string; task_id: string; depends_on_task_id: string; created_at: string };
+
+type ExecutionSession = {
+  id: string;
+  project_id: string;
+  status: "running" | "paused_testing" | "paused_approval" | "completed" | "cancelled" | "failed";
+  execution_mode: ProjectExecutionMode;
+  checkpoint: "routine" | "milestone";
+  plan_snapshot: Record<string, unknown>;
+  planned_task_ids: string[];
+  current_wave: string[];
+  checkpoint_acknowledged_at: string | null;
+  checkpoint_summary: string | null;
+  created_at: string;
+  updated_at: string;
+  finished_at: string | null;
+};
+type ExecutionSessionEvent = {
+  id: string;
+  session_id: string;
+  project_id: string;
+  user_id: string;
+  event_type: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+};
 type TaskEvent = {
   id: string;
   project_id: string;
@@ -140,6 +165,9 @@ type WorkspaceData = {
   projectHistory: ProjectHistoryEvent[];
   requirements: ProjectRequirement[];
   decisions: ProjectDecision[];
+  executionSessions?: ExecutionSession[];
+  executionSessionEvents?: ExecutionSessionEvent[];
+  executionSessionsReady?: boolean;
   requirementsReady?: boolean;
   project?: Project;
 };
@@ -202,6 +230,9 @@ function SharedWorkspace() {
   const [projectHistory, setProjectHistory] = useState<ProjectHistoryEvent[]>([]);
   const [requirements, setRequirements] = useState<ProjectRequirement[]>([]);
   const [decisions, setDecisions] = useState<ProjectDecision[]>([]);
+  const [executionSessions, setExecutionSessions] = useState<ExecutionSession[]>([]);
+  const [executionSessionEvents, setExecutionSessionEvents] = useState<ExecutionSessionEvent[]>([]);
+  const [executionSessionsReady, setExecutionSessionsReady] = useState(true);
   const [requirementsReady, setRequirementsReady] = useState(true);
   const [requirementTitle, setRequirementTitle] = useState("");
   const [requirementDescription, setRequirementDescription] = useState("");
@@ -278,6 +309,9 @@ function SharedWorkspace() {
       setProjectHistory(data.projectHistory ?? []);
       setRequirements(data.requirements ?? []);
       setDecisions(data.decisions ?? []);
+      setExecutionSessions(data.executionSessions ?? []);
+      setExecutionSessionEvents(data.executionSessionEvents ?? []);
+      setExecutionSessionsReady(data.executionSessionsReady !== false);
       setRequirementsReady(data.requirementsReady !== false);
       setNotReady(false);
       setSelectedProjectId((current) =>
@@ -344,6 +378,31 @@ function SharedWorkspace() {
     () => decisions.filter((decision) => decision.project_id === selectedProjectId)
       .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at)),
     [decisions, selectedProjectId],
+  );
+  const projectExecutionSessions = useMemo(
+    () => executionSessions.filter((session) => session.project_id === selectedProjectId)
+      .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at)),
+    [executionSessions, selectedProjectId],
+  );
+  const currentExecutionSession = projectExecutionSessions[0] ?? null;
+  const currentSessionTasks = useMemo(
+    () => currentExecutionSession
+      ? projectTasks.filter((task) => currentExecutionSession.planned_task_ids.includes(task.id))
+      : [],
+    [currentExecutionSession, projectTasks],
+  );
+  const currentWaveTasks = useMemo(
+    () => currentExecutionSession
+      ? projectTasks.filter((task) => currentExecutionSession.current_wave.includes(task.id))
+      : [],
+    [currentExecutionSession, projectTasks],
+  );
+  const currentSessionEvents = useMemo(
+    () => currentExecutionSession
+      ? executionSessionEvents.filter((event) => event.session_id === currentExecutionSession.id)
+        .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at)).slice(0, 4)
+      : [],
+    [currentExecutionSession, executionSessionEvents],
   );
   const projectDependencies = useMemo(
     () => dependencies.filter((dependency) => dependency.project_id === selectedProjectId),
@@ -460,6 +519,83 @@ function SharedWorkspace() {
       await loadWorkspace();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The project status could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startExecutionSession() {
+    if (!selectedProject || selectedProject.status !== "active" || busy || !executionSessionsReady) return;
+    if (executionPlan.hasCycle || executionPlan.invalid.length > 0) {
+      setError("Resolve the dependency cycle or invalid task links before starting an execution session.");
+      return;
+    }
+    const firstWave = executionPlan.readyWaves[0] ?? [];
+    const confirmed = window.confirm(
+      "Start a persisted execution session for " + selectedProject.title + " using " + executionModeLabel +
+      "? This tracks task waves and checkpoints only. It will not start workers, call models, spend credits or publish anything.",
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "start_execution_session",
+        project_id: selectedProject.id,
+        checkpoint: "routine",
+        confirmed: true,
+      });
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The execution session could not be started.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resumeExecutionSession() {
+    if (!currentExecutionSession || busy) return;
+    let testPassed = false;
+    let prompt = "Add a short owner-approval note explaining why this session may continue:";
+    if (currentExecutionSession.status === "paused_testing") {
+      testPassed = window.confirm("Have you tested the completed milestone and confirmed that it passed?");
+      if (!testPassed) return;
+      prompt = "Summarize the tests you ran and their successful results:";
+    }
+    const summary = window.prompt(prompt);
+    if (!summary?.trim() || summary.trim().length < 8) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "resume_execution_session",
+        session_id: currentExecutionSession.id,
+        test_passed: testPassed,
+        checkpoint_summary: summary.trim(),
+        confirmed: true,
+      });
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The execution session could not resume.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelExecutionSession() {
+    if (!currentExecutionSession || busy) return;
+    if (!window.confirm("Cancel this execution session? Tasks and artifacts are preserved; outstanding leases are released.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "cancel_execution_session",
+        session_id: currentExecutionSession.id,
+        confirmed: true,
+      });
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The execution session could not be cancelled.");
     } finally {
       setBusy(false);
     }
@@ -1950,6 +2086,83 @@ function SharedWorkspace() {
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
                     <span>{completedTasks} complete</span><span>{activeTasks} active</span><span>{waitingTasks} waiting</span>
                   </div>
+                  {projectTasks.length > 0 && (
+                    <div className="mt-3 rounded-lg border border-border bg-background/60 px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Execution session</span>
+                        {currentExecutionSession ? (
+                          <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-medium capitalize">
+                            {currentExecutionSession.status.replaceAll("_", " ")}
+                          </span>
+                        ) : <span className="text-[10px] text-muted-foreground">Not started</span>}
+                      </div>
+                      {!executionSessionsReady ? (
+                        <p className="mt-1 text-[10px] text-muted-foreground">Session controls will appear after the execution-session migration is enabled on this deployment.</p>
+                      ) : currentExecutionSession ? (
+                        <>
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            {executionModeLabel} · {currentSessionTasks.filter((task) => task.status === "completed").length}/{currentExecutionSession.planned_task_ids.length} planned tasks complete
+                          </p>
+                          {currentExecutionSession.status === "paused_testing" && (
+                            <p className="mt-2 text-[11px] text-muted-foreground">Testing checkpoint: run the milestone tests, then confirm the results before continuing.</p>
+                          )}
+                          {currentExecutionSession.status === "paused_approval" && (
+                            <p className="mt-2 text-[11px] text-muted-foreground">Approval checkpoint: review the completed milestone and authorize the next wave.</p>
+                          )}
+                          {currentWaveTasks.length > 0 && (
+                            <div className="mt-2 rounded-md border border-border bg-card/60 p-2">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Current wave</p>
+                              <ul className="mt-1 space-y-1">
+                                {currentWaveTasks.map((task) => (
+                                  <li key={task.id} className="flex flex-wrap items-center gap-2 text-[11px]">
+                                    <span className="min-w-0 flex-1">{task.title}</span>
+                                    <span className="text-[10px] capitalize text-muted-foreground">{statusLabel(task.status)}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {currentSessionEvents.length > 0 && (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {currentSessionEvents.map((event) => (
+                                <span key={event.id} className="text-[9px] text-muted-foreground">
+                                  {event.event_type.replaceAll("_", " ")} · {new Date(event.created_at).toLocaleString()}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {(currentExecutionSession.status === "paused_testing" || currentExecutionSession.status === "paused_approval") && (
+                              <button type="button" onClick={() => void resumeExecutionSession()} disabled={busy || selectedProject?.status === "archived"}
+                                className="rounded-lg bg-primary px-3 py-1.5 text-[10px] font-semibold text-primary-foreground disabled:opacity-50">
+                                {currentExecutionSession.status === "paused_testing" ? "Confirm tests and continue" : "Approve and continue"}
+                              </button>
+                            )}
+                            {["running", "paused_testing", "paused_approval"].includes(currentExecutionSession.status) && (
+                              <button type="button" onClick={() => void cancelExecutionSession()} disabled={busy || selectedProject?.status === "archived"}
+                                className="rounded-lg border border-border bg-background px-3 py-1.5 text-[10px] font-semibold hover:bg-accent disabled:opacity-50">
+                                Cancel session
+                              </button>
+                            )}
+                            {["completed", "cancelled", "failed"].includes(currentExecutionSession.status) && executionPlan.readyWaves.length > 0 && (
+                              <button type="button" onClick={() => void startExecutionSession()} disabled={busy || selectedProject?.status === "archived"}
+                                className="rounded-lg border border-border bg-background px-3 py-1.5 text-[10px] font-semibold hover:bg-accent disabled:opacity-50">
+                                Start a new session
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <p className="mt-1 text-[10px] text-muted-foreground">The dependency planner is a preview until you explicitly start a session. No worker or provider is invoked.</p>
+                          <button type="button" onClick={() => void startExecutionSession()} disabled={busy || selectedProject?.status === "archived" || executionPlan.readyWaves.length === 0 || !executionSessionsReady}
+                            className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-[10px] font-semibold text-primary-foreground disabled:opacity-50">
+                            Start execution session
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
                   {projectTasks.length > 0 && (
                     <div className="mt-3 rounded-lg border border-border bg-background/60 px-3 py-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">

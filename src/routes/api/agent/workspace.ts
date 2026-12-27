@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
 import { createRobloxProjectScaffold } from "@/lib/roblox-project-scaffold";
+import { buildProjectOrchestrationPreview } from "@/lib/project-orchestrator";
 
 type AuthenticatedClient = {
   supabase: SupabaseClient<Database>;
@@ -184,6 +185,27 @@ const reviewTaskSchema = z.object({
   confirmed: z.literal(true),
 });
 
+const startExecutionSessionSchema = z.object({
+  action: z.literal("start_execution_session"),
+  project_id: z.string().uuid(),
+  checkpoint: z.enum(["routine", "milestone"]).default("routine"),
+  confirmed: z.literal(true),
+});
+
+const resumeExecutionSessionSchema = z.object({
+  action: z.literal("resume_execution_session"),
+  session_id: z.string().uuid(),
+  test_passed: z.boolean().default(false),
+  checkpoint_summary: z.string().trim().min(8).max(2000),
+  confirmed: z.literal(true),
+});
+
+const cancelExecutionSessionSchema = z.object({
+  action: z.literal("cancel_execution_session"),
+  session_id: z.string().uuid(),
+  confirmed: z.literal(true),
+});
+
 
 const createRequirementSchema = z.object({
   action: z.literal("create_requirement"),
@@ -237,6 +259,9 @@ const actionSchema = z.discriminatedUnion("action", [
   createBlueprintPlanSchema,
   addDependencySchema,
   reviewTaskSchema,
+  startExecutionSessionSchema,
+  resumeExecutionSessionSchema,
+  cancelExecutionSessionSchema,
   createRequirementSchema,
   updateRequirementSchema,
   addDecisionSchema,
@@ -249,7 +274,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
         const auth = await getAuthenticatedClient(request);
         if (auth instanceof Response) return auth;
 
-        const [projectsResult, tasksResult, filesResult, artifactsResult, dependenciesResult, eventsResult, projectHistoryResult, requirementsResult, decisionsResult] = await Promise.all([
+        const [projectsResult, tasksResult, filesResult, artifactsResult, dependenciesResult, eventsResult, projectHistoryResult, requirementsResult, decisionsResult, executionSessionsResult, executionSessionEventsResult] = await Promise.all([
           auth.supabase.from("agent_projects")
             .select("id,title,description,status,metadata,created_at,updated_at")
             .order("updated_at", { ascending: false }).limit(50),
@@ -277,10 +302,18 @@ export const Route = createFileRoute("/api/agent/workspace")({
           auth.supabase.from("agent_project_decisions")
             .select("id,project_id,user_id,title,decision,rationale,alternatives,supersedes_id,created_by,created_at")
             .order("created_at", { ascending: false }).limit(200),
+          auth.supabase.from("agent_execution_sessions")
+            .select("id,project_id,status,execution_mode,checkpoint,plan_snapshot,planned_task_ids,current_wave,checkpoint_acknowledged_at,checkpoint_summary,created_at,updated_at,finished_at")
+            .order("updated_at", { ascending: false }).limit(50),
+          auth.supabase.from("agent_execution_session_events")
+            .select("id,session_id,project_id,user_id,event_type,payload,created_at")
+            .order("created_at", { ascending: false }).limit(150),
         ]);
 
         const requirementsSchemaMissing = schemaUnavailable(requirementsResult.error);
         const decisionsSchemaMissing = schemaUnavailable(decisionsResult.error);
+        const executionSessionsSchemaMissing = schemaUnavailable(executionSessionsResult.error)
+          || schemaUnavailable(executionSessionEventsResult.error);
         if (schemaUnavailable(projectsResult.error) || schemaUnavailable(tasksResult.error) || schemaUnavailable(filesResult.error) || schemaUnavailable(artifactsResult.error) || schemaUnavailable(dependenciesResult.error) || schemaUnavailable(eventsResult.error) || schemaUnavailable(projectHistoryResult.error)) {
           return Response.json(
             { error: "The shared workspace database migration has not been enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" },
@@ -289,7 +322,9 @@ export const Route = createFileRoute("/api/agent/workspace")({
         }
         if (projectsResult.error || tasksResult.error || filesResult.error || artifactsResult.error || dependenciesResult.error || eventsResult.error || projectHistoryResult.error
           || (requirementsResult.error && !requirementsSchemaMissing)
-          || (decisionsResult.error && !decisionsSchemaMissing)) {
+          || (decisionsResult.error && !decisionsSchemaMissing)
+          || (executionSessionsResult.error && !executionSessionsSchemaMissing)
+          || (executionSessionEventsResult.error && !executionSessionsSchemaMissing)) {
           return Response.json({ error: "The shared workspace could not be loaded." }, { status: 500 });
         }
 
@@ -321,7 +356,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
         });
 
         return Response.json(
-          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: safeArtifacts, dependencies: dependenciesResult.data ?? [], events: eventsResult.data ?? [], projectHistory: projectHistoryResult.data ?? [], requirements: requirementsSchemaMissing ? [] : requirementsResult.data ?? [], decisions: decisionsSchemaMissing ? [] : decisionsResult.data ?? [], requirementsReady: !requirementsSchemaMissing && !decisionsSchemaMissing },
+          { projects: projectsResult.data ?? [], tasks: tasksResult.data ?? [], files: filesResult.data ?? [], artifacts: safeArtifacts, dependencies: dependenciesResult.data ?? [], events: eventsResult.data ?? [], projectHistory: projectHistoryResult.data ?? [], requirements: requirementsSchemaMissing ? [] : requirementsResult.data ?? [], decisions: decisionsSchemaMissing ? [] : decisionsResult.data ?? [], requirementsReady: !requirementsSchemaMissing && !decisionsSchemaMissing, executionSessions: executionSessionsSchemaMissing ? [] : executionSessionsResult.data ?? [], executionSessionEvents: executionSessionsSchemaMissing ? [] : executionSessionEventsResult.data ?? [], executionSessionsReady: !executionSessionsSchemaMissing },
           { headers: { "Cache-Control": "private, no-store" } },
         );
       },
@@ -342,6 +377,90 @@ export const Route = createFileRoute("/api/agent/workspace")({
         }
 
         const action = parsed.data;
+        if (action.action === "start_execution_session") {
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .select("id,title,status,metadata").eq("id", action.project_id).maybeSingle();
+          if (schemaUnavailable(projectError))
+            return Response.json({ error: "Execution sessions are not available on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (projectError || !project) return Response.json({ error: "That project was not found." }, { status: 404 });
+          if (project.status !== "active") return Response.json({ error: "Archived projects are read-only. Restore the project before starting a session." }, { status: 409 });
+
+          const [taskResult, dependencyResult] = await Promise.all([
+            auth.supabase.from("agent_tasks").select("id,title,status,assigned_to,priority")
+              .eq("project_id", action.project_id)
+              .order("priority", { ascending: false }).order("created_at", { ascending: true }).limit(100),
+            auth.supabase.from("agent_task_dependencies").select("task_id,depends_on_task_id")
+              .eq("project_id", action.project_id).limit(200),
+          ]);
+          if (schemaUnavailable(taskResult.error) || schemaUnavailable(dependencyResult.error))
+            return Response.json({ error: "The project task graph is not available on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (taskResult.error || dependencyResult.error)
+            return Response.json({ error: "The project task graph could not be loaded." }, { status: 500 });
+
+          const safeTasks = (taskResult.data ?? []).map((task) => ({
+            ...task,
+            status: (["queued", "claimed", "in_progress", "blocked", "review", "completed", "cancelled"] as const)
+              .includes(task.status as "queued" | "claimed" | "in_progress" | "blocked" | "review" | "completed" | "cancelled")
+              ? task.status as "queued" | "claimed" | "in_progress" | "blocked" | "review" | "completed" | "cancelled"
+              : "blocked" as const,
+          }));
+          if (safeTasks.length === 0)
+            return Response.json({ error: "Add at least one task to the project before starting an execution session." }, { status: 409 });
+
+          const metadata = project.metadata && typeof project.metadata === "object" && !Array.isArray(project.metadata)
+            ? project.metadata as Record<string, unknown> : {};
+          const preview = buildProjectOrchestrationPreview({
+            mode: metadata["execution_mode"],
+            checkpoint: action.checkpoint,
+            tasks: safeTasks,
+            dependencies: dependencyResult.data ?? [],
+          });
+          if (preview.cycleDetected || preview.invalidTaskIds.length > 0)
+            return Response.json({ error: "The task graph contains a cycle or invalid tasks. Resolve those issues before starting a session." }, { status: 409 });
+
+          const planSnapshot = {
+            ...preview,
+            plannedTaskIds: safeTasks.filter((task) => task.status !== "cancelled").map((task) => task.id),
+          };
+          const { data: session, error } = await auth.supabase.rpc("start_agent_execution_session", {
+            p_project_id: action.project_id,
+            p_checkpoint: action.checkpoint,
+            p_plan_snapshot: planSnapshot,
+            p_confirmed: true,
+          });
+          if (schemaUnavailable(error) || error?.code === "PGRST202")
+            return Response.json({ error: "Execution sessions are not available on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !session)
+            return Response.json({ error: "The execution session could not be started. An active session may already exist." }, { status: 409 });
+          return Response.json({ session, preview }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "resume_execution_session") {
+          const { data: session, error } = await auth.supabase.rpc("resume_agent_execution_session", {
+            p_session_id: action.session_id,
+            p_confirmed: true,
+            p_test_passed: action.test_passed,
+            p_checkpoint_summary: action.checkpoint_summary,
+          });
+          if (schemaUnavailable(error) || error?.code === "PGRST202")
+            return Response.json({ error: "Execution sessions are not available on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !session)
+            return Response.json({ error: "The session could not resume. Check its checkpoint acknowledgement and current state." }, { status: 409 });
+          return Response.json({ session }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (action.action === "cancel_execution_session") {
+          const { data: session, error } = await auth.supabase.rpc("cancel_agent_execution_session", {
+            p_session_id: action.session_id,
+            p_confirmed: true,
+          });
+          if (schemaUnavailable(error) || error?.code === "PGRST202")
+            return Response.json({ error: "Execution sessions are not available on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (error || !session)
+            return Response.json({ error: "The session could not be cancelled; it may already be terminal or unavailable." }, { status: 409 });
+          return Response.json({ session }, { headers: { "Cache-Control": "no-store" } });
+        }
+
         if (action.action === "create_roblox_starter") {
           let scaffold: ReturnType<typeof createRobloxProjectScaffold>;
           try {

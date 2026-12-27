@@ -359,6 +359,7 @@ export type Database = {
           execution_mode: string
           checkpoint: string
           plan_snapshot: Json
+          planned_task_ids: string[]
           current_wave: string[]
           checkpoint_acknowledged_by: string | null
           checkpoint_acknowledged_at: string | null
@@ -375,6 +376,7 @@ export type Database = {
           execution_mode: string
           checkpoint: string
           plan_snapshot?: Json
+          planned_task_ids?: string[]
           current_wave?: string[]
           checkpoint_acknowledged_by?: string | null
           checkpoint_acknowledged_at?: string | null
@@ -391,6 +393,7 @@ export type Database = {
           execution_mode?: string
           checkpoint?: string
           plan_snapshot?: Json
+          planned_task_ids?: string[]
           current_wave?: string[]
           checkpoint_acknowledged_by?: string | null
           checkpoint_acknowledged_at?: string | null
@@ -461,6 +464,7 @@ export type Database = {
           output: Json
           lease_owner: string | null
           lease_expires_at: string | null
+          execution_session_id: string | null
           created_at: string
           updated_at: string
         }
@@ -477,6 +481,7 @@ export type Database = {
           output?: Json
           lease_owner?: string | null
           lease_expires_at?: string | null
+          execution_session_id?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -493,6 +498,7 @@ export type Database = {
           output?: Json
           lease_owner?: string | null
           lease_expires_at?: string | null
+          execution_session_id?: string | null
           created_at?: string
           updated_at?: string
         }
