@@ -1,0 +1,6 @@
+[install]
+saveTextLockfile = true
+# 24h supply-chain guard: skip package versions published less than a day ago.
+minimumReleaseAge = 86400
+# Add a package-specific exception only after reviewing the package and
+# confirming the owner approves bypassing the 24h release-age guard.
