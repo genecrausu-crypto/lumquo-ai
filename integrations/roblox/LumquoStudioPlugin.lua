@@ -179,8 +179,13 @@ local function validateScript(item: any)
 		if type(item.source_path) ~= "string" then
 			error("Invalid project source path.")
 		end
+		if #item.source_path > 240 or string.find(item.source_path, "\\\\", 1, true)
+			or string.find(item.source_path, "//", 1, true) then
+			error("Project source path is too long or contains an unsafe separator.")
+		end
 		local root, relative = string.match(item.source_path, "^src/([^/]+)/(.+)$")
-		if not root or not relative or not string.match(relative, "%.lua$") then
+		if not root or (root ~= "server" and root ~= "client" and root ~= "shared")
+			or not relative or not string.match(relative, "%.lua$") then
 			error("Unsupported project source path.")
 		end
 		local expectedService = root == "server" and "ServerScriptService"
@@ -192,9 +197,14 @@ local function validateScript(item: any)
 		if expectedService ~= item.target_service or expectedClass ~= item.script_class then
 			error("Project source path does not match its destination.")
 		end
-		for segment in string.gmatch(relative, "[^/]+") do
-			if segment == "" or segment == "." or segment == ".." then
+		local segments = string.split(relative, "/")
+		for index, segment in segments do
+			if segment == "" or segment == "." or segment == ".."
+				or #segment > 80 or not string.match(segment, "^[A-Za-z0-9 _.-]+$") then
 				error("Project source path contains an unsafe segment.")
+			end
+			if index == #segments and not string.match(segment, "^[A-Za-z0-9 _.-]+%.lua$") then
+				error("Project source filename is invalid.")
 			end
 		end
 	end
