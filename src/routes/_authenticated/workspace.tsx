@@ -1783,7 +1783,7 @@ function SharedWorkspace() {
                                   </p>
                                   {artifact.metadata?.["asset_type"] === "roblox_playtest_review" && (
                                     <p className="mt-1 text-[10px] text-muted-foreground">
-                                      Studio triage · {typeof artifact.metadata["error_count"] === "number" ? artifact.metadata["error_count"] : 0} errors · {typeof artifact.metadata["warning_count"] === "number" ? artifact.metadata["warning_count"] : 0} warnings · human review required
+                                      Studio triage · {typeof artifact.metadata["error_count"] === "number" ? artifact.metadata["error_count"] : 0} errors · {typeof artifact.metadata["warning_count"] === "number" ? artifact.metadata["warning_count"] : 0} warnings · {typeof artifact.metadata["source_reference_count"] === "number" ? artifact.metadata["source_reference_count"] : 0} linked source locations · human review required
                                     </p>
                                   )}
                                 </div>

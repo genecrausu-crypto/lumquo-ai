@@ -201,3 +201,5 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 
 - [x] Resolve explicit Roblox Studio stack frames to a unique current Lumquo Luau file revision and line number; ambiguous or out-of-range references remain unresolved.
 - [ ] Turn verified source references into a separate repair proposal artifact with an owner approval gate; no source writes or execution before approval.
+
+- [x] Surface the count of verified source locations on the triage artifact in the project workspace; open the private report for exact file IDs, versions and line numbers.
