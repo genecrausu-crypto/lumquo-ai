@@ -65,7 +65,7 @@ describe("session project file reads", () => {
   });
 
   it("does not skip lines when a page reaches its character limit", () => {
-    const source = Array.from({ length: 450 }, () => "x".repeat(500)).join("\\n");
+    const source = Array.from({ length: 450 }, () => "x".repeat(500)).join("\n");
     const result = buildProjectTaskFileRead({
       path: "src/large.ts", version: 1, content: source, maxLines: 450,
     });
