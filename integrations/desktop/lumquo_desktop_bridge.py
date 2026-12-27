@@ -59,7 +59,14 @@ def request_json(url: str, credential: str, body: dict[str, Any]) -> dict[str, A
         raise RuntimeError("Unexpected Lumquo response.")
     return result
 
-def download_plan(url: str, destination: Path) -> bool:
+def verify_plan_checksum(payload: bytes, expected_checksum: Any) -> None:
+    if not isinstance(expected_checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_checksum):
+        raise RuntimeError("Scene plan is missing a valid SHA-256 checksum.")
+    actual = __import__("hashlib").sha256(payload).hexdigest()
+    if not hmac.compare_digest(actual, expected_checksum):
+        raise RuntimeError("Downloaded scene plan failed its SHA-256 integrity check.")
+
+def download_plan(url: str, destination: Path, expected_checksum: str) -> bool:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
         raise RuntimeError("Refusing non-HTTPS download URL.")
@@ -70,6 +77,7 @@ def download_plan(url: str, destination: Path) -> bool:
         payload = response.read(MAX_PLAN_BYTES + 1)
     if len(payload) > MAX_PLAN_BYTES:
         raise RuntimeError("Downloaded scene plan exceeds 256 KB.")
+    verify_plan_checksum(payload, expected_checksum)
     plan = validate_scene_plan(json.loads(payload.decode("utf-8")))
     normalized = (json.dumps(plan, indent=2, allow_nan=False) + "\n").encode()
     try:
@@ -91,7 +99,7 @@ def sync_once(base_url: str, root: Path, credential: str) -> tuple[int, int]:
             continue
         artifact_id, url = str(artifact.get("id", "")), artifact.get("download_url")
         if re.fullmatch(r"[0-9a-fA-F-]{36}", artifact_id) and isinstance(url, str):
-            if download_plan(url, inbox / (artifact_id + ".json")):
+            if download_plan(url, inbox / (artifact_id + ".json"), artifact.get("checksum")):
                 received += 1
     uploaded = 0
     for source in sorted(outbox.glob("*.json")):
@@ -161,6 +169,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                     with urllib.request.urlopen(urllib.request.Request(item["download_url"], headers={"Accept":"application/json"}), timeout=30) as response:
                         raw = response.read(MAX_PLAN_BYTES + 1)
                     if len(raw) > MAX_PLAN_BYTES: continue
+                    verify_plan_checksum(raw, item.get("checksum"))
                     plan = validate_scene_plan(json.loads(raw.decode("utf-8")))
                     plans.append({"id":item.get("id"),"name":item.get("name"),"version":item.get("version"),"plan":plan})
                 response = {"scene_plans": []}
