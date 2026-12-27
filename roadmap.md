@@ -110,6 +110,7 @@
 - [x] Derive task readiness from dependency state in the workspace: distinguish ready, waiting, blocked, active, review and terminal tasks without invoking any worker.
 - [x] Build a deterministic, read-only execution plan that groups independent queued tasks into dependency-ordered waves and identifies blocked, invalid and cyclic dependencies.
 - [x] Surface the next eligible task wave and dependency-cycle warnings in the workspace; planning never claims or executes work.
+- [x] Add a deterministic execution checkpoint policy for autonomous, user-testing and owner-approval modes; paid, destructive, external, publishing and sensitive actions always require separate approval.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
 - [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.
