@@ -40,6 +40,8 @@ class CompanionContractTests(unittest.TestCase):
         self.assertIn("http://127.0.0.1:8765", source)
         self.assertIn("imported.Disabled = true", source)
         self.assertIn("Lumquo Review", source)
+        self.assertIn("item.source_path", source)
+        self.assertIn("source_path does not match", source)
         self.assertNotIn("loadstring(", source.lower())
 
     def test_scene_plan_allowlist(self):
@@ -87,6 +89,34 @@ class CompanionContractTests(unittest.TestCase):
                 response = connection.getresponse()
                 self.assertEqual(response.status, 200)
                 self.assertEqual(json.loads(response.read()), {"scripts": []})
+                connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_local_api_returns_checksummed_inline_roblox_project_file(self):
+        import hashlib
+        token = "local-secret-token-value-that-is-long-enough"
+        source = "return { Version = 1 }"
+        item = {
+            "id": "test-id", "name": "GameConfig", "version": 1,
+            "script_class": "ModuleScript", "target_service": "ReplicatedStorage",
+            "source_path": "src/shared/GameConfig.lua", "source": source,
+            "checksum": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+        }
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_local_handler("https://example.com", "device-secret", token))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with patch("lumquo_desktop_bridge.request_json", return_value={"scripts": [item]}):
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                connection.request("GET", "/v1/roblox/scripts", headers={"X-Lumquo-Local-Token": token})
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                result = json.loads(response.read())
+                self.assertEqual(result["scripts"][0]["source"], source)
+                self.assertEqual(result["scripts"][0]["source_path"], "src/shared/GameConfig.lua")
                 connection.close()
         finally:
             server.shutdown()
