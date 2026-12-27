@@ -25,6 +25,7 @@ const executionNextTaskMigrationPath = "supabase/migrations/20261228140000_agent
 const terminalTransitionMigrationPath = "supabase/migrations/20261228150000_agent_execution_terminal_transitions.sql";
 const sessionPlanScopeMigrationPath = "supabase/migrations/20261228160000_agent_execution_plan_scope.sql";
 const executionTaskFileReadMigrationPath = "supabase/migrations/20261228170000_agent_execution_task_file_read.sql";
+const executionTaskResultContractMigrationPath = "supabase/migrations/20261228180000_agent_execution_task_result_contract.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -68,6 +69,7 @@ try {
   await sql.file(terminalTransitionMigrationPath);
   await sql.file(sessionPlanScopeMigrationPath);
   await sql.file(executionTaskFileReadMigrationPath);
+  await sql.file(executionTaskResultContractMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -1176,6 +1178,37 @@ const createdProjectEvents = await tx`
     if (!credentialPathRejected)
       throw new Error("The project-file read RPC accepted a credential-file path.");
 
+    let codeOutputOnTextTaskRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Wrong output mode.', $3::jsonb)",
+        [leaseSessionId, leaseTaskA, {
+          mode: "code",
+          files: [{ path: "src/not-a-code-task.ts", content: "export const mismatch = true;" }],
+        }],
+      ));
+    } catch (error) {
+      codeOutputOnTextTaskRejected = error instanceof Error
+        && error.message.includes("EXECUTION_SESSION_CODE_RESULT_REQUIRES_CODE_TASK");
+      if (!codeOutputOnTextTaskRejected) throw error;
+    }
+    if (!codeOutputOnTextTaskRejected)
+      throw new Error("A text task accepted a code-file result payload.");
+
+    let oversizedResultRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Oversized result.', $3::jsonb)",
+        [leaseSessionId, leaseTaskA, { content: "x".repeat(3 * 1024 * 1024 + 128) }],
+      ));
+    } catch (error) {
+      oversizedResultRejected = error instanceof Error
+        && error.message.includes("EXECUTION_SESSION_TASK_RESULT_TOO_LARGE");
+      if (!oversizedResultRejected) throw error;
+    }
+    if (!oversizedResultRejected)
+      throw new Error("The session result endpoint accepted a payload larger than its storage bound.");
+
     const submitted = await tx.unsafe(
       "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Session task result ready for review.', $3::jsonb)",
       [leaseSessionId, leaseTaskA, { deliverable: "review-packet" }],
@@ -1237,6 +1270,37 @@ const createdProjectEvents = await tx`
     if (codeLease.length !== 1 || codeLease[0]?.status !== "claimed"
         || codeLease[0]?.execution_session_id !== leaseSessionId)
       throw new Error("A code task could not be claimed inside its persisted execution session.");
+
+    let missingCodeFilesRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Missing code files.', $3::jsonb)",
+        [leaseSessionId, leaseTaskCode, { mode: "code" }],
+      ));
+    } catch (error) {
+      missingCodeFilesRejected = error instanceof Error
+        && error.message.includes("EXECUTION_SESSION_INVALID_CODE_TASK_RESULT");
+      if (!missingCodeFilesRejected) throw error;
+    }
+    if (!missingCodeFilesRejected)
+      throw new Error("A code task entered review without a bounded file proposal.");
+
+    let unsafeCodePathRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Unsafe code path.', $3::jsonb)",
+        [leaseSessionId, leaseTaskCode, {
+          mode: "code",
+          files: [{ path: "../unsafe.ts", content: "export const unsafe = true;" }],
+        }],
+      ));
+    } catch (error) {
+      unsafeCodePathRejected = error instanceof Error
+        && error.message.includes("EXECUTION_SESSION_INVALID_CODE_TASK_RESULT");
+      if (!unsafeCodePathRejected) throw error;
+    }
+    if (!unsafeCodePathRejected)
+      throw new Error("A code task accepted a path-traversal proposal.");
 
     const codeProposalOutput = {
       mode: "code",
