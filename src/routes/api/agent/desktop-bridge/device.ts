@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { validateDesktopBridgeScenePlan } from "@/lib/desktop-bridge-scene-plan";
 import { mapRobloxProjectSourceFile } from "@/lib/roblox-project-source";
 import { createRobloxPlaytestReview } from "@/lib/roblox-playtest-review";
+import { createRobloxRepairReviewPacket } from "@/lib/roblox-repair-review-packet";
 
 const MAX_PLAN_BYTES = 256 * 1024;
 const MAX_ROBLOX_LOG_BYTES = 24 * 1024;
@@ -243,6 +244,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           return Response.json({ error: "Current Roblox source revisions could not be checked for stack-trace references." }, { status: 503 });
         }
         const review = createRobloxPlaytestReview(parsed.data.entries, currentSourceFiles ?? []);
+        const repairPacket = createRobloxRepairReviewPacket(review, artifact.id);
         const reviewEncoded = JSON.stringify(review);
         const reviewBytes = Buffer.byteLength(reviewEncoded, "utf8");
         const reviewName = parsed.data.name.replace("Roblox Playtest Log", "Roblox Playtest Review");
@@ -268,13 +270,46 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path, reviewPath]);
           return Response.json({ error: "Roblox playtest review metadata could not be saved." }, { status: 503 });
         }
-        const { error: auditError } = await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({ user_id: auth.device.user_id, project_id: auth.device.project_id, device_id: auth.device.device_id, event_type: "artifact_uploaded", metadata: { artifact_id: artifact.id, review_artifact_id: reviewArtifact.id, asset_type: "roblox_playtest_log", review_asset_type: "roblox_playtest_review", entry_count: parsed.data.entries.length, error_count: review.error_count, warning_count: review.warning_count, bytes, review_bytes: reviewBytes } });
+        let repairPacketArtifact: { id: string; name: string; version: number; created_at: string } | null = null;
+        let repairPacketPath: string | null = null;
+        if (repairPacket.linked_diagnostic_count > 0) {
+          const packetName = parsed.data.name.replace("Roblox Playtest Log", "Roblox Repair Review Packet");
+          repairPacketPath = auth.device.user_id + "/" + auth.device.project_id + "/roblox-repair-review-packets/" + randomUUID() + ".json";
+          const packetEncoded = JSON.stringify(repairPacket);
+          const packetChecksum = createHash("sha256").update(packetEncoded, "utf8").digest("hex");
+          const { error: packetUploadError } = await auth.supabaseAdmin.storage.from("agent-project-artifacts").upload(repairPacketPath, Buffer.from(packetEncoded, "utf8"), { contentType: "application/json", cacheControl: "0", upsert: false });
+          if (packetUploadError) {
+            await auth.supabaseAdmin.from("agent_artifacts").delete().in("id", [artifact.id, reviewArtifact.id]).eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id);
+            await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path, reviewPath]);
+            return Response.json({ error: "Roblox repair review packet could not be stored." }, { status: 503 });
+          }
+          let packetArtifactError: { code?: string } | null = null;
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            const { data: latest, error: latestError } = await auth.supabaseAdmin.from("agent_artifacts").select("version").eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id).eq("name", packetName).order("version", { ascending: false }).limit(1).maybeSingle();
+            if (latestError) { packetArtifactError = latestError; break; }
+            const result = await auth.supabaseAdmin.from("agent_artifacts").insert({
+              user_id: auth.device.user_id, project_id: auth.device.project_id, name: packetName,
+              kind: "document", media_type: "application/json", storage_path: repairPacketPath,
+              version: (latest?.version ?? 0) + 1, checksum: packetChecksum, created_by: "system",
+              metadata: { asset_type: "roblox_repair_review_packet", schema_version: 1, source_log_artifact_id: artifact.id, source_review_artifact_id: reviewArtifact.id, linked_diagnostic_count: repairPacket.linked_diagnostic_count, proposed_code_changes: 0, requires_owner_approval: true },
+            }).select("id,name,version,created_at").single();
+            if (!result.error && result.data) { repairPacketArtifact = result.data; packetArtifactError = null; break; }
+            packetArtifactError = result.error;
+            if (result.error?.code !== "23505") break;
+          }
+          if (packetArtifactError || !repairPacketArtifact) {
+            await auth.supabaseAdmin.from("agent_artifacts").delete().in("id", [artifact.id, reviewArtifact.id]).eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id);
+            await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path, reviewPath, repairPacketPath]);
+            return Response.json({ error: "Roblox repair review packet metadata could not be saved." }, { status: 503 });
+          }
+        }
+        const { error: auditError } = await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({ user_id: auth.device.user_id, project_id: auth.device.project_id, device_id: auth.device.device_id, event_type: "artifact_uploaded", metadata: { artifact_id: artifact.id, review_artifact_id: reviewArtifact.id, repair_packet_artifact_id: repairPacketArtifact?.id ?? null, asset_type: "roblox_playtest_log", review_asset_type: "roblox_playtest_review", entry_count: parsed.data.entries.length, error_count: review.error_count, warning_count: review.warning_count, bytes, review_bytes: reviewBytes, repair_packet_diagnostic_count: repairPacket.linked_diagnostic_count } });
         if (auditError) {
-          await auth.supabaseAdmin.from("agent_artifacts").delete().in("id", [artifact.id, reviewArtifact.id]).eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id);
-          await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path, reviewPath]);
+          await auth.supabaseAdmin.from("agent_artifacts").delete().in("id", [artifact.id, reviewArtifact.id, ...(repairPacketArtifact ? [repairPacketArtifact.id] : [])]).eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id);
+          await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path, reviewPath, ...(repairPacketPath ? [repairPacketPath] : [])]);
           return Response.json({ error: "Roblox playtest upload could not be recorded safely." }, { status: 503 });
         }
-        return Response.json({ artifact, review: reviewArtifact, diagnostics: { errors: review.error_count, warnings: review.warning_count, count: review.diagnostics.length } }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        return Response.json({ artifact, review: reviewArtifact, repair_packet: repairPacketArtifact, diagnostics: { errors: review.error_count, warnings: review.warning_count, count: review.diagnostics.length, linked_source_locations: repairPacket.linked_diagnostic_count } }, { status: 201, headers: { "Cache-Control": "no-store" } });
       }
       if (!auth.device.scopes.includes("scene:write")) return Response.json({ error: "This device is not permitted to upload scene plans." }, { status: 403 });
       let plan;

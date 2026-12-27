@@ -203,3 +203,6 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 - [ ] Turn verified source references into a separate repair proposal artifact with an owner approval gate; no source writes or execution before approval.
 
 - [x] Surface the count of verified source locations on the triage artifact in the project workspace; open the private report for exact file IDs, versions and line numbers.
+
+- [x] Generate a private, versioned Roblox repair-review packet when diagnostics map to exact current source revisions; packet includes diagnostic context and exact file/version/line references, but no patch or source content.
+- [ ] Add owner-reviewed, model-assisted unified-diff proposals as separate immutable project-file revisions, with explicit accept/reject controls and no automatic execution.

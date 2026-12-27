@@ -1787,6 +1787,11 @@ function SharedWorkspace() {
                                     </p>
                                   )}
                                 </div>
+                                   {artifact.metadata?.["asset_type"] === "roblox_repair_review_packet" && (
+                                     <p className="mt-1 text-[10px] text-muted-foreground">
+                                       Repair review packet · {typeof artifact.metadata["linked_diagnostic_count"] === "number" ? artifact.metadata["linked_diagnostic_count"] : 0} verified references · no code changes proposed · owner approval required
+                                     </p>
+                                   )}
                                 {artifact.signed_url && artifact.kind === "image" ? (
                                   <a href={artifact.signed_url} target="_blank" rel="noreferrer"
                                     aria-label={`Open ${artifact.name} version ${artifact.version}`} className="block">

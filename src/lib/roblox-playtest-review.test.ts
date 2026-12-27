@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRobloxPlaytestReview } from "@/lib/roblox-playtest-review";
 import { resolveRobloxPlaytestSourceReference } from "@/lib/roblox-playtest-source-reference";
+import { createRobloxRepairReviewPacket } from "@/lib/roblox-repair-review-packet";
 
 describe("Roblox playtest review", () => {
   it("classifies common Studio errors with cautious investigation steps", () => {
@@ -65,6 +66,25 @@ describe("Roblox playtest review", () => {
     expect(report.diagnostics[0]?.source_reference?.line).toBe(2);
   });
 
+  it("creates a review-only repair packet with exact immutable source references", () => {
+    const report = createRobloxPlaytestReview([{ level: "error", message: "attempt to index nil\\nScript 'ServerScriptService.Obby', Line 2" }], [{ id: "file-9", path: "src/server/Obby.server.lua", content: "first\\nsecond", version: 9 }]);
+    const packet = createRobloxRepairReviewPacket(report, "log-artifact-1");
+    expect(packet.status).toBe("awaiting_owner_review");
+    expect(packet.source_log_artifact_id).toBe("log-artifact-1");
+    expect(packet.proposals[0]?.source?.file_id).toBe("file-9");
+    expect(packet.proposals[0]?.source?.version).toBe(9);
+    expect(packet.proposals[0]?.proposed_diff).toBeNull();
+    expect(packet.safety.source_modified).toBe(false);
+    expect(packet.safety.code_executed).toBe(false);
+    expect(packet.safety.requires_owner_approval).toBe(true);
+  });
+
+  it("does not create repair proposals for unlinked diagnostics", () => {
+    const report = createRobloxPlaytestReview([{ level: "error", message: "unknown runtime issue" }]);
+    const packet = createRobloxRepairReviewPacket(report, "log-artifact-2");
+    expect(packet.linked_diagnostic_count).toBe(0);
+    expect(packet.proposals).toEqual([]);
+  });
   it("bounds reports to the Studio capture limit", () => {
     const report = createRobloxPlaytestReview(
       Array.from({ length: 90 }, () => ({ level: "warning" as const, message: "warning" })),
