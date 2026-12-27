@@ -12,6 +12,11 @@ class BlenderAddonContractTests(unittest.TestCase):
         for token in ('"schema_version"', "MAX_OBJECTS=100", "MAX_FILE_BYTES=256*1024", "ALLOWED_PRIMITIVES", "validate_plan(plan)"):
             self.assertIn(token, SOURCE)
 
+    def test_partial_object_creation_is_rolled_back(self):
+        self.assertIn("before=set(bpy.data.objects)", SOURCE)
+        self.assertIn("for created in set(bpy.data.objects)-before:", SOURCE)
+        self.assertIn("bpy.data.objects.remove(created,do_unlink=True)", SOURCE)
+
     def test_source_compiles_without_importing_blender(self):
         compile(SOURCE, "lumquo_scene_builder.py", "exec")
 
