@@ -42,21 +42,30 @@ def validate_plan(p):
 def rgba(h):
     s=h.lstrip("#"); return tuple(int(s[i:i+2],16)/255 for i in (0,2,4))+(1.0,)
 def create_obj(x):
-    p=x["primitive"]
-    if p=="CUBE": bpy.ops.mesh.primitive_cube_add()
-    elif p=="UV_SPHERE": bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16)
-    elif p=="ICO_SPHERE": bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
-    elif p=="CYLINDER": bpy.ops.mesh.primitive_cylinder_add(vertices=32)
-    elif p=="CONE": bpy.ops.mesh.primitive_cone_add(vertices=32)
-    elif p=="PLANE": bpy.ops.mesh.primitive_plane_add()
-    o=bpy.context.object; o.name=x["name"]; o.location=x["location"]; o.rotation_euler=tuple(math.radians(v) for v in x["rotation_degrees"]); o.scale=x["scale"]
-    m=x["material"]
-    if m:
-        mat=bpy.data.materials.get(m["name"]) or bpy.data.materials.new(m["name"]); c=rgba(m["base_color"]); mat.diffuse_color=c; mat.use_nodes=True
-        bsdf=mat.node_tree.nodes.get("Principled BSDF")
-        if bsdf: bsdf.inputs["Base Color"].default_value=c; bsdf.inputs["Metallic"].default_value=m["metallic"]; bsdf.inputs["Roughness"].default_value=m["roughness"]
-        o.data.materials.append(mat)
-    return o
+    before=set(bpy.data.objects)
+    try:
+        p=x["primitive"]
+        if p=="CUBE": bpy.ops.mesh.primitive_cube_add()
+        elif p=="UV_SPHERE": bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16)
+        elif p=="ICO_SPHERE": bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
+        elif p=="CYLINDER": bpy.ops.mesh.primitive_cylinder_add(vertices=32)
+        elif p=="CONE": bpy.ops.mesh.primitive_cone_add(vertices=32)
+        elif p=="PLANE": bpy.ops.mesh.primitive_plane_add()
+        else: raise ValueError("Unsupported primitive")
+        o=bpy.context.object
+        if o is None or o in before: raise RuntimeError("Blender did not create a new mesh object")
+        o.name=x["name"]; o.location=x["location"]; o.rotation_euler=tuple(math.radians(v) for v in x["rotation_degrees"]); o.scale=x["scale"]
+        m=x["material"]
+        if m:
+            mat=bpy.data.materials.get(m["name"]) or bpy.data.materials.new(m["name"]); c=rgba(m["base_color"]); mat.diffuse_color=c; mat.use_nodes=True
+            bsdf=mat.node_tree.nodes.get("Principled BSDF")
+            if bsdf: bsdf.inputs["Base Color"].default_value=c; bsdf.inputs["Metallic"].default_value=m["metallic"]; bsdf.inputs["Roughness"].default_value=m["roughness"]
+            o.data.materials.append(mat)
+        return o
+    except Exception:
+        for created in set(bpy.data.objects)-before:
+            bpy.data.objects.remove(created,do_unlink=True)
+        raise
 class LUMQUO_PG_settings(PropertyGroup):
     plan_path:StringProperty(name="Scene plan",subtype="FILE_PATH")
 class LUMQUO_OT_build_scene(Operator):
