@@ -27,6 +27,10 @@ class CompanionContractTests(unittest.TestCase):
     def test_roblox_script_contract(self):
         valid = validate_roblox_script("Checkpoint", "Script", "ServerScriptService", "print('safe to review')")
         self.assertEqual(valid["name"], "Checkpoint")
+        mapped = validate_roblox_script("GameConfig", "ModuleScript", "ReplicatedStorage", "return {}", "src/shared/GameConfig.lua")
+        self.assertEqual(mapped["source_path"], "src/shared/GameConfig.lua")
+        with self.assertRaises(ValueError):
+            validate_roblox_script("Bad", "ModuleScript", "ReplicatedStorage", "return {}", "src/shared/../GameConfig.lua")
         with self.assertRaises(ValueError):
             validate_roblox_script("Bad", "LocalScript", "ServerScriptService", "print('x')")
         with self.assertRaises(ValueError):
