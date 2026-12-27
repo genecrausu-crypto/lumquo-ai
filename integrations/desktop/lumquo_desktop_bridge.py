@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Lumquo Desktop Bridge: bounded scene-plan folder sync for Blender."""
 from __future__ import annotations
-import argparse, getpass, json, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, getpass, json, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request, hmac, secrets, threading
 from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 MAX_PLAN_BYTES = 256 * 1024
@@ -114,12 +115,108 @@ def sync_once(base_url: str, root: Path, credential: str) -> tuple[int, int]:
         uploaded += 1
     return received, uploaded
 
+
+LOCAL_SERVICE = "Lumquo Desktop Bridge Local"
+
+def make_local_handler(base_url: str, credential: str, local_token: str):
+    endpoint = base_url + "/api/agent/desktop-bridge/device"
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "LumquoBridge/1"
+        def log_message(self, fmt, *args):
+            return
+        def _authorized(self):
+            host = self.headers.get("Host", "")
+            if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+                self.send_error(403); return False
+            origin = self.headers.get("Origin")
+            if origin and origin not in ("http://127.0.0.1", "http://localhost"):
+                self.send_error(403); return False
+            supplied = self.headers.get("X-Lumquo-Local-Token", "")
+            if not hmac.compare_digest(supplied, local_token):
+                self.send_error(401); return False
+            return True
+        def _json(self, status, value):
+            payload = json.dumps(value, separators=(",", ":"), allow_nan=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(payload)
+        def do_GET(self):
+            if self.path != "/v1/scene-plans":
+                self.send_error(404); return
+            if not self._authorized(): return
+            try:
+                listing = request_json(endpoint, credential, {"action":"list_scene_plans"})
+                plans = []
+                for item in listing.get("scene_plans", []):
+                    if not isinstance(item, dict) or not isinstance(item.get("download_url"), str):
+                        continue
+                    parsed = urllib.parse.urlparse(item["download_url"])
+                    if parsed.scheme != "https" or not parsed.netloc:
+                        continue
+                    with urllib.request.urlopen(urllib.request.Request(item["download_url"], headers={"Accept":"application/json"}), timeout=30) as response:
+                        raw = response.read(MAX_PLAN_BYTES + 1)
+                    if len(raw) > MAX_PLAN_BYTES: continue
+                    plan = validate_scene_plan(json.loads(raw.decode("utf-8")))
+                    plans.append({"id":item.get("id"),"name":item.get("name"),"version":item.get("version"),"plan":plan})
+                self._json(200, {"scene_plans":plans})
+            except Exception:
+                self._json(503, {"error":"Lumquo scene plans could not be retrieved."})
+        def do_POST(self):
+            if self.path != "/v1/scene-plans":
+                self.send_error(404); return
+            if not self._authorized(): return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 1 or length > MAX_PLAN_BYTES + 8192:
+                    self._json(413, {"error":"Request size is outside the allowed limit."}); return
+                raw = self.rfile.read(length)
+                body = json.loads(raw.decode("utf-8"))
+                if not isinstance(body, dict) or set(body) != {"name","plan"}:
+                    self._json(400, {"error":"Expected name and plan."}); return
+                name = body["name"]
+                if not isinstance(name, str) or not SAFE_NAME.fullmatch(name):
+                    self._json(400, {"error":"Invalid artifact name."}); return
+                plan = validate_scene_plan(body["plan"])
+                request_result = request_json(endpoint, credential, {"action":"upload_scene_plan","name":name,"plan":plan})
+                self._json(201, request_result)
+            except (ValueError, UnicodeError, json.JSONDecodeError):
+                self._json(400, {"error":"Invalid scene-plan JSON."})
+            except Exception:
+                self._json(503, {"error":"Lumquo scene plan upload failed."})
+    return Handler
+
+def serve_local(base_url: str, credential: str, port: int = 8765):
+    if not 1024 <= port <= 65535:
+        raise ValueError("Local bridge port must be between 1024 and 65535.")
+    token = secrets.token_urlsafe(32)
+    keyring_module().set_password(LOCAL_SERVICE, base_url, token)
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_local_handler(base_url, credential, token))
+    server.daemon_threads = True
+    print(f"Lumquo local bridge listening on 127.0.0.1:{port}")
+    print("Paste this local-only token into the Blender add-on preferences (shown once):")
+    print(token)
+    print("Keep this process running while Blender uses the live connection. Press Ctrl+C to stop.")
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.shutdown()
+        server.server_close()
+        keyring_module().delete_password(LOCAL_SERVICE, base_url)
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sync validated Blender scene plans with Lumquo.")
     parser.add_argument("--url", required=True, help="Lumquo HTTPS application URL")
     parser.add_argument("--folder", default=str(Path.home() / "LumquoBridge"))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("pair", help="Store a one-time credential in the OS credential store")
+    serve = commands.add_parser("serve", help="Start a localhost-only Blender connection")
+    serve.add_argument("--port", type=int, default=8765)
     sync = commands.add_parser("sync", help="Synchronize scene-plan folders")
     sync.add_argument("--watch", action="store_true")
     sync.add_argument("--interval", type=int, default=15)
