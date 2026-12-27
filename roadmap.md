@@ -1,11 +1,10 @@
 # Latest development verification
 
-- [x] Pre-change branch head `5ee1400bcda131c6542c8f0527df77eeb9fe4250` passed GitHub Quality run `52003307035` (#586): PostgreSQL 17 migration validation, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
-- [ ] No Vercel preview was found for that exact branch head; the READY preview for `f2f5e249cce264ccab6a72d0fe9594f673f2ab5a` is a different commit and must not be treated as verification of the branch head.
-- [ ] Latest execution-policy integration commit `087073ba6da4ff2ce890d0980a32ee3d76de4b9c` is awaiting its exact-SHA Vercel build and automated quality checks; no workflow run is currently reported for this commit.
-
-- [x] Exact development commit `ec82051e8fba62691134a87128c0f9e8eac97ca5` passed GitHub Quality checks run `51995640898`: PostgreSQL 17 migration validation, Supabase MCP Deno type-check, formatting, lint, Vitest, production build and strict application TypeScript.
-- [x] Vercel preview deployment `dpl_3rcVzMaRLUhp6t6Uk5cykskLQtAm` is READY for that exact commit.
+- [x] Latest branch head \`098e66869bf25901bc25a7e3a69daaf2b000c4f5\` passed GitHub Quality run \`52180123939\`: PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
+- [x] Exact-SHA Vercel Preview deployment \`dpl_BsxK7ubMnfqWAuSxnjvTMXMgiYkx\` is READY at \`https://lumquo-po5o20olb-genecrausu-3414.vercel.app\`; preview only, not production.
+- [x] Prior session-lease commit \`34baf4cb5c5fa19bd681fd40c9bbf90ab6ea0e5c\` passed the full Quality run \`52179491079\`.
+- [x] PostgreSQL integration tests verify session-bound claims, lease renewal/recovery, atomic cancellation cleanup, dependency-wave advancement, review gating and test checkpoints.
+- [x] Production schema, production aliases, paid workers and provider credentials remain untouched/disabled.
 - [ ] Authenticated browser end-to-end testing of the workspace, photo editing and media editor remains outstanding.
 
 # Current owner access request
@@ -116,6 +115,9 @@
 - [x] Use directed-cycle detection for dependency plans so a queued chain waiting on an active prerequisite is not falsely labelled as a cycle.
 - [x] Expose a read-only project execution preview through the authenticated MCP server, combining the saved execution mode, dependency waves and ChatGPT-only claim candidates without starting workers.
 - [x] Persist owner-scoped execution sessions and append-only session events; start sessions from dependency previews, enforce testing/approval checkpoint acknowledgements and support explicit cancellation without starting workers.
+- [x] Bind task leases to an approved execution session and its current dependency wave; enforce owner/project scope, lease renewal and expiry recovery, prevent legacy unscoped claim/result paths from bypassing session scope, and atomically release outstanding claims on cancellation.
+- [x] Persist the fixed task set approved at session start and advance to the next dependency-ready wave only after every task in the active wave is complete or cancelled.
+- [x] Automatically pause between waves for the selected testing/approval checkpoint mode, record wave/status history, and complete sessions only when their planned tasks are terminal.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
 - [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.
