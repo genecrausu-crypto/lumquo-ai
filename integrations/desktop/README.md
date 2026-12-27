@@ -32,8 +32,8 @@ Default folder: ~/LumquoBridge
 
 Ctrl+C stops syncing. Polling defaults to 15 seconds and cannot be configured below 5 seconds. The server re-checks credential expiry, revocation, project state and scopes on every request. Signed download URLs expire quickly and are fetched immediately.
 
-## Current limitations
+## Live Blender connection\n\nAfter pairing and storing the cloud credential, start the localhost-only broker:\n\n    python lumquo_desktop_bridge.py --url https://YOUR-LUMQUO-DOMAIN serve\n\nThe companion binds only to 127.0.0.1:8765, generates a separate random local token, and prints it once. In Blender, open Edit → Preferences → Add-ons → Lumquo Scene Builder and paste that token into the password field. Keep the companion process running. In the Lumquo sidebar, use **Pull Scene Plans from Lumquo** or **Send Selected to Lumquo**. Pull creates new collections and does not replace existing scene objects; push is limited to selected Lumquo-tagged primitives. The local API requires the token on every request, checks the Host header, rejects non-local origins, and accepts only bounded scene-plan JSON. Stop the companion with Ctrl+C; the local token is discarded.\n\n## Current limitations
 
-This is an initial folder-sync transport. The Blender add-on still imports a selected JSON file and exports selected Lumquo primitives to a JSON file. For now, move files through the sync folders and use those add-on controls; automatic in-Blender import/export and background operation are not yet connected. No .blend, FBX, GLB, custom mesh, UV, rig, animation or Roblox Studio transfer is implemented.
+The companion supports both folder sync and a localhost-only live scene-plan API for the Blender add-on. No .blend, FBX, GLB, custom mesh, UV, rig, animation or Roblox Studio transfer is implemented.
 
 Only use it with projects and Blender files you own or are authorized to edit. It does not publish projects or invoke paid services.

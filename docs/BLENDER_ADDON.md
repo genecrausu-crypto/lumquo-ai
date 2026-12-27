@@ -1,6 +1,6 @@
 # Lumquo Blender Scene Builder prototype
 
-This is an installable Blender add-on for a **manual, reviewed handoff**. It is not a live cloud connector and does not pair Blender with a Lumquo account.
+This is an installable Blender add-on for a **reviewed scene-plan handoff**. With the Lumquo Desktop Bridge companion running, it can pull and push validated scene-plan JSON over a token-authenticated localhost connection.
 
 ## Install
 
@@ -22,9 +22,9 @@ This is an installable Blender add-on for a **manual, reviewed handoff**. It is 
 3. Press **Export Selected to Lumquo**.
 4. Upload the resulting JSON into the matching Lumquo project as a project artifact. The JSON is a structured scene plan, not a .blend file or a custom mesh export.
 
-The export preserves the allowlisted primitive type, object names, world transforms (including parent transforms), and first material's base color, metallic and roughness values. Mirrored or zero world scales are rejected. Export is bounded to 100 objects and 256 KB, validated against schema version 1, and uses exclusive file creation so it cannot overwrite an existing file. It does not execute scripts or contact a network service.
+The export preserves the allowlisted primitive type, object names, world transforms (including parent transforms), and first material's base color, metallic and roughness values. Mirrored or zero world scales are rejected. Export is bounded to 100 objects and 256 KB, validated against schema version 1, and uses exclusive file creation so it cannot overwrite an existing file. It does not execute scripts or shell commands. Live scene-plan transfers use only the localhost companion API.
 
-## Scene plan format
+## Live connection\n\n1. Pair the desktop companion from Lumquo Integrations and store the one-time device credential with the companion's `pair` command.\n2. Start the companion with its `serve` command. It listens only on `127.0.0.1:8765` and prints a separate random local token.\n3. In Blender, open Edit → Preferences → Add-ons → Lumquo Scene Builder and paste the local token into the password field.\n4. In the Lumquo sidebar, use **Pull Scene Plans from Lumquo** to import reviewed plans into new collections, or **Send Selected to Lumquo** to upload selected Lumquo-created primitives. Both actions show a confirmation dialog.\n5. Keep the companion process running while using live actions. Stop it with Ctrl+C when finished; restart it to rotate the local token.\n\nThe local broker does not bind to a LAN interface, has no arbitrary command or filesystem API, checks a random token on each request, and only accepts the bounded scene-plan schema. The cloud device credential remains in the OS credential store and is never placed in Blender preferences. The separate local token is stored in Blender's user add-on preferences.\n\n## Scene plan format
 
 Schema version 1 contains a scene name and an array of objects. Allowed primitives: CUBE, UV_SPHERE, ICO_SPHERE, CYLINDER, CONE, PLANE. Each object supports location, rotation in degrees, scale and an optional hex-color material.
 
@@ -32,6 +32,6 @@ Limits: 100 objects, 256 KB, unique safe names, finite bounded transforms, posit
 
 ## Current capability and boundaries
 
-Lumquo can prepare a structured scene plan; the add-on can build simple Blender mesh blockouts and export selected Lumquo primitives back to a validated JSON plan. This provides a **manual two-way scene-plan handoff**, not a live synchronized connection.
+Lumquo can prepare structured scene plans; the add-on can build simple Blender mesh blockouts, pull plans from the paired project, and push selected Lumquo primitives back as validated JSON artifacts. This is a live two-way scene-plan connection, not a general-purpose Blender automation interface.
 
-Not implemented: account pairing, authenticated transport, automatic transfer, custom topology, modifiers, UVs, rigging, animation, rendering, .blend/.fbx/.glb transfer, Roblox Studio import, or end-to-end connector tests. Do not describe Blender as fully integrated until an authenticated bridge and real Blender runtime tests exist.
+Not implemented: custom topology, modifiers, UVs, rigging, animation, rendering, .blend/.fbx/.glb transfer, Roblox Studio import, automatic background sync, or end-to-end tests against a deployed non-production environment. Do not describe Blender as fully integrated until an authenticated bridge and real Blender runtime tests exist.

@@ -116,7 +116,7 @@ def sync_once(base_url: str, root: Path, credential: str) -> tuple[int, int]:
     return received, uploaded
 
 
-LOCAL_SERVICE = "Lumquo Desktop Bridge Local"
+LOCAL_SERVICE = "Lumquo Desktop Bridge Local"\nMAX_LOCAL_RESPONSE_BYTES = 512 * 1024
 
 def make_local_handler(base_url: str, credential: str, local_token: str):
     endpoint = base_url + "/api/agent/desktop-bridge/device"
@@ -162,7 +162,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                     if len(raw) > MAX_PLAN_BYTES: continue
                     plan = validate_scene_plan(json.loads(raw.decode("utf-8")))
                     plans.append({"id":item.get("id"),"name":item.get("name"),"version":item.get("version"),"plan":plan})
-                self._json(200, {"scene_plans":plans})
+                response = {"scene_plans": []}\n                for plan_item in plans:\n                    candidate = {"scene_plans": response["scene_plans"] + [plan_item]}\n                    if len(json.dumps(candidate, separators=(",", ":")).encode()) > MAX_LOCAL_RESPONSE_BYTES:\n                        break\n                    response["scene_plans"].append(plan_item)\n                self._json(200, response)
             except Exception:
                 self._json(503, {"error":"Lumquo scene plans could not be retrieved."})
         def do_POST(self):

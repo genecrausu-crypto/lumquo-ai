@@ -20,6 +20,48 @@ class CompanionContractTests(unittest.TestCase):
             validate_scene_plan({**PLAN, "objects": [{**PLAN["objects"][0], "primitive": "CUSTOM"}]})
         with self.assertRaises(ValueError):
             validate_scene_plan({**PLAN, "objects": [PLAN["objects"][0], PLAN["objects"][0]]})
+
+    def test_local_api_requires_loopback_token(self):
+        token = "local-secret-token-value-that-is-long-enough"
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_local_handler("https://example.com", "device-secret", token))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            connection.request("GET", "/v1/scene-plans", headers={"X-Lumquo-Local-Token": "wrong"})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 401)
+            response.read()
+            connection.close()
+            with patch("lumquo_desktop_bridge.request_json", return_value={"scene_plans": []}):
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                connection.request("GET", "/v1/scene-plans", headers={"X-Lumquo-Local-Token": token})
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.loads(response.read()), {"scene_plans": []})
+                connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_local_api_rejects_non_loopback_host_header(self):
+        token = "local-secret-token-value-that-is-long-enough"
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_local_handler("https://example.com", "device-secret", token))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            connection.request("GET", "/v1/scene-plans", headers={"Host": "attacker.example", "X-Lumquo-Local-Token": token})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+            connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
     def test_folder_layout_is_local_and_explicit(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
