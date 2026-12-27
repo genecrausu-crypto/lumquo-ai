@@ -197,6 +197,7 @@ try {
     const revokedAgain = await tx`SELECT public.revoke_desktop_bridge_device(${approvedDeviceId}::uuid) AS revoked`;
     if (revoked[0]?.revoked !== true || revokedAgain[0]?.revoked !== false)
       throw new Error("Desktop device revocation was not idempotent.");
+    await tx.unsafe("SET LOCAL ROLE service_role");
     const deviceState = await tx`
       SELECT status, revoked_at FROM public.desktop_bridge_devices WHERE id = ${approvedDeviceId}
     `;
