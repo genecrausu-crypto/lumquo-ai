@@ -65,7 +65,7 @@ export function buildProjectTaskWorkPacket(input: ProjectTaskWorkPacketInput) {
   const metadata = objectValue(input.project.metadata);
   const relatedById = new Map<string, Record<string, unknown>>();
   for (const task of input.relatedTasks) {
-    relatedById.set(String(task.id ?? ""), task);
+    relatedById.set(String(task["id"] ?? ""), task);
   }
   const summarizeLinks = (links: readonly Record<string, unknown>[], idField: string) =>
     rows(links, 30).map((link) => {
@@ -73,8 +73,8 @@ export function buildProjectTaskWorkPacket(input: ProjectTaskWorkPacketInput) {
       const related = relatedById.get(relatedId);
       return {
         task_id: relatedId,
-        title: textValue(related?.title, 200),
-        status: textValue(related?.status, 40),
+        title: textValue(related?.["title"], 200),
+        status: textValue(related?.["status"], 40),
       };
     });
 
@@ -84,18 +84,18 @@ export function buildProjectTaskWorkPacket(input: ProjectTaskWorkPacketInput) {
       title: textValue(input.project.title, 160),
       description: textValue(input.project.description, 8000),
       memory: {
-        style_guide: textValue(metadata.style_guide, 8000),
-        target_platform: textValue(metadata.target_platform, 200),
-        success_criteria: textValue(metadata.success_criteria, 4000),
-        constraints: textValue(metadata.constraints, 4000),
-        blueprint_id: textValue(metadata.blueprint_id, 80),
-        short_script: textValue(metadata.short_script, 12000),
-        short_visual_style: textValue(metadata.short_visual_style, 80),
-        execution_mode: textValue(metadata.execution_mode, 40),
+        style_guide: textValue(metadata["style_guide"], 8000),
+        target_platform: textValue(metadata["target_platform"], 200),
+        success_criteria: textValue(metadata["success_criteria"], 4000),
+        constraints: textValue(metadata["constraints"], 4000),
+        blueprint_id: textValue(metadata["blueprint_id"], 80),
+        short_script: textValue(metadata["short_script"], 12000),
+        short_visual_style: textValue(metadata["short_visual_style"], 80),
+        execution_mode: textValue(metadata["execution_mode"], 40),
       },
     },
     task: {
-      id: input.task.id,
+      id: input.task["id"],
       title: textValue(input.task.title, 200),
       description: textValue(input.task.description, 6000),
       status: input.task.status,
@@ -105,41 +105,41 @@ export function buildProjectTaskWorkPacket(input: ProjectTaskWorkPacketInput) {
       lease_expires_at: input.task.lease_expires_at,
     },
     requirements: rows(input.requirements, 30).map((item) => ({
-      title: textValue(item.title, 200),
-      description: textValue(item.description, 6000),
-      category: textValue(item.category, 40),
-      priority: textValue(item.priority, 20),
-      status: textValue(item.status, 30),
-      acceptance_criteria: Array.isArray(item.acceptance_criteria)
-        ? item.acceptance_criteria.filter((value): value is string => typeof value === "string").slice(0, 20).map((value) => value.slice(0, 1000))
+      title: textValue(item["title"], 200),
+      description: textValue(item["description"], 6000),
+      category: textValue(item["category"], 40),
+      priority: textValue(item["priority"], 20),
+      status: textValue(item["status"], 30),
+      acceptance_criteria: Array.isArray(item["acceptance_criteria"])
+        ? item["acceptance_criteria"].filter((value): value is string => typeof value === "string").slice(0, 20).map((value) => value.slice(0, 1000))
         : [],
     })),
     decisions: rows(input.decisions, 20).map((item) => ({
-      title: textValue(item.title, 200),
-      decision: textValue(item.decision, 6000),
-      rationale: textValue(item.rationale, 6000),
-      alternatives: Array.isArray(item.alternatives)
-        ? item.alternatives.filter((value): value is string => typeof value === "string").slice(0, 12).map((value) => value.slice(0, 1000))
+      title: textValue(item["title"], 200),
+      decision: textValue(item["decision"], 6000),
+      rationale: textValue(item["rationale"], 6000),
+      alternatives: Array.isArray(item["alternatives"])
+        ? item["alternatives"].filter((value): value is string => typeof value === "string").slice(0, 12).map((value) => value.slice(0, 1000))
         : [],
-      created_at: textValue(item.created_at, 40),
+      created_at: textValue(item["created_at"], 40),
     })),
     dependencies: {
       prerequisites: summarizeLinks(input.prerequisites, "depends_on_task_id"),
       downstream: summarizeLinks(input.downstream, "task_id"),
     },
     related_artifacts: rows(input.artifacts, 30).map((item) => ({
-      name: textValue(item.name, 240),
-      kind: textValue(item.kind, 30),
-      media_type: textValue(item.media_type, 160),
-      version: typeof item.version === "number" ? item.version : null,
-      checksum: textValue(item.checksum, 200),
-      created_by: textValue(item.created_by, 30),
-      created_at: textValue(item.created_at, 40),
+      name: textValue(item["name"], 240),
+      kind: textValue(item["kind"], 30),
+      media_type: textValue(item["media_type"], 160),
+      version: typeof item["version"] === "number" ? item["version"] : null,
+      checksum: textValue(item["checksum"], 200),
+      created_by: textValue(item["created_by"], 30),
+      created_at: textValue(item["created_at"], 40),
     })),
     current_project_files: rows(input.currentFiles, 50).map((item) => ({
-      path: textValue(item.path, 240),
-      version: typeof item.version === "number" ? item.version : null,
-      created_at: textValue(item.created_at, 40),
+      path: textValue(item["path"], 240),
+      version: typeof item["version"] === "number" ? item["version"] : null,
+      created_at: textValue(item["created_at"], 40),
     })),
     boundaries: [
       "This packet is read-only project context for an already-claimed task.",
