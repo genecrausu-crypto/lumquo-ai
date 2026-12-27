@@ -397,6 +397,12 @@ function SharedWorkspace() {
       : [],
     [currentExecutionSession, projectTasks],
   );
+  const currentSessionResolvedCount = currentSessionTasks.filter(
+    (task) => task.status === "completed" || task.status === "cancelled",
+  ).length;
+  const currentSessionProgress = currentSessionTasks.length > 0
+    ? Math.round((currentSessionResolvedCount / currentSessionTasks.length) * 100)
+    : 0;
   const currentSessionEvents = useMemo(
     () => currentExecutionSession
       ? executionSessionEvents.filter((event) => event.session_id === currentExecutionSession.id)
@@ -2103,9 +2109,20 @@ function SharedWorkspace() {
                         <p className="mt-1 text-[10px] text-muted-foreground">Session controls will appear after the execution-session migration is enabled on this deployment.</p>
                       ) : currentExecutionSession ? (
                         <>
-                          <p className="mt-1 text-[10px] text-muted-foreground">
-                            {sessionExecutionModeLabel} · {currentSessionTasks.filter((task) => task.status === "completed").length}/{currentExecutionSession.planned_task_ids.length} planned tasks complete
-                          </p>
+                          <div className="mt-2 flex items-center justify-between gap-3 text-[10px] text-muted-foreground">
+                            <span>{sessionExecutionModeLabel}</span>
+                            <span className="tabular-nums">{currentSessionResolvedCount}/{currentSessionTasks.length} tasks resolved</span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+                            role="progressbar" aria-label="Execution session progress"
+                            aria-valuemin={0} aria-valuemax={100} aria-valuenow={currentSessionProgress}>
+                            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${currentSessionProgress}%` }} />
+                          </div>
+                          {currentExecutionSession.checkpoint_summary && (
+                            <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+                              Last checkpoint note: {currentExecutionSession.checkpoint_summary}
+                            </p>
+                          )}
                           {currentExecutionSession.status === "paused_testing" && (
                             <p className="mt-2 text-[11px] text-muted-foreground">Testing checkpoint: run the milestone tests, then confirm the results before continuing.</p>
                           )}
