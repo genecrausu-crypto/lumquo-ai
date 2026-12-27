@@ -23,6 +23,7 @@ const executionTaskLeasesMigrationPath = "supabase/migrations/20261228120000_age
 const executionSessionProgressionMigrationPath = "supabase/migrations/20261228130000_agent_execution_session_progression.sql";
 const executionNextTaskMigrationPath = "supabase/migrations/20261228140000_agent_execution_next_task.sql";
 const terminalTransitionMigrationPath = "supabase/migrations/20261228150000_agent_execution_terminal_transitions.sql";
+const sessionPlanScopeMigrationPath = "supabase/migrations/20261228160000_agent_execution_plan_scope.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -64,6 +65,7 @@ try {
   await sql.file(executionSessionProgressionMigrationPath);
   await sql.file(executionNextTaskMigrationPath);
   await sql.file(terminalTransitionMigrationPath);
+  await sql.file(sessionPlanScopeMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -1193,7 +1195,7 @@ const createdProjectEvents = await tx`
     const waveTaskA = randomUUID();
     const waveTaskB = randomUUID();
     await tx.unsafe(
-      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Wave A task', 'chatgpt', 'queued'), ($4, $2, $3, 'Wave B task', 'chatgpt', 'queued')",
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Wave A task', 'chatgpt', 'queued'), ($4, $2, $3, 'Wave B task', 'chatgpt', 'blocked')",
       [waveTaskA, projectId, userId, waveTaskB],
     );
     await tx.unsafe(
@@ -1224,6 +1226,15 @@ const createdProjectEvents = await tx`
       throw new Error("A task awaiting owner review incorrectly advanced its execution wave.");
 
     await tx.unsafe("UPDATE public.agent_tasks SET status = 'completed' WHERE id = $1", [waveTaskA]);
+    const waitingOnBlockedTask = await tx.unsafe(
+      "SELECT status, current_wave FROM public.agent_execution_sessions WHERE id = $1",
+      [progressionSessionId],
+    );
+    if (waitingOnBlockedTask[0]?.status !== "running"
+        || waitingOnBlockedTask[0]?.current_wave?.[0] !== waveTaskA)
+      throw new Error("The session did not remain open while its next planned task was blocked.");
+
+    await tx.unsafe("UPDATE public.agent_tasks SET status = 'queued' WHERE id = $1", [waveTaskB]);
     const nextWavePause = await tx.unsafe(
       "SELECT status, checkpoint, current_wave FROM public.agent_execution_sessions WHERE id = $1",
       [progressionSessionId],
@@ -1231,7 +1242,7 @@ const createdProjectEvents = await tx`
     if (nextWavePause[0]?.status !== "paused_testing"
         || nextWavePause[0]?.checkpoint !== "milestone"
         || nextWavePause[0]?.current_wave?.[0] !== waveTaskB)
-      throw new Error("Completing the first wave did not advance to the dependent task and pause for testing.");
+      throw new Error("Re-queuing an unblocked planned task did not advance to it and pause for testing.");
 
     const progressionResume = await tx.unsafe(
       "SELECT * FROM public.resume_agent_execution_session($1::uuid, true, true, 'First wave passed its owner test checkpoint.')",
@@ -1259,9 +1270,11 @@ const createdProjectEvents = await tx`
     const nextTaskHigh = randomUUID();
     const nextTaskLow = randomUUID();
     const nextTaskOtherAssignee = randomUUID();
+    const nextTaskFutureChatGPT = randomUUID();
+    const nextTaskFutureLumquo = randomUUID();
     await tx.unsafe(
-      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, priority) VALUES ($1, $2, $3, 'Next task high', 'chatgpt', 'queued', 5), ($4, $2, $3, 'Next task low', 'chatgpt', 'queued', 2), ($5, $2, $3, 'Lumquo-only task', 'lumquo', 'queued', 4)",
-      [nextTaskHigh, projectId, userId, nextTaskLow, nextTaskOtherAssignee],
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, priority) VALUES ($1, $2, $3, 'Next task high', 'chatgpt', 'queued', 5), ($4, $2, $3, 'Next task low', 'chatgpt', 'queued', 2), ($5, $2, $3, 'Lumquo-only current task', 'lumquo', 'queued', 4), ($6, $2, $3, 'Future ChatGPT task', 'chatgpt', 'queued', 3), ($7, $2, $3, 'Future Lumquo task', 'lumquo', 'queued', 3)",
+      [nextTaskHigh, projectId, userId, nextTaskLow, nextTaskOtherAssignee, nextTaskFutureChatGPT, nextTaskFutureLumquo],
     );
     const nextTaskStart = await tx.unsafe(
       "SELECT * FROM public.start_agent_execution_session($1::uuid, 'routine', $2::jsonb, true)",
@@ -1273,12 +1286,22 @@ const createdProjectEvents = await tx`
           { id: nextTaskLow, title: "Next task low", status: "queued", assigned_to: "chatgpt", priority: 2 },
           { id: nextTaskOtherAssignee, title: "Lumquo-only task", status: "queued", assigned_to: "lumquo", priority: 4 },
         ],
-        plannedTaskIds: [nextTaskHigh, nextTaskLow, nextTaskOtherAssignee],
+        plannedTaskIds: [nextTaskHigh, nextTaskLow, nextTaskOtherAssignee, nextTaskFutureChatGPT, nextTaskFutureLumquo],
       }],
     );
     const nextTaskSessionId = nextTaskStart[0]?.id;
     if (nextTaskStart[0]?.status !== "running" || nextTaskStart[0]?.current_wave?.length !== 3)
       throw new Error("The task-picker execution session did not persist its complete current wave.");
+    const legacyFutureChatGPTClaim = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_task($1::uuid, 90)",
+      [nextTaskFutureChatGPT],
+    );
+    const legacyFutureLumquoClaim = await tx.unsafe(
+      "SELECT * FROM public.claim_lumquo_agent_task($1::uuid, 90)",
+      [nextTaskFutureLumquo],
+    );
+    if (legacyFutureChatGPTClaim.length !== 0 || legacyFutureLumquoClaim.length !== 0)
+      throw new Error("Legacy unscoped claim tools bypassed the approved session's future task plan.");
 
     const firstAutomaticClaim = await tx.unsafe(
       "SELECT * FROM public.claim_next_agent_execution_task($1::uuid, 90)",
