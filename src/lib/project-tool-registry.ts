@@ -271,8 +271,8 @@ export function evaluateProjectTool(
 
   if (!tool.taskModes.includes(context.outputMode)) return block("not_applicable");
   if (context.sessionStatus !== "running") return block("session_not_running");
-  if (tool.status === "disabled" || tool.runPolicy === "disabled") return block("disabled");
   if (tool.status === "not_connected") return block("not_connected");
+  if (tool.status === "disabled" || tool.runPolicy === "disabled") return block("disabled");
   if (tool.permission === "owner_approval" || tool.runPolicy === "owner_approval") return block("owner_approval_required");
   if (tool.runPolicy === "owner_initiated") return block("owner_initiated_only");
   if (tool.status === "limited") return block("limited");

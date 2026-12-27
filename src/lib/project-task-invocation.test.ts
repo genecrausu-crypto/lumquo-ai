@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSessionTaskInvocation } from "./project-task-invocation";
-import { buildProjectToolPlan, PROJECT_TOOL_REGISTRY } from "./project-tool-registry";
+import { buildProjectToolPlan, evaluateProjectTool, PROJECT_TOOL_REGISTRY } from "./project-tool-registry";
 
 const session = {
   id: "session-1",
@@ -165,8 +165,12 @@ describe("permission-aware project tool registry", () => {
       status: "available" as const,
       runPolicy: "session_scoped" as const,
     };
-    expect(buildProjectToolPlan(context).selected_tools.map((tool) => tool.id))
-      .not.toContain(approvalMisconfigured.id);
+    expect(evaluateProjectTool(approvalMisconfigured, context)).toMatchObject({
+      id: approvalMisconfigured.id,
+      eligible: false,
+      reason: "owner_approval_required",
+      operations: [],
+    });
     for (const tool of PROJECT_TOOL_REGISTRY) {
       expect(tool.maxConcurrency).toBeGreaterThan(0);
       expect(tool.boundary.length).toBeGreaterThan(10);
