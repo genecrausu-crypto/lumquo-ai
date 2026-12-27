@@ -59,8 +59,10 @@ BEGIN
 
   IF task_row.input->>'output_mode' = 'code' THEN
     IF p_output->>'mode' IS DISTINCT FROM 'code'
-       OR jsonb_typeof(p_output->'files') IS DISTINCT FROM 'array'
-       OR jsonb_array_length(p_output->'files') NOT BETWEEN 1 AND 20 THEN
+       OR jsonb_typeof(p_output->'files') IS DISTINCT FROM 'array' THEN
+      RAISE EXCEPTION 'EXECUTION_SESSION_INVALID_CODE_TASK_RESULT';
+    END IF;
+    IF jsonb_array_length(p_output->'files') NOT BETWEEN 1 AND 20 THEN
       RAISE EXCEPTION 'EXECUTION_SESSION_INVALID_CODE_TASK_RESULT';
     END IF;
 
