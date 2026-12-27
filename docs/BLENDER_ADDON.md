@@ -22,7 +22,7 @@ This is an installable Blender add-on for a **manual, reviewed handoff**. It is 
 3. Press **Export Selected to Lumquo**.
 4. Upload the resulting JSON into the matching Lumquo project as a project artifact. The JSON is a structured scene plan, not a .blend file or a custom mesh export.
 
-The export preserves the allowlisted primitive type, object names, transforms, and first material's base color, metallic and roughness values. It is bounded to 100 objects and 256 KB, validated against schema version 1, and does not execute scripts or contact a network service.
+The export preserves the allowlisted primitive type, object names, world transforms (including parent transforms), and first material's base color, metallic and roughness values. Mirrored or zero world scales are rejected. Export is bounded to 100 objects and 256 KB, validated against schema version 1, and uses exclusive file creation so it cannot overwrite an existing file. It does not execute scripts or contact a network service.
 
 ## Scene plan format
 
