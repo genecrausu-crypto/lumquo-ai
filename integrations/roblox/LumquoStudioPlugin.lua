@@ -222,6 +222,11 @@ local function sanitizeLogMessage(message: string): string
   cleaned = string.gsub(cleaned, "[Bb]earer%s+[%w_%-%.]+", "Bearer [REDACTED]")
   cleaned = string.gsub(cleaned, "([Tt][Oo][Kk][Ee][Nn]%s*[:=]%s*)[^%s,;]+", "%1[REDACTED]")
   cleaned = string.gsub(cleaned, "([Ss][Ee][Cc][Rr][Ee][Tt]%s*[:=]%s*)[^%s,;]+", "%1[REDACTED]")
+  cleaned = string.gsub(cleaned, "sk%-[%w_%-]+", "[REDACTED_API_KEY]")
+  cleaned = string.gsub(cleaned, "gh[pousr]_[%w]+", "[REDACTED_GITHUB_TOKEN]")
+  cleaned = string.gsub(cleaned, "github_pat_[%w_]+", "[REDACTED_GITHUB_TOKEN]")
+  cleaned = string.gsub(cleaned, "sb_secret_[%w_%-]+", "[REDACTED_SUPABASE_KEY]")
+  cleaned = string.gsub(cleaned, "eyJ[%w_%-]+%.[%w_%-]+%.[%w_%-]+", "[REDACTED_JWT]")
   if #cleaned > MAX_LOG_MESSAGE then cleaned = string.sub(cleaned, 1, MAX_LOG_MESSAGE) .. "…" end
   return cleaned
 end
@@ -232,10 +237,17 @@ local function startErrorCapture()
   stopErrorCapture(); capturedLogs = {}; capturedBytes = 0
   captureConnection = LogService.MessageOut:Connect(function(message, messageType)
     local level = messageType == Enum.MessageType.MessageError and "error" or messageType == Enum.MessageType.MessageWarning and "warning" or nil
-    if not level or #capturedLogs >= MAX_LOG_ENTRIES then return end
+    if not level then return end
+    if #capturedLogs >= MAX_LOG_ENTRIES then
+      stopErrorCapture(); status.Text = "Capture limit reached (80 entries). Stop and upload or clear the captured log."
+      return
+    end
     local cleaned = sanitizeLogMessage(tostring(message))
     local size = #cleaned + #level + 32
-    if capturedBytes + size > MAX_LOG_BYTES then return end
+    if capturedBytes + size > MAX_LOG_BYTES then
+      stopErrorCapture(); status.Text = "Capture size limit reached (24 KB). Stop and upload or clear the captured log."
+      return
+    end
     table.insert(capturedLogs, { level = level, message = cleaned }); capturedBytes += size
   end)
   status.Text = "Capturing new Studio errors and warnings only. Stop capture before upload."
@@ -414,6 +426,11 @@ local uploadLogsButton = button("Upload captured playtest log", 10, function()
   if ok then status.Text = "Uploaded " .. tostring(#capturedLogs) .. " redacted log entries."; capturedLogs = {}; capturedBytes = 0
   else status.Text = tostring(result) end
 end)
+local clearLogsButton = button("Clear captured playtest log", 11, function()
+  stopErrorCapture(); capturedLogs = {}; capturedBytes = 0
+  status.Text = "Captured playtest log cleared locally."
+end)
+
 label("Safety: imports are placed in a 'Lumquo Review' folder. Script and LocalScript copies remain Disabled. Nothing is run or published. Log capture is opt-in and records only new errors/warnings until stopped.", 66, 8)
 
 toggleButton.Click:Connect(function()
@@ -421,5 +438,6 @@ toggleButton.Click:Connect(function()
 end)
 
 widget:BindToClose(function()
-	widget.Enabled = false
+  stopErrorCapture()
+  widget.Enabled = false
 end)

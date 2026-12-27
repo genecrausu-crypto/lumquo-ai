@@ -82,7 +82,7 @@ The Studio plugin at `integrations/roblox/LumquoStudioPlugin.lua` lists reviewed
 - [ ] Real Blender runtime test and end-to-end test against a non-production environment.
 - [x] First Roblox source-transfer layer: artifact-scoped cloud API, 64 KB Luau validation, checksummed companion transfer, and a Studio plugin that imports scripts disabled for review.
 - [ ] Expand beyond primitive Blender scene plans to game-ready meshes, materials, UVs, rigs, animation and supported interchange formats.
-- [x] Add opt-in Studio Output error/warning capture with bounded session size, basic secret redaction, explicit stop/upload, artifact:write enforcement and private versioned log artifacts.
+- [x] Add opt-in Studio Output error/warning capture with bounded session size, API-key/JWT pattern redaction, explicit stop/upload/clear, artifact:write enforcement and private versioned log artifacts.
 - [ ] Run real Roblox Studio playtests and validate Output capture against a non-production place; add bounded repair/retest loops and explicit publish approval.
 
 No migration should be applied to production and no paid execution service is required for this work.

@@ -10,7 +10,8 @@ This is the first permission-scoped Studio connector. It transfers reviewed Luau
 - Current accepted Luau files from a Lumquo Roblox scaffold preserve their Rojo service/folder mapping (shared → ReplicatedStorage/Shared, server → ServerScriptService, client → StarterPlayerScripts). Uploaded standalone artifacts are placed in a Lumquo Review folder under their declared service.
 - Imported Script and LocalScript instances are always created with Disabled = true. ModuleScript instances are inert until another script explicitly requires them.
 - Upload exactly one selected Script, LocalScript, or ModuleScript at a time as a new immutable project artifact.
-- Optionally capture new Studio errors and warnings, stop capture, then explicitly upload the bounded/redacted log as a private versioned project artifact.
+- Optionally capture new Studio errors and warnings, stop capture, then explicitly upload the bounded/redacted log as a private versioned project artifact. Capture has a clear action and stops automatically if its entry or byte cap is reached.
+- To collect a playtest log, start capture, manually start/stop Play or Test in Studio, stop capture, inspect the count/status, then choose whether to upload. Lumquo does not start the playtest.
 
 Supported destinations and class restrictions:
 
@@ -38,6 +39,6 @@ Source is limited to 64 KB per script. No arbitrary filesystem paths, shell comm
 - The Studio plugin talks only to http://127.0.0.1:8765; the companion validates the local token, Host header, request size, script class, destination and source.
 - Cloud requests are HTTPS, project-scoped, scope-checked on every request, checksummed and audited.
 - A local token is required for every plugin request. Keep the companion process running only while Studio needs it; stopping the process invalidates the current local token.
-- The plugin does not automatically execute imported scripts. The user must inspect and manually enable approved Script/LocalScript code.
-- This is not yet a full Roblox Studio automation loop. It does not create full place hierarchies, import Blender meshes, run playtests, read Output errors, repair projects autonomously, or publish.
+- The plugin does not automatically execute imported scripts. The user must inspect and manually enable approved Script/LocalScript code. Playtesting is manually started by the developer in Studio; the plugin only observes new Output error/warning messages while capture is active.
+- This is not yet a full Roblox Studio automation loop. It does not create full place hierarchies, import Blender meshes, initiate playtests, repair projects autonomously, or publish. Output capture is opt-in and limited to new errors/warnings during the capture session.
 - Roblox Studio runtime compatibility and end-to-end transfer still require a real Studio test on a paired non-production project. CI currently checks the Python companion contract and source-level plugin safety markers, not Studio's runtime.
