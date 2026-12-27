@@ -40,7 +40,7 @@ def validate_scene_plan(data: Any) -> dict[str, Any]:
         names.add(name)
     return data
 
-def validate_roblox_script(name: Any, script_class: Any, target_service: Any, source: Any) -> dict[str, str]:
+def validate_roblox_script(name: Any, script_class: Any, target_service: Any, source: Any, source_path: Any = None) -> dict[str, Any]:
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9 _.-]{1,80}", name):
         raise ValueError("Invalid Roblox script name.")
     if script_class not in ("Script", "LocalScript", "ModuleScript"):
@@ -58,7 +58,23 @@ def validate_roblox_script(name: Any, script_class: Any, target_service: Any, so
         raise ValueError("Roblox script source must be non-empty UTF-8 text without NUL bytes.")
     if len(source.encode("utf-8")) > MAX_ROBLOX_SCRIPT_BYTES:
         raise ValueError("Roblox script source exceeds 64 KB.")
-    return {"name": name, "script_class": script_class, "target_service": target_service, "source": source}
+    result = {"name": name, "script_class": script_class, "target_service": target_service, "source": source}
+    if source_path is not None:
+        match = re.fullmatch(r"src/(server|client|shared)/([A-Za-z0-9_./-]+\\.lua)", source_path) if isinstance(source_path, str) else None
+        if not match:
+            raise ValueError("Invalid Roblox project source path.")
+        root, relative = match.groups()
+        if any(part in ("", ".", "..") for part in relative.split("/")):
+            raise ValueError("Unsafe Roblox project source path.")
+        expected = {
+            "server": ("Script", "ServerScriptService"),
+            "client": ("LocalScript", "StarterPlayerScripts"),
+            "shared": ("ModuleScript", "ReplicatedStorage"),
+        }[root]
+        if (script_class, target_service) != expected:
+            raise ValueError("Roblox project source path does not match its script class and destination.")
+        result["source_path"] = source_path
+    return result
 
 
 def keyring_module():
@@ -200,7 +216,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                             continue
                         verify_plan_checksum(raw, item.get("checksum"))
                         source = raw.decode("utf-8")
-                        script = validate_roblox_script(item.get("name"), item.get("script_class"), item.get("target_service"), source)
+                        script = validate_roblox_script(item.get("name"), item.get("script_class"), item.get("target_service"), source, item.get("source_path"))
                         script.update({"id": item.get("id"), "version": item.get("version")})
                         candidate = {"scripts": response["scripts"] + [script]}
                         if len(json.dumps(candidate, separators=(",", ":")).encode()) > MAX_LOCAL_RESPONSE_BYTES:
