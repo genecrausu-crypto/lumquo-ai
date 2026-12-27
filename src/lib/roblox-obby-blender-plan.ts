@@ -69,7 +69,7 @@ export function createRobloxObbyBlenderScenePlan(input: {
 
   input.checkpoints.forEach((position, index) => {
     addPad(
-      index === 0 ? "Start Platform" : "Checkpoint " + index,
+      index === 0 ? "Start Platform" : "Checkpoint " + (index + 1),
       position,
       index === 0 ? "#46AA5F" : "#468CE6",
       PLATFORM_SCALE,

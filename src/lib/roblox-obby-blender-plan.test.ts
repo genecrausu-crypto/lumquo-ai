@@ -14,7 +14,7 @@ describe("Roblox obby Blender scene plan", () => {
     const plan = createRobloxObbyBlenderScenePlan({ checkpoints, finishPosition });
     expect(plan.schema_version).toBe(1);
     expect(plan.name).toBe("Lumquo Roblox Obby Blockout");
-    expect(plan.objects).toHaveLength(11);
+    expect(plan.objects).toHaveLength(13);
     expect(plan.objects[0]?.name).toBe("Start Platform");
     expect(plan.objects[0]?.location).toEqual([0, 0, 4]);
     expect(plan.objects[0]?.scale).toEqual([9, 9, 1]);
