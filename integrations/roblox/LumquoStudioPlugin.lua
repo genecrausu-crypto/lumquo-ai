@@ -179,7 +179,7 @@ local function validateScript(item: any)
 		if type(item.source_path) ~= "string" then
 			error("Invalid project source path.")
 		end
-		if #item.source_path > 240 or string.find(item.source_path, "\\\\", 1, true)
+		if #item.source_path > 240 or string.find(item.source_path, "\\", 1, true)
 			or string.find(item.source_path, "//", 1, true) then
 			error("Project source path is too long or contains an unsafe separator.")
 		end
