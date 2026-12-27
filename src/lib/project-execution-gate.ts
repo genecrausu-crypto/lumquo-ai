@@ -22,6 +22,17 @@ export type ProjectExecutionGateResult = {
  * publishing, sensitive, or other external actions.
  */
 export function evaluateProjectExecutionGate(input: ProjectExecutionGateInput): ProjectExecutionGateResult {
+  const validModes: readonly string[] = ["autonomous", "test_checkpoints", "approval_checkpoints"];
+  const validCheckpoints: readonly string[] = ["routine", "milestone"];
+  const validRisks: readonly string[] = ["routine", "paid", "destructive", "external", "publish", "sensitive"];
+  if (!validModes.includes(input.mode) || !validCheckpoints.includes(input.checkpoint)
+    || (input.risk !== undefined && !validRisks.includes(input.risk))) {
+    return {
+      decision: "pause_for_approval",
+      reason: "The execution policy received an unknown mode, checkpoint or risk classification; owner approval is required by default.",
+      requiresExplicitApproval: true,
+    };
+  }
   const risk = input.risk ?? "routine";
   if (risk !== "routine") {
     return {

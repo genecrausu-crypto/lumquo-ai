@@ -22,6 +22,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ensureThread } from "@/lib/chat-history";
 import { createVideo } from "@/lib/videos.functions";
 import { PROJECT_EXECUTION_MODES, type ProjectExecutionMode } from "@/lib/project-execution-mode";
+import { evaluateProjectExecutionGate } from "@/lib/project-execution-gate";
 
 type Project = {
   id: string;
@@ -369,6 +370,11 @@ function SharedWorkspace() {
     () => buildProjectExecutionPlan(projectTasks, projectDependencies),
     [projectTasks, projectDependencies],
   );
+  const effectiveExecutionMode = selectedProject?.metadata?.execution_mode ?? "approval_checkpoints";
+  const executionModeLabel = PROJECT_EXECUTION_MODES.find((mode) => mode.id === effectiveExecutionMode)?.label ?? "Pause for my approval";
+  const routineGate = evaluateProjectExecutionGate({ mode: effectiveExecutionMode, checkpoint: "routine" });
+  const milestoneGate = evaluateProjectExecutionGate({ mode: effectiveExecutionMode, checkpoint: "milestone" });
+  const paidActionGate = evaluateProjectExecutionGate({ mode: effectiveExecutionMode, checkpoint: "routine", risk: "paid" });
 
   useEffect(() => {
     const nextProjectId = selectedProject?.id ?? "";
@@ -1954,6 +1960,16 @@ function SharedWorkspace() {
                       {executionPlan.readyWaves[0]?.length ? (
                         <p className="mt-1 text-[11px] text-muted-foreground">Next eligible: {executionPlan.readyWaves[0].map((task) => task.title).join(" · ")}</p>
                       ) : <p className="mt-1 text-[11px] text-muted-foreground">No queued tasks are currently eligible to start.</p>}
+                      <div className="mt-2 border-t border-border pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Execution policy · {executionModeLabel}</span>
+                          <span className="text-[10px] text-muted-foreground">Preview only</span>
+                        </div>
+                        <p className="mt-1 text-[10px] text-muted-foreground">Routine work: {routineGate.decision === "continue" ? "continues" : "pauses for approval"}.</p>
+                        <p className="text-[10px] text-muted-foreground">Major milestone: {milestoneGate.decision === "continue" ? "continues" : milestoneGate.decision === "pause_for_testing" ? "pauses for your testing" : "waits for your approval"}.</p>
+                        <p className="text-[10px] text-muted-foreground">Paid actions: always require separate approval.</p>
+                        {paidActionGate.requiresExplicitApproval && <p className="text-[10px] text-muted-foreground">External, destructive, publishing and sensitive actions are also approval-gated.</p>}
+                      </div>
                       <p className="mt-1 text-[10px] text-muted-foreground">Planning only. No worker is started and no task is claimed.</p>
                     </div>
                   )}

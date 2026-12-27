@@ -152,13 +152,29 @@ export function buildProjectExecutionPlan<T extends ProjectTaskLike>(
     else plan.waiting.push(task);
   }
 
-  // A cycle exists when unresolved queued tasks still depend on one another
-  // after all ready waves have been removed.
+  // Detect an actual directed cycle among unresolved queued tasks. A simple
+  // edge check would incorrectly label a chain ending at an active prerequisite
+  // as a cycle, so use a three-colour depth-first traversal instead.
   const unresolvedIds = new Set(plan.waiting.map((task) => task.id));
-  plan.hasCycle = [...unresolvedIds].some((id) =>
-    dependencies.some((dependency) =>
-      dependency.task_id === id && unresolvedIds.has(dependency.depends_on_task_id),
-    ),
-  );
+  const dependencyIdsByTask = new Map<string, string[]>();
+  for (const dependency of dependencies) {
+    if (!unresolvedIds.has(dependency.task_id) || !unresolvedIds.has(dependency.depends_on_task_id)) continue;
+    const adjacent = dependencyIdsByTask.get(dependency.task_id) ?? [];
+    adjacent.push(dependency.depends_on_task_id);
+    dependencyIdsByTask.set(dependency.task_id, adjacent);
+  }
+  const visitState = new Map<string, "visiting" | "visited">();
+  const visit = (id: string): boolean => {
+    const state = visitState.get(id);
+    if (state === "visiting") return true;
+    if (state === "visited") return false;
+    visitState.set(id, "visiting");
+    for (const prerequisiteId of dependencyIdsByTask.get(id) ?? []) {
+      if (visit(prerequisiteId)) return true;
+    }
+    visitState.set(id, "visited");
+    return false;
+  };
+  plan.hasCycle = [...unresolvedIds].some((id) => visit(id));
   return plan;
 }

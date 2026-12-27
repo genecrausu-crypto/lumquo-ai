@@ -78,4 +78,22 @@ describe("project execution plan", () => {
     expect(plan.waiting).toHaveLength(2);
     expect(plan.hasCycle).toBe(true);
   });
+
+  it("does not mistake a queued chain ending at an active prerequisite for a cycle", async () => {
+    const { buildProjectExecutionPlan } = await import("@/lib/project-task-readiness");
+    const tasks = [task("active", "in_progress"), task("middle"), task("leaf")];
+    const plan = buildProjectExecutionPlan(tasks, [dependency("middle", "active"), dependency("leaf", "middle")]);
+    expect(plan.readyWaves).toEqual([]);
+    expect(plan.waiting.map((item) => item.id)).toEqual(["middle", "leaf"]);
+    expect(plan.hasCycle).toBe(false);
+  });
+
+  it("detects a cycle even when unrelated tasks are also waiting", async () => {
+    const { buildProjectExecutionPlan } = await import("@/lib/project-task-readiness");
+    const tasks = [task("a"), task("b"), task("unrelated"), task("active", "in_progress")];
+    const plan = buildProjectExecutionPlan(tasks, [
+      dependency("a", "b"), dependency("b", "a"), dependency("unrelated", "active"),
+    ]);
+    expect(plan.hasCycle).toBe(true);
+  });
 });

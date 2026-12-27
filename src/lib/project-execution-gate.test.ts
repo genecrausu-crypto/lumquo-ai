@@ -32,4 +32,14 @@ describe("project execution gate", () => {
     expect(evaluateProjectExecutionGate({ mode: "test_checkpoints", checkpoint: "routine" }).decision).toBe("continue");
     expect(evaluateProjectExecutionGate({ mode: "approval_checkpoints", checkpoint: "routine" }).decision).toBe("continue");
   });
+
+  it("fails closed when runtime policy inputs are unknown", () => {
+    const unknownMode = evaluateProjectExecutionGate({ mode: "unexpected" as never, checkpoint: "routine" });
+    const unknownCheckpoint = evaluateProjectExecutionGate({ mode: "autonomous", checkpoint: "unexpected" as never });
+    const unknownRisk = evaluateProjectExecutionGate({ mode: "autonomous", checkpoint: "routine", risk: "unclassified" as never });
+    for (const result of [unknownMode, unknownCheckpoint, unknownRisk]) {
+      expect(result.decision).toBe("pause_for_approval");
+      expect(result.requiresExplicitApproval).toBe(true);
+    }
+  });
 });
