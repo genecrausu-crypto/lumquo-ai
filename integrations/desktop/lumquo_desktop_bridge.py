@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 MAX_PLAN_BYTES = 256 * 1024
+MAX_ROBLOX_SCRIPT_BYTES = 64 * 1024
 SERVICE = "Lumquo Desktop Bridge"
 SAFE_NAME = re.compile(r"^[A-Za-z0-9 _.-]{1,240}$")
 
@@ -39,6 +40,27 @@ def validate_scene_plan(data: Any) -> dict[str, Any]:
         names.add(name)
     return data
 
+def validate_roblox_script(name: Any, script_class: Any, target_service: Any, source: Any) -> dict[str, str]:
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9 _.-]{1,80}", name):
+        raise ValueError("Invalid Roblox script name.")
+    if script_class not in ("Script", "LocalScript", "ModuleScript"):
+        raise ValueError("Unsupported Roblox script class.")
+    if target_service not in ("ServerScriptService", "ServerStorage", "StarterPlayerScripts", "ReplicatedStorage"):
+        raise ValueError("Unsupported Roblox destination.")
+    compatible = (
+        script_class == "Script" and target_service in ("ServerScriptService", "ServerStorage")
+        or script_class == "LocalScript" and target_service == "StarterPlayerScripts"
+        or script_class == "ModuleScript" and target_service in ("ReplicatedStorage", "ServerStorage")
+    )
+    if not compatible:
+        raise ValueError("Roblox script class and destination are incompatible.")
+    if not isinstance(source, str) or not source.strip() or "\\0" in source:
+        raise ValueError("Roblox script source must be non-empty UTF-8 text without NUL bytes.")
+    if len(source.encode("utf-8")) > MAX_ROBLOX_SCRIPT_BYTES:
+        raise ValueError("Roblox script source exceeds 64 KB.")
+    return {"name": name, "script_class": script_class, "target_service": target_service, "source": source}
+
+
 def keyring_module():
     try:
         import keyring
@@ -61,10 +83,10 @@ def request_json(url: str, credential: str, body: dict[str, Any]) -> dict[str, A
 
 def verify_plan_checksum(payload: bytes, expected_checksum: Any) -> None:
     if not isinstance(expected_checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_checksum):
-        raise RuntimeError("Scene plan is missing a valid SHA-256 checksum.")
+        raise RuntimeError("Artifact is missing a valid SHA-256 checksum.")
     actual = hashlib.sha256(payload).hexdigest()
     if not hmac.compare_digest(actual, expected_checksum):
-        raise RuntimeError("Downloaded scene plan failed its SHA-256 integrity check.")
+        raise RuntimeError("Downloaded artifact failed its SHA-256 integrity check.")
 
 def download_plan(url: str, destination: Path, expected_checksum: str) -> bool:
     parsed = urllib.parse.urlparse(url)
@@ -154,10 +176,33 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
             self.end_headers()
             self.wfile.write(payload)
         def do_GET(self):
-            if self.path != "/v1/scene-plans":
+            if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts"):
                 self.send_error(404); return
             if not self._authorized(): return
             try:
+                if self.path == "/v1/roblox/scripts":
+                    listing = request_json(endpoint, credential, {"action":"list_roblox_scripts"})
+                    response = {"scripts": []}
+                    for item in listing.get("scripts", []):
+                        if not isinstance(item, dict) or not isinstance(item.get("download_url"), str):
+                            continue
+                        parsed = urllib.parse.urlparse(item["download_url"])
+                        if parsed.scheme != "https" or not parsed.netloc:
+                            continue
+                        with urllib.request.urlopen(urllib.request.Request(item["download_url"], headers={"Accept":"text/plain"}), timeout=30) as remote:
+                            raw = remote.read(MAX_ROBLOX_SCRIPT_BYTES + 1)
+                        if len(raw) > MAX_ROBLOX_SCRIPT_BYTES:
+                            continue
+                        verify_plan_checksum(raw, item.get("checksum"))
+                        source = raw.decode("utf-8")
+                        script = validate_roblox_script(item.get("name"), item.get("script_class"), item.get("target_service"), source)
+                        script.update({"id": item.get("id"), "version": item.get("version")})
+                        candidate = {"scripts": response["scripts"] + [script]}
+                        if len(json.dumps(candidate, separators=(",", ":")).encode()) > MAX_LOCAL_RESPONSE_BYTES:
+                            break
+                        response["scripts"].append(script)
+                    self._json(200, response)
+                    return
                 listing = request_json(endpoint, credential, {"action":"list_scene_plans"})
                 plans = []
                 for item in listing.get("scene_plans", []):
@@ -182,11 +227,22 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
             except Exception:
                 self._json(503, {"error":"Lumquo scene plans could not be retrieved."})
         def do_POST(self):
-            if self.path != "/v1/scene-plans":
+            if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts"):
                 self.send_error(404); return
             if not self._authorized(): return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
+                if self.path == "/v1/roblox/scripts":
+                    if length < 1 or length > MAX_ROBLOX_SCRIPT_BYTES + 8192:
+                        self._json(413, {"error":"Request size is outside the allowed limit."}); return
+                    raw = self.rfile.read(length)
+                    body = json.loads(raw.decode("utf-8"))
+                    if not isinstance(body, dict) or set(body) != {"name","script_class","target_service","source"}:
+                        self._json(400, {"error":"Expected name, script_class, target_service and source."}); return
+                    script = validate_roblox_script(body["name"], body["script_class"], body["target_service"], body["source"])
+                    result = request_json(endpoint, credential, {"action":"upload_roblox_script", **script})
+                    self._json(201, result)
+                    return
                 if length < 1 or length > MAX_PLAN_BYTES + 8192:
                     self._json(413, {"error":"Request size is outside the allowed limit."}); return
                 raw = self.rfile.read(length)
