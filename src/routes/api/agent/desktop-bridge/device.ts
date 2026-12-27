@@ -1,0 +1,80 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { createHash, randomUUID } from "node:crypto";
+import { validateDesktopBridgeScenePlan } from "@/lib/desktop-bridge-scene-plan";
+
+const MAX_PLAN_BYTES = 256 * 1024;
+const requestSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("list_scene_plans") }),
+  z.object({ action: z.literal("upload_scene_plan"), name: z.string().trim().min(1).max(240), plan: z.unknown() }),
+]);
+type DeviceIdentity = { device_id: string; user_id: string; project_id: string; label: string; scopes: string[]; expires_at: string };
+
+async function authenticateDevice(request: Request) {
+  const credential = request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
+  if (!credential) return null;
+  const digest = createHash("sha256").update(credential, "utf8").digest("hex");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin.rpc("authenticate_desktop_bridge_device" as never, {
+    p_credential_hash: `\\x${digest}`,
+  } as never);
+  if (error || !Array.isArray(data) || data.length !== 1) return null;
+  const device = data[0] as DeviceIdentity;
+  if (!device?.device_id || !device.user_id || !device.project_id || !Array.isArray(device.scopes)) return null;
+  return { supabaseAdmin, device };
+}
+
+export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
+  server: { handlers: {
+    POST: async ({ request }) => {
+      let rawBody: string;
+      try { rawBody = await request.text(); } catch { return Response.json({ error: "Invalid request body." }, { status: 400 }); }
+      if (Buffer.byteLength(rawBody, "utf8") > MAX_PLAN_BYTES + 16 * 1024) return Response.json({ error: "Request is too large." }, { status: 413 });
+      const auth = await authenticateDevice(request);
+      if (!auth) return Response.json({ error: "Invalid, expired, revoked, or unavailable device credential." }, { status: 401 });
+      let body: unknown;
+      try { body = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid JSON request." }, { status: 400 }); }
+      const parsed = requestSchema.safeParse(body);
+      if (!parsed.success) return Response.json({ error: "Invalid desktop bridge action." }, { status: 400 });
+
+      if (parsed.data.action === "list_scene_plans") {
+        if (!auth.device.scopes.includes("scene:read")) return Response.json({ error: "This device is not permitted to read scene plans." }, { status: 403 });
+        const { data, error } = await auth.supabaseAdmin.from("agent_artifacts")
+          .select("id,name,media_type,storage_path,version,checksum,created_at")
+          .eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id)
+          .contains("metadata", { asset_type: "scene_plan" }).order("created_at", { ascending: false }).limit(50);
+        if (error) return Response.json({ error: "Scene plans could not be listed." }, { status: 503 });
+        return Response.json({ project_id: auth.device.project_id, scene_plans: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      if (!auth.device.scopes.includes("scene:write")) return Response.json({ error: "This device is not permitted to upload scene plans." }, { status: 403 });
+      let plan;
+      try { plan = validateDesktopBridgeScenePlan(parsed.data.plan); }
+      catch { return Response.json({ error: "Scene plan does not match the supported Blender schema." }, { status: 400 }); }
+      const encoded = JSON.stringify(plan);
+      const bytes = Buffer.byteLength(encoded, "utf8");
+      if (bytes > MAX_PLAN_BYTES) return Response.json({ error: "Scene plan exceeds 256 KB." }, { status: 413 });
+
+      const path = `${auth.device.user_id}/${auth.device.project_id}/desktop-bridge/${randomUUID()}.json`;
+      const { error: uploadError } = await auth.supabaseAdmin.storage.from("agent-project-artifacts")
+        .upload(path, Buffer.from(encoded, "utf8"), { contentType: "application/json", cacheControl: "private, max-age=0", upsert: false });
+      if (uploadError) return Response.json({ error: "Scene plan upload failed." }, { status: 503 });
+
+      const { data: artifact, error: artifactError } = await auth.supabaseAdmin.from("agent_artifacts").insert({
+        user_id: auth.device.user_id, project_id: auth.device.project_id, name: parsed.data.name,
+        kind: "document", media_type: "application/json", storage_path: path,
+        checksum: createHash("sha256").update(encoded, "utf8").digest("hex"), created_by: "system",
+        metadata: { asset_type: "scene_plan", schema_version: 1, source: "desktop_bridge", device_id: auth.device.device_id, object_count: plan.objects.length },
+      }).select("id,name,version,created_at").single();
+      if (artifactError || !artifact) {
+        await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]);
+        return Response.json({ error: "Scene plan metadata could not be saved." }, { status: 503 });
+      }
+      await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({
+        user_id: auth.device.user_id, project_id: auth.device.project_id, device_id: auth.device.device_id,
+        event_type: "scene_plan_received", metadata: { artifact_id: artifact.id, object_count: plan.objects.length, bytes },
+      });
+      return Response.json({ artifact }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    },
+  }},
+});

@@ -2,7 +2,7 @@
 
 ## Current implementation status
 
-The repository now contains the database foundation plus atomic SQL operations for user-approved pairing and device revocation. It is **not yet a working connector**: there is no pairing API, desktop companion process, Blender network client, automatic transfer, or production migration applied. The Blender add-on remains a local JSON import/export tool until those pieces are implemented and tested.
+The repository contains the database foundation, owner-facing pairing API, per-request device authentication, and a bounded scene-plan transfer API. It is still **not a complete desktop connector**: there is no desktop companion process or Blender network client, and no production migration has been applied. The Blender add-on remains a local JSON import/export tool.
 
 The schema is deliberately server-only. Browser sessions and authenticated database clients cannot read or mutate pairing challenges, device credentials, or device audit events directly.
 
@@ -56,13 +56,19 @@ Migration `20261227130000_desktop_bridge_approval_and_revocation.sql` adds two a
 
 Migration `20261227140000_desktop_bridge_challenge_api.sql` adds authenticated functions to create a ten-minute challenge for an active project and list only non-secret device metadata. Challenge creation is project-owner scoped, allows only the four declared permissions, and caps pending challenges at five per project. The route `POST /api/agent/desktop-bridge` now exposes `create_challenge`, `approve_pairing`, `list_devices`, and `revoke_device` actions. Challenge approval returns a generated 256-bit device credential once, with `Cache-Control: no-store`; it stores only the SHA-256 hash. Device listing omits credential hashes. This is an authenticated owner-facing API foundation, not yet a desktop companion protocol: the challenge is created by a signed-in Lumquo user and must be securely passed to the intended companion out-of-band. No companion client or device-authenticated resource API exists yet.
 
+## Device-authenticated scene-plan API
+
+Migration `20261227150000_authenticate_desktop_bridge_devices.sql` adds a service-role-only authentication function. It resolves a SHA-256 credential hash, rejects revoked/expired devices and archived projects, updates `last_seen_at`, and returns only safe identity and scope metadata.
+
+`POST /api/agent/desktop-bridge/device` authenticates the device on every request. `list_scene_plans` requires `scene:read`; `upload_scene_plan` requires `scene:write`. Uploads are limited to 256 KB and 100 objects, validate the Blender v1 primitive/material/transform allowlist, reject extra fields and duplicate names, store JSON in the private project artifact bucket, and append an audit event containing metadata only. The endpoint does not execute Python or issue arbitrary filesystem operations. This is scene-plan JSON transfer only, not a general project-file transport or a live Blender connection.
+
 ## Remaining implementation gates
 
 - [x] Authenticated owner-facing challenge creation, explicit approval, device listing and revocation API actions; challenge approval is atomic and returns the raw device credential once.
-- [ ] Device-authenticated resource API, credential rotation and per-request expiry/revocation/scope enforcement; revocation is available through the owner API.
-- [ ] Authenticated device API with project/scope/status checks on every request.
+- [x] Device credential authentication with per-request expiry, revocation, active-project and scope enforcement; safe scene-plan list/upload API.
+- [ ] Credential rotation and a companion pairing UX that securely stores the credential in the operating system.
 - [ ] Minimal desktop companion with OS secure credential storage and explicit connect/disconnect controls.
-- [ ] Blender add-on transport using only validated scene-plan and artifact operations.
+- [ ] Blender add-on HTTPS transport using the authenticated device API; current import/export remains a manual JSON handoff.
 - [ ] Upload/download integrity checks, audit events, retries, cancellation, and no-overwrite semantics.
 - [ ] Automated API, tenant-isolation, expiry, replay, revocation, permission, and transfer tests.
 - [ ] Real Blender runtime test and end-to-end test against a non-production environment.
