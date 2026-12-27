@@ -543,7 +543,9 @@ function IntegrationsPage() {
                         Open workspace
                       </Link>
                     </div>
-                  ) : item.id === "blender" ? (\n                    <DesktopBridgePanel />\n                  ) : item.id === "youtube" ? (
+                  ) : item.id === "blender" ? (
+                    <DesktopBridgePanel />
+                  ) : item.id === "youtube" ? (
                     <div className="mt-3 space-y-2">
                       {youtubeConnection ? (
                         <div className="flex flex-wrap items-center justify-between gap-2">
