@@ -22,6 +22,11 @@ describe("Lumquo capability registry", () => {
     }
   });
 
+  it("marks the initial Roblox source-transfer layer as limited, not full engine execution", () => {
+    expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "roblox_source_transfer")?.status).toBe("limited");
+    expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "game_engine_execution")?.status).toBe("not_connected");
+  });
+
   it("keeps paid worker and ChatGPT collaboration limitations visible", () => {
     expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "lumquo_task_worker")?.status).toBe("limited");
     expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "chatgpt_collaboration")?.status).toBe("limited");
