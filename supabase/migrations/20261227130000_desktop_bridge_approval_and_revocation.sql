@@ -61,11 +61,11 @@ BEGIN
     RAISE EXCEPTION 'AGENT_PROJECT_NOT_FOUND';
   END IF;
 
-  UPDATE public.desktop_pairing_challenges
+  UPDATE public.desktop_pairing_challenges AS challenge
   SET consumed_at = v_now
-  WHERE id = v_challenge.id
-    AND consumed_at IS NULL
-    AND expires_at > v_now;
+  WHERE challenge.id = v_challenge.id
+    AND challenge.consumed_at IS NULL
+    AND challenge.expires_at > v_now;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'DESKTOP_PAIRING_CHALLENGE_INVALID';
