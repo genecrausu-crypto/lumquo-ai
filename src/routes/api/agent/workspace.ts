@@ -30,7 +30,7 @@ async function getAuthenticatedClient(request: Request): Promise<AuthenticatedCl
 }
 
 function schemaUnavailable(error: { code?: string } | null) {
-  return error?.code === "PGRST205" || error?.code === "42P01";
+  return error?.code === "PGRST205" || error?.code === "PGRST204" || error?.code === "42P01" || error?.code === "42703";
 }
 
 const PROJECT_ARTIFACT_BUCKET = "agent-project-artifacts";
