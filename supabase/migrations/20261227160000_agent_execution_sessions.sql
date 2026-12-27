@@ -168,9 +168,46 @@ BEGIN
     ELSE 'running'
   END;
 
-  SELECT COALESCE(array_agg((item->>'id')::uuid), ARRAY[]::uuid[])
+  IF p_plan_snapshot->>'mode' IS DISTINCT FROM mode_value
+     OR p_plan_snapshot->>'decision' IS DISTINCT FROM CASE initial_status
+       WHEN 'paused_testing' THEN 'pause_for_testing'
+       WHEN 'paused_approval' THEN 'pause_for_approval'
+       ELSE 'continue'
+     END
+     OR jsonb_typeof(p_plan_snapshot->'nextWave') IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'EXECUTION_SESSION_PLAN_POLICY_MISMATCH';
+  END IF;
+
+  SELECT COALESCE(array_agg((entry.value->>'id')::uuid), ARRAY[]::uuid[])
   INTO wave_ids
-  FROM jsonb_array_elements(COALESCE(p_plan_snapshot->'nextWave', '[]'::jsonb)) AS item;
+  FROM jsonb_array_elements(p_plan_snapshot->'nextWave') AS entry(value);
+
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(wave_ids) AS candidate(task_id)
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM public.agent_tasks AS task
+      WHERE task.id = candidate.task_id
+        AND task.project_id = p_project_id
+        AND task.user_id = owner_id
+        AND task.status = 'queued'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM public.agent_task_dependencies AS dependency
+          JOIN public.agent_tasks AS prerequisite
+            ON prerequisite.id = dependency.depends_on_task_id
+           AND prerequisite.project_id = dependency.project_id
+           AND prerequisite.user_id = dependency.user_id
+          WHERE dependency.task_id = task.id
+            AND dependency.project_id = task.project_id
+            AND dependency.user_id = task.user_id
+            AND prerequisite.status <> 'completed'
+        )
+    )
+  ) THEN
+    RAISE EXCEPTION 'EXECUTION_SESSION_PLAN_CONTAINS_INELIGIBLE_TASK';
+  END IF;
 
   INSERT INTO public.agent_execution_sessions (
     project_id, user_id, status, execution_mode, checkpoint, plan_snapshot, current_wave
