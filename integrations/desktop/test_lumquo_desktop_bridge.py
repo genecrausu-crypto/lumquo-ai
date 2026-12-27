@@ -2,7 +2,7 @@ import http.client, json, tempfile, threading, unittest
 from pathlib import Path
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
-from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum
+from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum, validate_roblox_script
 
 PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
     {"name": "Platform", "primitive": "CUBE", "location": [0, 0, 0],
@@ -23,6 +23,16 @@ class CompanionContractTests(unittest.TestCase):
             verify_plan_checksum(payload + b" ", checksum)
         with self.assertRaises(RuntimeError):
             verify_plan_checksum(payload, None)
+
+    def test_roblox_script_contract(self):
+        valid = validate_roblox_script("Checkpoint", "Script", "ServerScriptService", "print('safe to review')")
+        self.assertEqual(valid["name"], "Checkpoint")
+        with self.assertRaises(ValueError):
+            validate_roblox_script("Bad", "LocalScript", "ServerScriptService", "print('x')")
+        with self.assertRaises(ValueError):
+            validate_roblox_script("Bad", "Script", "ServerScriptService", "print('x')\\0")
+        with self.assertRaises(ValueError):
+            validate_roblox_script("Bad", "Script", "ServerScriptService", "x" * (64 * 1024 + 1))
 
     def test_scene_plan_allowlist(self):
         self.assertEqual(validate_scene_plan(PLAN)["schema_version"], 1)
@@ -51,6 +61,24 @@ class CompanionContractTests(unittest.TestCase):
                 response = connection.getresponse()
                 self.assertEqual(response.status, 200)
                 self.assertEqual(json.loads(response.read()), {"scene_plans": []})
+                connection.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_local_api_lists_roblox_scripts_without_cloud_credentials(self):
+        token = "local-secret-token-value-that-is-long-enough"
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_local_handler("https://example.com", "device-secret", token))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with patch("lumquo_desktop_bridge.request_json", return_value={"scripts": []}):
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                connection.request("GET", "/v1/roblox/scripts", headers={"X-Lumquo-Local-Token": token})
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.loads(response.read()), {"scripts": []})
                 connection.close()
         finally:
             server.shutdown()
