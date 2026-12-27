@@ -22,6 +22,7 @@ const executionSessionsMigrationPath = "supabase/migrations/20261227160000_agent
 const executionTaskLeasesMigrationPath = "supabase/migrations/20261228120000_agent_execution_task_leases.sql";
 const executionSessionProgressionMigrationPath = "supabase/migrations/20261228130000_agent_execution_session_progression.sql";
 const executionNextTaskMigrationPath = "supabase/migrations/20261228140000_agent_execution_next_task.sql";
+const terminalTransitionMigrationPath = "supabase/migrations/20261228150000_agent_execution_terminal_transitions.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -62,6 +63,7 @@ try {
   await sql.file(executionTaskLeasesMigrationPath);
   await sql.file(executionSessionProgressionMigrationPath);
   await sql.file(executionNextTaskMigrationPath);
+  await sql.file(terminalTransitionMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -1286,6 +1288,12 @@ const createdProjectEvents = await tx`
         || firstAutomaticClaim[0]?.lease_owner !== "chatgpt"
         || firstAutomaticClaim[0]?.execution_session_id !== nextTaskSessionId)
       throw new Error("The task picker did not claim the highest-priority eligible ChatGPT task.");
+    const sessionAfterClaim = await tx.unsafe(
+      "SELECT status, current_wave FROM public.agent_execution_sessions WHERE id = $1",
+      [nextTaskSessionId],
+    );
+    if (sessionAfterClaim[0]?.status !== "running" || sessionAfterClaim[0]?.current_wave?.length !== 3)
+      throw new Error("Claiming work changed the session checkpoint or current wave.");
 
     const secondAutomaticClaim = await tx.unsafe(
       "SELECT * FROM public.claim_next_agent_execution_task($1::uuid, 90)",
