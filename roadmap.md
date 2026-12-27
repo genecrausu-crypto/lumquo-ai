@@ -122,6 +122,7 @@
 - [x] Add an on-demand MCP task picker that claims the highest-priority eligible ChatGPT task in the current wave using row-level locking; no worker/model/provider is started.
 - [x] Provide a bounded, lease-checked MCP work packet for a claimed session task, including project memory, requirements, decisions, dependency state, artifact names and current source-file manifest; redact credential-shaped task-input fields and omit private storage locators.
 - [x] Add an MCP source-file reader bound to the task's current session lease and wave; PostgreSQL validates ownership and expiry against its own clock, restricts credential-file paths, and returns bounded source windows with common inline secrets redacted.
+- [x] Verify the session-scoped code-task result path end to end: submission enters owner review without writing files, and explicit owner acceptance creates the first versioned project source revision without bypassing other active-wave tasks.
 - [x] Reserve the entire approved task plan from legacy ChatGPT/Lumquo claim tools, including future waves; re-queueing a blocked/review task re-evaluates the plan when dependencies allow.
 - [x] Add an owner-facing execution-session panel with saved execution mode, task progress, current-wave details, checkpoint notes, and explicit start/resume/cancel controls.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.

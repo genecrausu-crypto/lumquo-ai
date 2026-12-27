@@ -1042,9 +1042,10 @@ const createdProjectEvents = await tx`
     // expiration recovery, safe resumption and result submission to review.
     const leaseTaskA = randomUUID();
     const leaseTaskB = randomUUID();
+    const leaseTaskCode = randomUUID();
     await tx.unsafe(
-      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Session lease A', 'chatgpt', 'queued'), ($4, $2, $3, 'Session lease B', 'chatgpt', 'queued')",
-      [leaseTaskA, projectId, userId, leaseTaskB],
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status, input) VALUES ($1, $2, $3, 'Session lease A', 'chatgpt', 'queued', '{}'::jsonb), ($4, $2, $3, 'Session lease B', 'chatgpt', 'queued', '{}'::jsonb), ($5, $2, $3, 'Session code task', 'chatgpt', 'queued', '{\"output_mode\":\"code\"}'::jsonb)",
+      [leaseTaskA, projectId, userId, leaseTaskB, leaseTaskCode],
     );
     const leaseSession = await tx.unsafe(
       "SELECT * FROM public.start_agent_execution_session($1::uuid, 'routine', $2::jsonb, true)",
@@ -1054,12 +1055,13 @@ const createdProjectEvents = await tx`
         nextWave: [
           { id: leaseTaskA, title: "Session lease A", status: "queued", assigned_to: "chatgpt", priority: 3 },
           { id: leaseTaskB, title: "Session lease B", status: "queued", assigned_to: "chatgpt", priority: 3 },
+          { id: leaseTaskCode, title: "Session code task", status: "queued", assigned_to: "chatgpt", priority: 3 },
         ],
       }],
     );
     const leaseSessionId = leaseSession[0]?.id;
-    if (leaseSession[0]?.status !== "running" || leaseSession[0]?.current_wave?.length !== 2)
-      throw new Error("The running execution session did not persist its two-task wave.");
+    if (leaseSession[0]?.status !== "running" || leaseSession[0]?.current_wave?.length !== 3)
+      throw new Error("The running execution session did not persist its three-task wave.");
 
     const firstLease = await tx.unsafe(
       "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
@@ -1225,6 +1227,69 @@ const createdProjectEvents = await tx`
     if (!foreignFileReadRejected)
       throw new Error("Another user could read a source file from this execution session.");
     await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [userId]);
+
+    // A code task claimed through a persisted session must use the same owner-reviewed
+    // proposal pipeline as legacy code tasks; submission alone must not write source files.
+    const codeLease = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 180)",
+      [leaseSessionId, leaseTaskCode],
+    );
+    if (codeLease.length !== 1 || codeLease[0]?.status !== "claimed"
+        || codeLease[0]?.execution_session_id !== leaseSessionId)
+      throw new Error("A code task could not be claimed inside its persisted execution session.");
+
+    const codeProposalOutput = {
+      mode: "code",
+      files: [{
+        path: "src/session-proposal.ts",
+        content: "export const sessionScopedProposal = true;\\n",
+      }],
+    };
+    const codeSubmission = await tx.unsafe(
+      "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Session code proposal ready for owner review.', $3::jsonb)",
+      [leaseSessionId, leaseTaskCode, codeProposalOutput],
+    );
+    if (codeSubmission.length !== 1 || codeSubmission[0]?.status !== "review"
+        || codeSubmission[0]?.output?.mode !== "code"
+        || codeSubmission[0]?.output?.files?.length !== 1
+        || codeSubmission[0]?.lease_owner !== null)
+      throw new Error("The session code proposal was not submitted as an owner-review item.");
+
+    const prematureFiles = await tx.unsafe(
+      "SELECT id FROM public.agent_project_files WHERE project_id = $1 AND path = 'src/session-proposal.ts'",
+      [projectId],
+    );
+    if (prematureFiles.length !== 0)
+      throw new Error("Submitting a session code proposal wrote source files before owner approval.");
+
+    const codeAcceptance = await tx.unsafe(
+      "SELECT public.accept_agent_code_task($1::uuid) AS result",
+      [leaseTaskCode],
+    );
+    const acceptedCode = codeAcceptance[0]?.result;
+    if (acceptedCode?.status !== "completed"
+        || acceptedCode?.files?.[0]?.path !== "src/session-proposal.ts"
+        || acceptedCode?.files?.[0]?.version !== 1)
+      throw new Error("The owner could not accept a session-submitted code proposal as a versioned project file.");
+
+    const acceptedSessionFile = await tx.unsafe(
+      "SELECT path, content, version, is_current FROM public.agent_project_files WHERE project_id = $1 AND task_id = $2",
+      [projectId, leaseTaskCode],
+    );
+    if (acceptedSessionFile.length !== 1
+        || acceptedSessionFile[0]?.path !== "src/session-proposal.ts"
+        || acceptedSessionFile[0]?.version !== 1
+        || acceptedSessionFile[0]?.is_current !== true
+        || acceptedSessionFile[0]?.content !== "export const sessionScopedProposal = true;\\n")
+      throw new Error("The accepted session code proposal was not stored as the expected current source revision.");
+
+    const sessionAfterCodeAcceptance = await tx.unsafe(
+      "SELECT status, current_wave FROM public.agent_execution_sessions WHERE id = $1",
+      [leaseSessionId],
+    );
+    if (sessionAfterCodeAcceptance[0]?.status !== "running"
+        || sessionAfterCodeAcceptance[0]?.current_wave?.length !== 3)
+      throw new Error("Owner acceptance of one session code task incorrectly bypassed remaining current-wave work.");
 
     const leaseTaskEvents = await tx.unsafe(
       "SELECT event_type, payload->>'action' AS action FROM public.agent_task_events WHERE task_id = $1 ORDER BY created_at",
