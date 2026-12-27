@@ -16,6 +16,7 @@ const atomicBlueprintPlanMigrationPath = "supabase/migrations/20261226233000_age
 const projectArtifactStorageMigrationPath = "supabase/migrations/20261226234000_agent_project_artifact_storage.sql";
 const desktopBridgePairingMigrationPath = "supabase/migrations/20261227120000_create_desktop_bridge_pairing.sql";
 const desktopBridgeApprovalMigrationPath = "supabase/migrations/20261227130000_desktop_bridge_approval_and_revocation.sql";
+const desktopBridgeChallengeApiMigrationPath = "supabase/migrations/20261227140000_desktop_bridge_challenge_api.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -50,6 +51,7 @@ try {
   await sql.file(projectArtifactStorageMigrationPath);
   await sql.file(desktopBridgePairingMigrationPath);
   await sql.file(desktopBridgeApprovalMigrationPath);
+  await sql.file(desktopBridgeChallengeApiMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -148,16 +150,19 @@ try {
 
     const approvedCredentialHash = Buffer.from("c".repeat(64), "hex");
     const approvalChallengeHash = Buffer.from("d".repeat(64), "hex");
-    await tx.unsafe("SET LOCAL ROLE service_role");
-    await tx`
-      INSERT INTO public.desktop_pairing_challenges (
-        user_id, project_id, challenge_hash, device_label, requested_scopes, expires_at
-      ) VALUES (
-        ${userId}, ${projectId}, ${approvalChallengeHash}, 'Approved Blender device',
-        ARRAY['scene:read', 'scene:write', 'artifact:read'], now() + interval '10 minutes'
+    const createdChallenge = await tx`
+      SELECT * FROM public.create_desktop_bridge_pairing_challenge(
+        ${projectId}::uuid, ${approvalChallengeHash}, 'Approved Blender device',
+        ARRAY['scene:read', 'scene:write', 'artifact:read']
       )
     `;
-    await tx.unsafe("SET LOCAL ROLE authenticated");
+    if (createdChallenge.length !== 1 || createdChallenge[0]?.device_label !== "Approved Blender device")
+      throw new Error("Authenticated challenge creation did not return the expected safe pairing metadata.");
+    const listedDevices = await tx`
+      SELECT * FROM public.list_desktop_bridge_devices(${projectId}::uuid)
+    `;
+    if (!Array.isArray(listedDevices) || listedDevices.some((device) => "credential_hash" in device))
+      throw new Error("Device listing exposed a credential hash or failed to return safe device metadata.");
     const approvedDevice = await tx`
       SELECT * FROM public.approve_desktop_bridge_pairing(
         ${approvalChallengeHash}, ${approvedCredentialHash},

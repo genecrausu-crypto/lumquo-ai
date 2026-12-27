@@ -52,10 +52,14 @@ All three tables have RLS enabled and no direct grants to `anon` or `authenticat
 
 Migration `20261227130000_desktop_bridge_approval_and_revocation.sql` adds two authenticated, narrowly scoped database functions. Pairing approval locks and validates the user's unexpired challenge, checks that approved scopes do not exceed the request, verifies the project is still active, consumes the challenge and creates the device plus audit event in one transaction. Revocation is owner-scoped, immediately marks the device revoked, and appends one audit event; repeating a revoke is idempotent. These functions never return or expose the stored credential hash. The migration test now exercises restricted-scope approval and idempotent revocation.
 
+## Authenticated pairing API foundation
+
+Migration `20261227140000_desktop_bridge_challenge_api.sql` adds authenticated functions to create a ten-minute challenge for an active project and list only non-secret device metadata. Challenge creation is project-owner scoped, allows only the four declared permissions, and caps pending challenges at five per project. The route `POST /api/agent/desktop-bridge` now exposes `create_challenge`, `approve_pairing`, `list_devices`, and `revoke_device` actions. Challenge approval returns a generated 256-bit device credential once, with `Cache-Control: no-store`; it stores only the SHA-256 hash. Device listing omits credential hashes. This is an authenticated owner-facing API foundation, not yet a desktop companion protocol: the challenge is created by a signed-in Lumquo user and must be securely passed to the intended companion out-of-band. No companion client or device-authenticated resource API exists yet.
+
 ## Remaining implementation gates
 
-- [ ] Pairing challenge creation and user approval HTTP endpoints with rate limits; the atomic approval database function is implemented, but no endpoint issues or returns credentials yet.
-- [ ] HTTP device credential issuance, authentication, rotation, expiry enforcement, and constant-time verification; revocation's database operation is implemented, but no device API exists yet.
+- [x] Authenticated owner-facing challenge creation, explicit approval, device listing and revocation API actions; challenge approval is atomic and returns the raw device credential once.
+- [ ] Device-authenticated resource API, credential rotation and per-request expiry/revocation/scope enforcement; revocation is available through the owner API.
 - [ ] Authenticated device API with project/scope/status checks on every request.
 - [ ] Minimal desktop companion with OS secure credential storage and explicit connect/disconnect controls.
 - [ ] Blender add-on transport using only validated scene-plan and artifact operations.
