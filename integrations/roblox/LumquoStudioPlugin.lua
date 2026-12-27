@@ -186,7 +186,10 @@ local function validateScript(item: any)
 		local expectedService = root == "server" and "ServerScriptService"
 			or root == "client" and "StarterPlayerScripts"
 			or root == "shared" and "ReplicatedStorage"
-		if expectedService ~= item.target_service then
+		local expectedClass = root == "server" and "Script"
+			or root == "client" and "LocalScript"
+			or root == "shared" and "ModuleScript"
+		if expectedService ~= item.target_service or expectedClass ~= item.script_class then
 			error("Project source path does not match its destination.")
 		end
 		for segment in string.gmatch(relative, "[^/]+") do
@@ -214,7 +217,8 @@ local function importDisabled(item: any)
 		local _, relative = string.match(item.source_path, "^src/([^/]+)/(.+)$")
 		local segments = string.split(relative, "/")
 		scriptName = string.gsub(segments[#segments], "%.lua$", "")
-		scriptName = string.gsub(scriptName, "%.(server|client)$", "")
+		scriptName = string.gsub(scriptName, "%.server$", "")
+		scriptName = string.gsub(scriptName, "%.client$", "")
 		for index = 1, #segments - 1 do
 			local folderName = segments[index]
 			local folder = parent:FindFirstChild(folderName)
