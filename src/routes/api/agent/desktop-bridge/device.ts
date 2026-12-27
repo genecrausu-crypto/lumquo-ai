@@ -10,6 +10,28 @@ const requestSchema = z.discriminatedUnion("action", [
 ]);
 type DeviceIdentity = { device_id: string; user_id: string; project_id: string; label: string; scopes: string[]; expires_at: string };
 
+async function readBoundedBody(request: Request, maximumBytes: number): Promise<string | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maximumBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
+}
+
 async function authenticateDevice(request: Request) {
   const credential = request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
   if (!credential) return null;
@@ -27,11 +49,12 @@ async function authenticateDevice(request: Request) {
 export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
   server: { handlers: {
     POST: async ({ request }) => {
-      let rawBody: string;
-      try { rawBody = await request.text(); } catch { return Response.json({ error: "Invalid request body." }, { status: 400 }); }
-      if (Buffer.byteLength(rawBody, "utf8") > MAX_PLAN_BYTES + 16 * 1024) return Response.json({ error: "Request is too large." }, { status: 413 });
       const auth = await authenticateDevice(request);
       if (!auth) return Response.json({ error: "Invalid, expired, revoked, or unavailable device credential." }, { status: 401 });
+      let rawBody: string | null;
+      try { rawBody = await readBoundedBody(request, MAX_PLAN_BYTES + 16 * 1024); }
+      catch { return Response.json({ error: "Invalid request body." }, { status: 400 }); }
+      if (rawBody === null) return Response.json({ error: "Request is too large." }, { status: 413 });
       let body: unknown;
       try { body = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid JSON request." }, { status: 400 }); }
       const parsed = requestSchema.safeParse(body);
@@ -46,10 +69,11 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
         if (error) return Response.json({ error: "Scene plans could not be listed." }, { status: 503 });
         const artifacts = data ?? [];
         const paths = artifacts.flatMap((item) => item.storage_path ? [item.storage_path] : []);
-        const { data: signed, error: signedError } = await auth.supabaseAdmin.storage
-          .from("agent-project-artifacts").createSignedUrls(paths, 300);
-        if (signedError) return Response.json({ error: "Scene plan download links could not be created." }, { status: 503 });
-        const urls = new Map((signed ?? []).map((item) => [item.path, item.signedUrl]));
+        const signed = paths.length
+          ? await auth.supabaseAdmin.storage.from("agent-project-artifacts").createSignedUrls(paths, 300)
+          : { data: [], error: null };
+        if (signed.error) return Response.json({ error: "Scene plan download links could not be created." }, { status: 503 });
+        const urls = new Map((signed.data ?? []).map((item) => [item.path, item.signedUrl]));
         return Response.json({
           project_id: auth.device.project_id,
           scene_plans: artifacts.map((item) => ({ ...item, download_url: item.storage_path ? urls.get(item.storage_path) ?? null : null })),
