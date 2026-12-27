@@ -2,7 +2,7 @@
 
 ## Current implementation status
 
-The repository contains the database foundation, owner-facing pairing API, per-request device authentication, a bounded scene-plan transfer API, and an initial Python desktop companion. The companion synchronizes validated scene-plan JSON through inbox/outbox folders and stores its device credential through Python keyring in the operating-system credential store. It is not yet a live Blender network client, and no production migration has been applied. The Blender add-on remains a local JSON import/export tool.
+The repository contains the database foundation, owner-facing pairing API, per-request device authentication, a bounded scene-plan transfer API, and an initial Python desktop companion. The companion stores the cloud credential through Python keyring, provides a localhost-only token-authenticated API, and can sync validated scene-plan JSON with the Blender add-on. The Blender add-on can pull plans into new collections and upload selected Lumquo-created primitives. This is scene-plan integration only; no production migration has been applied.
 
 The schema is deliberately server-only. Browser sessions and authenticated database clients cannot read or mutate pairing challenges, device credentials, or device audit events directly.
 

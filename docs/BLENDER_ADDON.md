@@ -24,7 +24,17 @@ This is an installable Blender add-on for a **reviewed scene-plan handoff**. Wit
 
 The export preserves the allowlisted primitive type, object names, world transforms (including parent transforms), and first material's base color, metallic and roughness values. Mirrored or zero world scales are rejected. Export is bounded to 100 objects and 256 KB, validated against schema version 1, and uses exclusive file creation so it cannot overwrite an existing file. It does not execute scripts or shell commands. Live scene-plan transfers use only the localhost companion API.
 
-## Live connection\n\n1. Pair the desktop companion from Lumquo Integrations and store the one-time device credential with the companion's `pair` command.\n2. Start the companion with its `serve` command. It listens only on `127.0.0.1:8765` and prints a separate random local token.\n3. In Blender, open Edit → Preferences → Add-ons → Lumquo Scene Builder and paste the local token into the password field.\n4. In the Lumquo sidebar, use **Pull Scene Plans from Lumquo** to import reviewed plans into new collections, or **Send Selected to Lumquo** to upload selected Lumquo-created primitives. Both actions show a confirmation dialog.\n5. Keep the companion process running while using live actions. Stop it with Ctrl+C when finished; restart it to rotate the local token.\n\nThe local broker does not bind to a LAN interface, has no arbitrary command or filesystem API, checks a random token on each request, and only accepts the bounded scene-plan schema. The cloud device credential remains in the OS credential store and is never placed in Blender preferences. The separate local token is stored in Blender's user add-on preferences.\n\n## Scene plan format
+## Live connection
+
+1. Pair the desktop companion from Lumquo Integrations and store the one-time device credential with the companion's `pair` command.
+2. Start the companion with its `serve` command. It listens only on `127.0.0.1:8765` and prints a separate random local token.
+3. In Blender, open Edit → Preferences → Add-ons → Lumquo Scene Builder and paste the local token into the password field.
+4. In the Lumquo sidebar, use **Pull Scene Plans from Lumquo** to import reviewed plans into new collections, or **Send Selected to Lumquo** to upload selected Lumquo-created primitives. Both actions show a confirmation dialog.
+5. Keep the companion process running while using live actions. Stop it with Ctrl+C when finished; restart it to rotate the local token.
+
+The local broker does not bind to a LAN interface, has no arbitrary command or filesystem API, checks a random token on each request, and only accepts the bounded scene-plan schema. The cloud device credential remains in the OS credential store and is never placed in Blender preferences. The separate local token is stored in Blender's user add-on preferences.
+
+## Scene plan format
 
 Schema version 1 contains a scene name and an array of objects. Allowed primitives: CUBE, UV_SPHERE, ICO_SPHERE, CYLINDER, CONE, PLANE. Each object supports location, rotation in degrees, scale and an optional hex-color material.
 

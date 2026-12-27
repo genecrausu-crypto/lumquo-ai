@@ -95,7 +95,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
 
       const path = `${auth.device.user_id}/${auth.device.project_id}/desktop-bridge/${randomUUID()}.json`;
       const { error: uploadError } = await auth.supabaseAdmin.storage.from("agent-project-artifacts")
-        .upload(path, Buffer.from(encoded, "utf8"), { contentType: "application/json", cacheControl: "private, max-age=0", upsert: false });
+        .upload(path, Buffer.from(encoded, "utf8"), { contentType: "application/json", cacheControl: "0", upsert: false });
       if (uploadError) return Response.json({ error: "Scene plan upload failed." }, { status: 503 });
 
       let artifact: { id: string; name: string; version: number; created_at: string } | null = null;
