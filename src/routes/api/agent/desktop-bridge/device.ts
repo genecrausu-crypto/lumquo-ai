@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHash, randomUUID } from "node:crypto";
 import { validateDesktopBridgeScenePlan } from "@/lib/desktop-bridge-scene-plan";
 
@@ -37,13 +38,16 @@ async function authenticateDevice(request: Request) {
   if (!credential) return null;
   const digest = createHash("sha256").update(credential, "utf8").digest("hex");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data, error } = await supabaseAdmin.rpc("authenticate_desktop_bridge_device" as never, {
+  // The generated Database type predates the desktop-bridge tables and RPC. Keep this
+  // narrowly scoped server-only adapter until Supabase types are regenerated.
+  const admin = supabaseAdmin as unknown as SupabaseClient<any>;
+  const { data, error } = await admin.rpc("authenticate_desktop_bridge_device", {
     p_credential_hash: `\\x${digest}`,
-  } as never);
+  });
   if (error || !Array.isArray(data) || data.length !== 1) return null;
   const device = data[0] as DeviceIdentity;
   if (!device?.device_id || !device.user_id || !device.project_id || !Array.isArray(device.scopes)) return null;
-  return { supabaseAdmin, device };
+  return { supabaseAdmin: admin, device };
 }
 
 export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
