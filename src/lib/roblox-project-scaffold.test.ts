@@ -6,9 +6,14 @@ describe("Roblox Rojo project scaffold", () => {
     const scaffold = createRobloxProjectScaffold("Forest Obby");
     const byPath = new Map(scaffold.files.map((file) => [file.path, file.content]));
     const project = JSON.parse(byPath.get("default.project.json")!);
+    const blenderPlanContent = byPath.get("blender/obby-blockout.scene.json")!;
+    const blenderPlan = JSON.parse(blenderPlanContent);
 
     expect(scaffold.projectName).toBe("Forest Obby");
     expect(project.name).toBe("Forest Obby");
+    expect(blenderPlan.schema_version).toBe(1);
+    expect(blenderPlan.objects).toHaveLength(13);
+    expect(blenderPlanContent.endsWith("\n")).toBe(true);
     expect(project.tree.$className).toBe("DataModel");
     expect(project.tree.ServerScriptService.$path).toBe("src/server");
     expect(project.tree.ReplicatedStorage.Shared.$path).toBe("src/shared");
