@@ -48,10 +48,10 @@ export function redactProjectSourceContent(source: string): {
   content = content.replace(privateKeyPattern, (match) => match.replace(/[^\r\n]/g, " "));
 
   const sensitiveAssignment =
-    /((?:"|')?[\w.-]*(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|passwd|authorization|private[_-]?key|secret|database[_-]?url|service[_-]?role[_-]?key)[\w.-]*["']?\s*[:=]\s*)(["'\x60])([^"'\x60\r\n]*?)\2/gi;
+    /((?:"|')?[\w.-]{0,80}(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|passwd|authorization|private[_-]?key|secret|database[_-]?url|service[_-]?role[_-]?key)[\w.-]{0,80}["']?\s*[:=]\s*)(["'\x60])([^"'\x60\r\n]*?)\2/gi;
   replaceMatches(sensitiveAssignment, "$1$2[REDACTED]$2");
   const unquotedSensitiveAssignment =
-    /((?:[\w.-]*)(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|passwd|authorization|private[_-]?key|secret|database[_-]?url|service[_-]?role[_-]?key)[\w.-]*\s*[:=]\s*)(?!["'\x60])(?:(?:Bearer)\s+)?([^\s,;}\]]+)/gi;
+    /((?:[\w.-]{0,80})(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|passwd|authorization|private[_-]?key|secret|database[_-]?url|service[_-]?role[_-]?key)[\w.-]{0,80}\s*[:=]\s*)(?!["'\x60])(?:(?:Bearer)\s+)?([^\s,;}\]]+)/gi;
   replaceMatches(unquotedSensitiveAssignment, "$1[REDACTED]");
   replaceMatches(
     /(\bBearer\s+)[A-Za-z0-9._~+\/-]+=*/gi,
