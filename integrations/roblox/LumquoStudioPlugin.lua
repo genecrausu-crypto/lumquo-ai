@@ -33,9 +33,9 @@ local widgetInfo = DockWidgetPluginGuiInfo.new(
 	false,
 	false,
 	420,
-	560,
+	680,
 	320,
-	360
+	520
 )
 local widget = plugin:CreateDockWidgetPluginGuiAsync("LumquoStudioBridge", widgetInfo)
 widget.Title = "Lumquo Studio Bridge"
@@ -108,7 +108,7 @@ local listTitle = label("Reviewed Lumquo scripts", 24, 5)
 
 local scriptList = Instance.new("ScrollingFrame")
 scriptList.Name = "ScriptList"
-scriptList.Size = UDim2.new(1, 0, 1, -190)
+scriptList.Size = UDim2.new(1, 0, 1, -428)
 scriptList.BackgroundColor3 = Color3.fromRGB(35, 38, 46)
 scriptList.BorderSizePixel = 0
 scriptList.ScrollBarThickness = 6
