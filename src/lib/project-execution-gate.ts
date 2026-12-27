@@ -1,4 +1,4 @@
-import type { ProjectExecutionMode } from "./project-execution-mode";
+import type { ProjectExecutionMode } from "./project-execution-mode.ts";
 
 export type ProjectExecutionCheckpoint = "routine" | "milestone";
 export type ProjectExecutionRisk = "routine" | "paid" | "destructive" | "external" | "publish" | "sensitive";

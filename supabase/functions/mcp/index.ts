@@ -553,10 +553,18 @@ Deno.serve(
           const metadata = project.metadata && typeof project.metadata === "object" && !Array.isArray(project.metadata)
             ? project.metadata as Record<string, unknown>
             : {};
+          const validStatuses = ["queued", "claimed", "in_progress", "blocked", "review", "completed", "cancelled"] as const;
+          const safeTasks = (taskResult.data ?? []).map((task) => ({
+            ...task,
+            // Fail closed if a legacy or unexpected database status appears.
+            status: validStatuses.includes(task.status as typeof validStatuses[number])
+              ? task.status as typeof validStatuses[number]
+              : "blocked" as const,
+          }));
           const preview = buildProjectOrchestrationPreview({
             mode: metadata.execution_mode,
             checkpoint,
-            tasks: taskResult.data ?? [],
+            tasks: safeTasks,
             dependencies: dependencyResult.data ?? [],
           });
           return {

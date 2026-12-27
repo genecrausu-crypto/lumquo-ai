@@ -1,6 +1,6 @@
-import { buildProjectExecutionPlan, type ProjectTaskDependencyLike, type ProjectTaskLike, type ProjectTaskStatus } from "./project-task-readiness";
-import { evaluateProjectExecutionGate, type ProjectExecutionCheckpoint } from "./project-execution-gate";
-import { resolveProjectExecutionMode, type ProjectExecutionMode } from "./project-execution-mode";
+import { buildProjectExecutionPlan, type ProjectTaskDependencyLike, type ProjectTaskLike, type ProjectTaskStatus } from "./project-task-readiness.ts";
+import { evaluateProjectExecutionGate, type ProjectExecutionCheckpoint } from "./project-execution-gate.ts";
+import { resolveProjectExecutionMode, type ProjectExecutionMode } from "./project-execution-mode.ts";
 
 export type OrchestrationTask = ProjectTaskLike & {
   title: string;
