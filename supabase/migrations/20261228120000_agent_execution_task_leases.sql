@@ -27,6 +27,7 @@ AS $$
   WHERE id = p_task_id
     AND user_id = (select auth.uid())
     AND assigned_to = 'chatgpt'
+    AND execution_session_id IS NULL
     AND (
       status = 'queued'
       OR (status = 'claimed' AND lease_owner = 'chatgpt' AND lease_expires_at < now())
@@ -71,6 +72,7 @@ AS $$
   WHERE id = p_task_id
     AND user_id = (select auth.uid())
     AND assigned_to = 'lumquo'
+    AND execution_session_id IS NULL
     AND (
       status = 'queued'
       OR (status = 'claimed' AND lease_owner = 'lumquo' AND lease_expires_at < now())
@@ -394,3 +396,77 @@ GRANT EXECUTE ON FUNCTION public.claim_agent_execution_task(uuid, uuid, integer)
 GRANT EXECUTE ON FUNCTION public.renew_agent_execution_task_lease(uuid, uuid, integer) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.recover_expired_agent_execution_tasks(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_agent_execution_task_result(uuid, uuid, text, jsonb) TO authenticated;
+
+-- Cancelling a session immediately releases its outstanding ChatGPT leases.
+-- This is atomic with the session state transition and preserves tasks/results.
+CREATE OR REPLACE FUNCTION public.cancel_agent_execution_session(
+  p_session_id uuid,
+  p_confirmed boolean
+)
+RETURNS public.agent_execution_sessions
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  owner_id uuid := auth.uid();
+  session_row public.agent_execution_sessions%ROWTYPE;
+  cancelled_session public.agent_execution_sessions%ROWTYPE;
+  task_row public.agent_tasks%ROWTYPE;
+BEGIN
+  IF owner_id IS NULL OR p_confirmed IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'EXECUTION_SESSION_EXPLICIT_CONFIRMATION_REQUIRED';
+  END IF;
+
+  SELECT session.* INTO session_row
+  FROM public.agent_execution_sessions AS session
+  JOIN public.agent_projects AS project
+    ON project.id = session.project_id AND project.user_id = session.user_id
+  WHERE session.id = p_session_id
+    AND session.user_id = owner_id
+    AND session.status IN ('running', 'paused_testing', 'paused_approval')
+    AND project.status = 'active'
+  FOR UPDATE OF session;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'EXECUTION_SESSION_NOT_ACTIVE';
+  END IF;
+
+  UPDATE public.agent_execution_sessions
+  SET status = 'cancelled',
+      finished_at = clock_timestamp(),
+      updated_at = clock_timestamp()
+  WHERE id = session_row.id
+    AND user_id = owner_id
+  RETURNING * INTO cancelled_session;
+
+  FOR task_row IN
+    UPDATE public.agent_tasks AS task
+    SET status = 'queued',
+        lease_owner = NULL,
+        lease_expires_at = NULL,
+        updated_at = clock_timestamp()
+    WHERE task.execution_session_id = session_row.id
+      AND task.project_id = session_row.project_id
+      AND task.user_id = owner_id
+      AND task.status = 'claimed'
+      AND task.lease_owner = 'chatgpt'
+    RETURNING task.*
+  LOOP
+    INSERT INTO public.agent_task_events (
+      project_id, task_id, user_id, actor, event_type, payload
+    ) VALUES (
+      task_row.project_id, task_row.id, owner_id, 'system', 'status_changed',
+      jsonb_build_object(
+        'from', 'claimed',
+        'to', 'queued',
+        'reason', 'execution_session_cancelled',
+        'execution_session_id', session_row.id
+      )
+    );
+  END LOOP;
+
+  RETURN cancelled_session;
+END;
+$function$;
+

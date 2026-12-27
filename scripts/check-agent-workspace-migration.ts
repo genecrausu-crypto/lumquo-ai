@@ -1168,6 +1168,14 @@ const createdProjectEvents = await tx`
     );
     if (cancelledLeaseSession[0]?.status !== "cancelled")
       throw new Error("The session with completed review submission did not cancel cleanly.");
+    const taskAfterCancellation = await tx.unsafe(
+      "SELECT status, lease_owner, lease_expires_at FROM public.agent_tasks WHERE id = $1",
+      [leaseTaskB],
+    );
+    if (taskAfterCancellation[0]?.status !== "queued"
+        || taskAfterCancellation[0]?.lease_owner !== null
+        || taskAfterCancellation[0]?.lease_expires_at !== null)
+      throw new Error("Cancelling an execution session did not release its outstanding task lease.");
 
     const history = await tx.unsafe(
       "SELECT event_type FROM public.agent_execution_session_events WHERE session_id = ANY($1::uuid[]) ORDER BY created_at",
