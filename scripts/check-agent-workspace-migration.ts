@@ -1242,7 +1242,7 @@ const createdProjectEvents = await tx`
       mode: "code",
       files: [{
         path: "src/session-proposal.ts",
-        content: "export const sessionScopedProposal = true;\\n",
+        content: "export const sessionScopedProposal = true;",
       }],
     };
     const codeSubmission = await tx.unsafe(
@@ -1280,7 +1280,7 @@ const createdProjectEvents = await tx`
         || acceptedSessionFile[0]?.path !== "src/session-proposal.ts"
         || acceptedSessionFile[0]?.version !== 1
         || acceptedSessionFile[0]?.is_current !== true
-        || acceptedSessionFile[0]?.content !== "export const sessionScopedProposal = true;\\n")
+        || acceptedSessionFile[0]?.content !== "export const sessionScopedProposal = true;")
       throw new Error("The accepted session code proposal was not stored as the expected current source revision.");
 
     const sessionAfterCodeAcceptance = await tx.unsafe(
