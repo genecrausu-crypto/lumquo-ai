@@ -17,6 +17,11 @@ class BlenderAddonContractTests(unittest.TestCase):
         self.assertIn("for created in set(bpy.data.objects)-before:", SOURCE)
         self.assertIn("bpy.data.objects.remove(created,do_unlink=True)", SOURCE)
 
+    def test_round_trip_export_is_allowlisted_and_bounded(self):
+        for token in ("lumquo_primitive", "selected_scene_plan", "MAX_OBJECTS", "MAX_FILE_BYTES", "validate_plan(plan)", "lumquo.export_scene"):
+            self.assertIn(token, SOURCE)
+        self.assertIn("Export Selected to Lumquo", SOURCE)
+
     def test_source_compiles_without_importing_blender(self):
         compile(SOURCE, "lumquo_scene_builder.py", "exec")
 
