@@ -25,6 +25,15 @@ describe("Roblox playtest review", () => {
     ]);
     expect(report.diagnostics[0]?.summary).not.toContain("sk-");
     expect(report.safety.requires_human_review).toBe(true);
+    expect(report.diagnostics[0]?.message).toContain("[REDACTED]");
+    expect(report.diagnostics[0]?.message).not.toContain("sk-");
+  });
+
+  it("preserves sanitized Output text so a human can inspect the evidence", () => {
+    const report = createRobloxPlaytestReview([
+      { level: "error", message: "attempt to index nil with Parent" },
+    ]);
+    expect(report.diagnostics[0]?.message).toBe("attempt to index nil with Parent");
   });
 
   it("bounds reports to the Studio capture limit", () => {

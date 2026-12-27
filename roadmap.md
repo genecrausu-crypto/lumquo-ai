@@ -195,3 +195,6 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 - [x] Produce bounded, structured diagnostics with investigation steps and explicit human-review requirements; never claim a confirmed root cause or automatic fix.
 - [ ] Connect triage reports to private project artifacts and expose them in the workspace.
 - [ ] Add model-assisted repair proposals only after a report and relevant source files can be reviewed together; require owner approval and create a new source revision rather than overwriting accepted code.
+
+- [x] Preserve sanitized Studio Output text inside each diagnostic so the owner can inspect the original evidence without exposing common secret patterns.
+- [ ] Extract verified script/line references from Studio stack traces and link them to the exact current project-file revision before drafting any code change.

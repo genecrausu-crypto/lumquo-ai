@@ -14,6 +14,7 @@ export type RobloxDiagnosticCategory =
 export type RobloxDiagnostic = {
   entry_index: number;
   level: RobloxPlaytestEntry["level"];
+  message: string;
   category: RobloxDiagnosticCategory;
   summary: string;
   investigation_steps: string[];
@@ -98,6 +99,7 @@ export function createRobloxPlaytestReview(entries: RobloxPlaytestEntry[]) {
     return {
       entry_index: entryIndex,
       level: entry.level,
+      message,
       category: match?.category ?? "runtime_error",
       summary: match?.summary ?? "Studio reported a runtime issue that needs manual inspection.",
       investigation_steps: match?.steps ?? [
