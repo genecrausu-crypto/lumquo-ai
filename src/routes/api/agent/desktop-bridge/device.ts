@@ -8,6 +8,8 @@ const MAX_PLAN_BYTES = 256 * 1024;
 const requestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("list_scene_plans") }),
   z.object({ action: z.literal("upload_scene_plan"), name: z.string().trim().min(1).max(240), plan: z.unknown() }),
+  z.object({ action: z.literal("list_roblox_scripts") }),
+  z.object({ action: z.literal("upload_roblox_script"), name: z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9 _.-]+$/), script_class: z.enum(["Script", "LocalScript", "ModuleScript"]), target_service: z.enum(["ServerScriptService", "ServerStorage", "StarterPlayerScripts", "ReplicatedStorage"]), source: z.string().min(1).max(64 * 1024) }),
 ]);
 type DeviceIdentity = { device_id: string; user_id: string; project_id: string; label: string; scopes: string[]; expires_at: string };
 
@@ -89,6 +91,91 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           project_id: auth.device.project_id,
           scene_plans: artifacts.map((item) => ({ id: item.id, name: item.name, media_type: item.media_type, version: item.version, checksum: item.checksum, created_at: item.created_at, download_url: item.storage_path ? urls.get(item.storage_path) ?? null : null })),
         }, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      if (parsed.data.action === "list_roblox_scripts") {
+        if (!auth.device.scopes.includes("artifact:read")) return Response.json({ error: "This device is not permitted to read Roblox scripts." }, { status: 403 });
+        const { data, error } = await auth.supabaseAdmin.from("agent_artifacts")
+          .select("id,name,media_type,storage_path,version,checksum,created_at,metadata")
+          .eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id)
+          .contains("metadata", { asset_type: "roblox_script" }).order("created_at", { ascending: false }).limit(50);
+        if (error) return Response.json({ error: "Roblox scripts could not be listed." }, { status: 503 });
+        const artifacts = (data ?? []).filter((item, index, all) =>
+          all.findIndex((candidate) => candidate.name === item.name) === index,
+        );
+        const paths = artifacts.flatMap((item) => item.storage_path ? [item.storage_path] : []);
+        const signed = paths.length
+          ? await auth.supabaseAdmin.storage.from("agent-project-artifacts").createSignedUrls(paths, 300)
+          : { data: [], error: null };
+        if (signed.error) return Response.json({ error: "Roblox script download links could not be created." }, { status: 503 });
+        const urls = new Map((signed.data ?? []).map((item) => [item.path, item.signedUrl]));
+        const scripts = artifacts.flatMap((item) => {
+          const metadata = item.metadata && typeof item.metadata === "object" && !Array.isArray(item.metadata)
+            ? item.metadata as Record<string, unknown> : {};
+          const scriptClass = metadata["script_class"];
+          const targetService = metadata["target_service"];
+          const downloadUrl = item.storage_path ? urls.get(item.storage_path) : null;
+          if (!downloadUrl || !["Script", "LocalScript", "ModuleScript"].includes(String(scriptClass))
+            || !["ServerScriptService", "ServerStorage", "StarterPlayerScripts", "ReplicatedStorage"].includes(String(targetService))) return [];
+          return [{ id: item.id, name: item.name, version: item.version, checksum: item.checksum,
+            script_class: scriptClass, target_service: targetService, download_url: downloadUrl }];
+        });
+        const { error: auditError } = await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({
+          user_id: auth.device.user_id, project_id: auth.device.project_id, device_id: auth.device.device_id,
+          event_type: "artifact_downloaded", metadata: { asset_type: "roblox_script", artifact_count: scripts.length },
+        });
+        if (auditError) return Response.json({ error: "Roblox script access could not be recorded safely." }, { status: 503 });
+        return Response.json({ project_id: auth.device.project_id, scripts }, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      if (parsed.data.action === "upload_roblox_script") {
+        if (!auth.device.scopes.includes("artifact:write")) return Response.json({ error: "This device is not permitted to upload Roblox scripts." }, { status: 403 });
+        const { name, script_class, target_service, source } = parsed.data;
+        const compatible = script_class === "Script"
+          ? target_service === "ServerScriptService" || target_service === "ServerStorage"
+          : script_class === "LocalScript"
+            ? target_service === "StarterPlayerScripts"
+            : target_service === "ReplicatedStorage" || target_service === "ServerStorage";
+        if (!compatible || source.includes("\\0") || Buffer.byteLength(source, "utf8") > 64 * 1024) {
+          return Response.json({ error: "Roblox script class, destination, or source is not supported." }, { status: 400 });
+        }
+        const path = `${auth.device.user_id}/${auth.device.project_id}/roblox/${randomUUID()}.lua`;
+        const checksum = createHash("sha256").update(source, "utf8").digest("hex");
+        const { error: uploadError } = await auth.supabaseAdmin.storage.from("agent-project-artifacts")
+          .upload(path, Buffer.from(source, "utf8"), { contentType: "text/plain", cacheControl: "0", upsert: false });
+        if (uploadError) return Response.json({ error: "Roblox script upload failed." }, { status: 503 });
+        let artifact: { id: string; name: string; version: number; created_at: string } | null = null;
+        let artifactError: { code?: string } | null = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const { data: latest, error: latestError } = await auth.supabaseAdmin.from("agent_artifacts")
+            .select("version").eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id)
+            .eq("name", name).order("version", { ascending: false }).limit(1).maybeSingle();
+          if (latestError) { artifactError = latestError; break; }
+          const result = await auth.supabaseAdmin.from("agent_artifacts").insert({
+            user_id: auth.device.user_id, project_id: auth.device.project_id, name,
+            kind: "source", media_type: "text/plain", storage_path: path, version: (latest?.version ?? 0) + 1,
+            checksum, created_by: "system",
+            metadata: { asset_type: "roblox_script", script_class, target_service, source: "desktop_bridge", device_id: auth.device.device_id },
+          }).select("id,name,version,created_at").single();
+          if (!result.error && result.data) { artifact = result.data; artifactError = null; break; }
+          artifactError = result.error;
+          if (result.error?.code !== "23505") break;
+        }
+        if (artifactError || !artifact) {
+          await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]);
+          return Response.json({ error: "Roblox script metadata could not be saved." }, { status: 503 });
+        }
+        const { error: auditError } = await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({
+          user_id: auth.device.user_id, project_id: auth.device.project_id, device_id: auth.device.device_id,
+          event_type: "artifact_uploaded", metadata: { artifact_id: artifact.id, asset_type: "roblox_script", script_class, target_service, bytes: Buffer.byteLength(source, "utf8") },
+        });
+        if (auditError) {
+          await auth.supabaseAdmin.from("agent_artifacts").delete().eq("id", artifact.id)
+            .eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id);
+          await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]);
+          return Response.json({ error: "Roblox script upload could not be recorded safely." }, { status: 503 });
+        }
+        return Response.json({ artifact }, { status: 201, headers: { "Cache-Control": "no-store" } });
       }
 
       if (!auth.device.scopes.includes("scene:write")) return Response.json({ error: "This device is not permitted to upload scene plans." }, { status: 403 });
