@@ -574,6 +574,125 @@ Deno.serve(
           };
         });
 
+        registerReadTool(server, "lumquo_get_execution_session", {
+          title: "Get the latest project execution session",
+          description: "Read the latest persisted execution session and its append-only checkpoint history for the authenticated user's project. Does not advance or execute work.",
+          inputSchema: z.object({ project_id: z.string().uuid() }),
+          annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        }, async ({ project_id }) => {
+          const { data: session, error } = await supabase.from("agent_execution_sessions")
+            .select("id,project_id,status,execution_mode,checkpoint,plan_snapshot,current_wave,checkpoint_acknowledged_at,checkpoint_summary,created_at,updated_at,finished_at")
+            .eq("project_id", project_id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+          if (error) throw new Error("The project execution session could not be loaded.");
+          if (!session) return { session: null, events: [], message: "No execution session has been started for this project." };
+          const { data: events, error: eventError } = await supabase.from("agent_execution_session_events")
+            .select("event_type,payload,created_at").eq("session_id", session.id)
+            .order("created_at", { ascending: false }).limit(30);
+          if (eventError) throw new Error("Execution session history could not be loaded.");
+          return { session, events: events ?? [] };
+        });
+
+        server.registerTool(
+          "lumquo_start_execution_session",
+          {
+            title: "Start a persisted project execution session",
+            description: "Create a durable orchestration session for the specified project and checkpoint. Before calling, show the project, execution mode, checkpoint and previewed next wave, and obtain explicit user approval. This only saves session state; it does not claim tasks, start workers, invoke models or call paid/external providers. Call only with confirmed true.",
+            inputSchema: z.object({
+              project_id: z.string().uuid(),
+              checkpoint: z.enum(["routine", "milestone"]).default("routine"),
+              confirmed: z.literal(true).describe("Must be true only after explicit approval of the displayed project and execution preview."),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ project_id, checkpoint }) => {
+            const { data: project, error: projectError } = await supabase.from("agent_projects")
+              .select("id,title,status,metadata").eq("id", project_id).maybeSingle();
+            if (projectError || !project || project.status !== "active")
+              throw new Error("An active project in the connected account is required.");
+            const [taskResult, dependencyResult] = await Promise.all([
+              supabase.from("agent_tasks").select("id,title,status,assigned_to,priority")
+                .eq("project_id", project_id)
+                .order("priority", { ascending: false }).order("created_at", { ascending: true }).limit(100),
+              supabase.from("agent_task_dependencies").select("task_id,depends_on_task_id")
+                .eq("project_id", project_id).limit(200),
+            ]);
+            if (taskResult.error || dependencyResult.error)
+              throw new Error("The project task graph could not be loaded.");
+            const metadata = project.metadata && typeof project.metadata === "object" && !Array.isArray(project.metadata)
+              ? project.metadata as Record<string, unknown> : {};
+            const validStatuses = ["queued", "claimed", "in_progress", "blocked", "review", "completed", "cancelled"] as const;
+            const safeTasks = (taskResult.data ?? []).map((task) => ({
+              ...task,
+              status: validStatuses.includes(task.status as typeof validStatuses[number])
+                ? task.status as typeof validStatuses[number] : "blocked" as const,
+            }));
+            const preview = buildProjectOrchestrationPreview({
+              mode: metadata.execution_mode, checkpoint,
+              tasks: safeTasks, dependencies: dependencyResult.data ?? [],
+            });
+            if (preview.cycleDetected || preview.invalidTaskIds.length > 0)
+              throw new Error("The task graph contains a cycle or invalid tasks. Resolve those issues before starting a session.");
+            const { data: session, error } = await supabase.rpc("start_agent_execution_session", {
+              p_project_id: project_id,
+              p_checkpoint: checkpoint,
+              p_plan_snapshot: preview,
+              p_confirmed: true,
+            });
+            if (error || !session) throw new Error("The execution session could not be persisted. An active session may already exist.");
+            return jsonResult({
+              project: { id: project.id, title: project.title },
+              session,
+              preview,
+              message: "Execution session persisted. No tasks were claimed and no worker or provider was started.",
+            });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_resume_execution_session",
+          {
+            title: "Resume a paused project execution session",
+            description: "Resume only after the owner has explicitly approved the checkpoint. For testing checkpoints, require the user to confirm tests passed and provide a brief test summary. For approval checkpoints, require an owner approval note. This only changes persisted session state; it does not claim tasks or invoke workers. Call only with confirmed true.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              confirmed: z.literal(true),
+              test_passed: z.boolean().default(false),
+              checkpoint_summary: z.string().trim().min(8).max(2000),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, test_passed, checkpoint_summary }) => {
+            const { data: session, error } = await supabase.rpc("resume_agent_execution_session", {
+              p_session_id: session_id,
+              p_confirmed: true,
+              p_test_passed: test_passed,
+              p_checkpoint_summary: checkpoint_summary,
+            });
+            if (error || !session) throw new Error("The session could not resume. Check its current status and required checkpoint acknowledgement.");
+            return jsonResult({ session, message: "Execution session resumed. No task was claimed or executed." });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_cancel_execution_session",
+          {
+            title: "Cancel a project execution session",
+            description: "Cancel an active or checkpoint-paused project session after showing the session ID and obtaining explicit owner confirmation. This does not delete tasks, artifacts or project history.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              confirmed: z.literal(true),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id }) => {
+            const { data: session, error } = await supabase.rpc("cancel_agent_execution_session", {
+              p_session_id: session_id, p_confirmed: true,
+            });
+            if (error || !session) throw new Error("The execution session could not be cancelled; it may already be terminal or unavailable.");
+            return jsonResult({ session, message: "Execution session cancelled. Project tasks and artifacts were not deleted." });
+          },
+        );
+
         server.registerTool(
           "lumquo_claim_task",
           {

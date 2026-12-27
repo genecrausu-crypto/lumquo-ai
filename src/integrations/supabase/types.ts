@@ -350,6 +350,103 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_execution_sessions: {
+        Row: {
+          id: string
+          project_id: string
+          user_id: string
+          status: string
+          execution_mode: string
+          checkpoint: string
+          plan_snapshot: Json
+          current_wave: string[]
+          checkpoint_acknowledged_by: string | null
+          checkpoint_acknowledged_at: string | null
+          checkpoint_summary: string | null
+          created_at: string
+          updated_at: string
+          finished_at: string | null
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          user_id: string
+          status: string
+          execution_mode: string
+          checkpoint: string
+          plan_snapshot?: Json
+          current_wave?: string[]
+          checkpoint_acknowledged_by?: string | null
+          checkpoint_acknowledged_at?: string | null
+          checkpoint_summary?: string | null
+          created_at?: string
+          updated_at?: string
+          finished_at?: string | null
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          user_id?: string
+          status?: string
+          execution_mode?: string
+          checkpoint?: string
+          plan_snapshot?: Json
+          current_wave?: string[]
+          checkpoint_acknowledged_by?: string | null
+          checkpoint_acknowledged_at?: string | null
+          checkpoint_summary?: string | null
+          created_at?: string
+          updated_at?: string
+          finished_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_execution_sessions_project_id_user_id_fkey"
+            columns: ["project_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "agent_projects"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      agent_execution_session_events: {
+        Row: {
+          id: string
+          session_id: string
+          project_id: string
+          user_id: string
+          event_type: string
+          payload: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          session_id: string
+          project_id: string
+          user_id: string
+          event_type: string
+          payload?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          session_id?: string
+          project_id?: string
+          user_id?: string
+          event_type?: string
+          payload?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_execution_session_events_session_id_project_id_user_id_fkey"
+            columns: ["session_id", "project_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "agent_execution_sessions"
+            referencedColumns: ["id", "project_id", "user_id"]
+          },
+        ]
+      }
       agent_tasks: {
         Row: {
           id: string

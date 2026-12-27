@@ -18,6 +18,7 @@ const desktopBridgePairingMigrationPath = "supabase/migrations/20261227120000_cr
 const desktopBridgeApprovalMigrationPath = "supabase/migrations/20261227130000_desktop_bridge_approval_and_revocation.sql";
 const desktopBridgeChallengeApiMigrationPath = "supabase/migrations/20261227140000_desktop_bridge_challenge_api.sql";
 const desktopBridgeDeviceAuthMigrationPath = "supabase/migrations/20261227150000_authenticate_desktop_bridge_devices.sql";
+const executionSessionsMigrationPath = "supabase/migrations/20261227160000_agent_execution_sessions.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -54,6 +55,7 @@ try {
   await sql.file(desktopBridgeApprovalMigrationPath);
   await sql.file(desktopBridgeChallengeApiMigrationPath);
   await sql.file(desktopBridgeDeviceAuthMigrationPath);
+  await sql.file(executionSessionsMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -926,7 +928,97 @@ const createdProjectEvents = await tx`
       throw new Error("Project edits were not re-enabled after restore.");
   });
 
-  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit.");
+
+  // Durable execution sessions: owner confirmation, checkpoint acknowledgements,
+  // append-only history, and tenant isolation. These RPCs only persist session state.
+  const sessionTests = await sql.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+    await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [userId]);
+    await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"approval_checkpoints\"'::jsonb, true) WHERE id = $1", [projectId]);
+    const approvalStart = await tx.unsafe(
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', '{\"decision\":\"pause_for_approval\",\"nextWave\":[]}'::jsonb, true)",
+      [projectId],
+    );
+    if (approvalStart.length !== 1 || approvalStart[0]?.status !== "paused_approval"
+        || approvalStart[0]?.execution_mode !== "approval_checkpoints")
+      throw new Error("Approval-checkpoint execution session did not start paused for owner approval.");
+    let missingApprovalRejected = false;
+    try {
+      await tx.unsafe("SELECT public.resume_agent_execution_session($1::uuid, false, false, 'Owner approval missing')", [approvalStart[0].id]);
+    } catch (error) {
+      missingApprovalRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_EXPLICIT_CONFIRMATION_REQUIRED");
+      if (!missingApprovalRejected) throw error;
+    }
+    if (!missingApprovalRejected) throw new Error("Execution session resumed without explicit confirmation.");
+    const approved = await tx.unsafe(
+      "SELECT * FROM public.resume_agent_execution_session($1::uuid, true, false, 'Owner approved this checkpoint.')",
+      [approvalStart[0].id],
+    );
+    if (approved[0]?.status !== "running" || approved[0]?.checkpoint_acknowledged_by !== userId)
+      throw new Error("Owner-approved execution session did not resume with an acknowledgement.");
+    const cancelledApproval = await tx.unsafe("SELECT * FROM public.cancel_agent_execution_session($1::uuid, true)", [approvalStart[0].id]);
+    if (cancelledApproval[0]?.status !== "cancelled" || !cancelledApproval[0]?.finished_at)
+      throw new Error("Execution session cancellation did not persist its terminal state.");
+
+    await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"test_checkpoints\"'::jsonb, true) WHERE id = $1", [projectId]);
+    const testingStart = await tx.unsafe(
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', '{\"decision\":\"pause_for_testing\",\"nextWave\":[]}'::jsonb, true)",
+      [projectId],
+    );
+    if (testingStart[0]?.status !== "paused_testing")
+      throw new Error("Testing-checkpoint session did not pause for user testing.");
+    let failedTestRejected = false;
+    try {
+      await tx.unsafe("SELECT public.resume_agent_execution_session($1::uuid, true, false, 'Testing was not passed.')", [testingStart[0].id]);
+    } catch (error) {
+      failedTestRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_TEST_CONFIRMATION_REQUIRED");
+      if (!failedTestRejected) throw error;
+    }
+    if (!failedTestRejected) throw new Error("A testing checkpoint resumed without a passing test acknowledgement.");
+    const tested = await tx.unsafe(
+      "SELECT * FROM public.resume_agent_execution_session($1::uuid, true, true, 'Manual acceptance checks passed successfully.')",
+      [testingStart[0].id],
+    );
+    if (tested[0]?.status !== "running" || tested[0]?.checkpoint_acknowledged_at == null)
+      throw new Error("A passed testing checkpoint did not resume and record its acknowledgement.");
+    await tx.unsafe("SELECT public.cancel_agent_execution_session($1::uuid, true)", [testingStart[0].id]);
+
+    await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"autonomous\"'::jsonb, true) WHERE id = $1", [projectId]);
+    const autonomousStart = await tx.unsafe(
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', '{\"decision\":\"continue\",\"nextWave\":[]}'::jsonb, true)",
+      [projectId],
+    );
+    if (autonomousStart[0]?.status !== "running" || autonomousStart[0]?.execution_mode !== "autonomous")
+      throw new Error("Autonomous mode did not continue past a milestone checkpoint.");
+    await tx.unsafe("SELECT public.cancel_agent_execution_session($1::uuid, true)", [autonomousStart[0].id]);
+
+    const history = await tx.unsafe(
+      "SELECT event_type FROM public.agent_execution_session_events WHERE session_id = ANY($1::uuid[]) ORDER BY created_at",
+      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id]],
+    );
+    if (history.map((event) => event.event_type).join(",") !==
+        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled")
+      throw new Error("Execution session state changes were not written to the append-only audit trail.");
+
+    const writePrivileges = await tx.unsafe(
+      "SELECT has_table_privilege('authenticated','public.agent_execution_sessions','INSERT') AS can_insert_sessions, has_table_privilege('authenticated','public.agent_execution_sessions','UPDATE') AS can_update_sessions, has_table_privilege('authenticated','public.agent_execution_session_events','UPDATE') AS can_rewrite_events, has_function_privilege('authenticated','public.start_agent_execution_session(uuid,text,jsonb,boolean)','EXECUTE') AS can_start_rpc, has_function_privilege('authenticated','public.resume_agent_execution_session(uuid,boolean,boolean,text)','EXECUTE') AS can_resume_rpc",
+    );
+    if (writePrivileges[0]?.can_insert_sessions || writePrivileges[0]?.can_update_sessions
+        || writePrivileges[0]?.can_rewrite_events || !writePrivileges[0]?.can_start_rpc
+        || !writePrivileges[0]?.can_resume_rpc)
+      throw new Error("Execution session writes are not restricted to the explicit-confirmation RPCs.");
+
+    await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [otherUserId]);
+    const foreignSessions = await tx.unsafe("SELECT count(*)::integer AS count FROM public.agent_execution_sessions");
+    const foreignEvents = await tx.unsafe("SELECT count(*)::integer AS count FROM public.agent_execution_session_events");
+    if (foreignSessions[0]?.count !== 0 || foreignEvents[0]?.count !== 0)
+      throw new Error("Execution session RLS exposed another user's sessions or events.");
+    return { sessions: 3, events: history.length };
+  });
+  if (sessionTests.sessions !== 3 || sessionTests.events !== 8)
+    throw new Error("Execution session migration checks returned unexpected counts.");
+
+  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing and execution-session migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit, persistent session modes, explicit checkpoint acknowledgements, cancellation and tenant isolation.");
 } finally {
   await sql.end();
 }
