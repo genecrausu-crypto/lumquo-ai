@@ -126,11 +126,11 @@ class LUMQUO_OT_export_scene(Operator):
         try:
             if not path or not path.lower().endswith(".json"): raise ValueError("Choose an output path ending in .json")
             plan=selected_scene_plan(context.selected_objects,context.scene.name)
-            payload=json.dumps(plan,indent=2,allow_nan=False)+"\\n"
+            payload=json.dumps(plan,indent=2,allow_nan=False)+"\n"
             if len(payload.encode("utf-8"))>MAX_FILE_BYTES: raise ValueError("Export exceeds 256 KB")
             parent=os.path.dirname(path)
             if parent and not os.path.isdir(parent): raise ValueError("Choose an existing output folder")
-            with open(path,"w",encoding="utf-8",newline="\\n") as f: f.write(payload)
+            with open(path,"w",encoding="utf-8",newline="\n") as f: f.write(payload)
         except (OSError,UnicodeError,ValueError,TypeError) as e:
             self.report({"ERROR"},str(e)); return {"CANCELLED"}
         self.report({"INFO"},f"Exported {len(plan['objects'])} Lumquo objects. Import the JSON into your Lumquo project."); return {"FINISHED"}
