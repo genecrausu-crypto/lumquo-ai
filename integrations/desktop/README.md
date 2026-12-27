@@ -1,11 +1,11 @@
 # Lumquo Desktop Bridge Companion
 
-This initial companion synchronizes validated Blender scene-plan JSON only. It does not execute code, control Blender remotely, or transfer arbitrary project files.
+This companion transfers validated Blender scene-plan JSON and reviewed Roblox Luau source artifacts through a permission-scoped cloud device. It does not execute code, control either application autonomously, or publish projects.
 
 ## Requirements
 
 - Python 3.10+
-- A Lumquo project with a paired desktop device and the scene:read and/or scene:write permission.
+- A Lumquo project with a paired desktop device. Grant scene:read/scene:write for Blender and artifact:read/artifact:write for Roblox Studio.
 - OS credential-store support via the Python package keyring.
 
 Install: python -m pip install keyring
@@ -38,10 +38,10 @@ After pairing and storing the cloud credential, start the localhost-only broker:
 
     python lumquo_desktop_bridge.py --url https://YOUR-LUMQUO-DOMAIN serve
 
-The companion binds only to 127.0.0.1:8765, generates a separate random local token, and prints it once. In Blender, open Edit → Preferences → Add-ons → Lumquo Scene Builder and paste that token into the password field. Keep the companion process running. In the Lumquo sidebar, use **Pull Scene Plans from Lumquo** or **Send Selected to Lumquo**. Pull creates new collections and does not replace existing scene objects; push is limited to selected Lumquo-tagged primitives. The local API requires the token on every request, checks the Host header, rejects non-local origins, and accepts only bounded scene-plan JSON. Stop the companion with Ctrl+C; the local token is discarded.
+The companion binds only to 127.0.0.1:8765, generates a separate random local token, and prints it once. In Blender, open Edit → Preferences → Add-ons → Lumquo Scene Builder and paste that token into the password field. Keep the companion process running. In the Lumquo sidebar, use **Pull Scene Plans from Lumquo** or **Send Selected to Lumquo**. Pull creates new collections and does not replace existing scene objects; push is limited to selected Lumquo-tagged primitives. The local API requires the token on every request, checks the Host header, rejects non-local origins, and accepts only bounded scene-plan or Roblox source payloads. Stop the companion with Ctrl+C; the local token is discarded.
 
 ## Current limitations
 
-The companion supports both folder sync and a localhost-only live scene-plan API for the Blender add-on. No .blend, FBX, GLB, custom mesh, UV, rig, animation or Roblox Studio transfer is implemented.
+The companion supports folder sync and a localhost-only live scene-plan API for Blender, plus a local Roblox script transfer API used by the Studio plugin. Roblox scripts are limited to 64 KB and a small class/destination allowlist; imports remain disabled for Script and LocalScript instances. No .blend, FBX, GLB, custom mesh, UV, rig, animation, playtest, Output-log repair or publishing workflow is implemented.
 
 Only use it with projects and Blender files you own or are authorized to edit. It does not publish projects or invoke paid services.
