@@ -35,12 +35,12 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'AGENT_PROJECT_NOT_FOUND'; END IF;
 
-  DELETE FROM public.desktop_pairing_challenges
-  WHERE user_id = v_user_id AND project_id = p_project_id
-    AND (expires_at <= v_now OR consumed_at IS NOT NULL);
+  DELETE FROM public.desktop_pairing_challenges AS challenge
+  WHERE challenge.user_id = v_user_id AND challenge.project_id = p_project_id
+    AND (challenge.expires_at <= v_now OR challenge.consumed_at IS NOT NULL);
 
-  IF (SELECT count(*) FROM public.desktop_pairing_challenges
-      WHERE user_id = v_user_id AND project_id = p_project_id) >= 5 THEN
+  IF (SELECT count(*) FROM public.desktop_pairing_challenges AS challenge
+      WHERE challenge.user_id = v_user_id AND challenge.project_id = p_project_id) >= 5 THEN
     RAISE EXCEPTION 'DESKTOP_PAIRING_RATE_LIMITED';
   END IF;
 
