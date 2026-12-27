@@ -21,6 +21,9 @@ class BlenderAddonContractTests(unittest.TestCase):
         for token in ("lumquo_primitive", "selected_scene_plan", "MAX_OBJECTS", "MAX_FILE_BYTES", "validate_plan(plan)", "lumquo.export_scene"):
             self.assertIn(token, SOURCE)
         self.assertIn("Export Selected to Lumquo", SOURCE)
+        self.assertIn('open(path,"x"', SOURCE)
+        self.assertIn("obj.matrix_world.decompose()", SOURCE)
+        self.assertIn("mirrored or zero world scale", SOURCE)
 
     def test_source_compiles_without_importing_blender(self):
         compile(SOURCE, "lumquo_scene_builder.py", "exec")
