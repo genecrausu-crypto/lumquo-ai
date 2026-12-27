@@ -44,7 +44,16 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           .eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id)
           .contains("metadata", { asset_type: "scene_plan" }).order("created_at", { ascending: false }).limit(50);
         if (error) return Response.json({ error: "Scene plans could not be listed." }, { status: 503 });
-        return Response.json({ project_id: auth.device.project_id, scene_plans: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
+        const artifacts = data ?? [];
+        const paths = artifacts.flatMap((item) => item.storage_path ? [item.storage_path] : []);
+        const { data: signed, error: signedError } = await auth.supabaseAdmin.storage
+          .from("agent-project-artifacts").createSignedUrls(paths, 300);
+        if (signedError) return Response.json({ error: "Scene plan download links could not be created." }, { status: 503 });
+        const urls = new Map((signed ?? []).map((item) => [item.path, item.signedUrl]));
+        return Response.json({
+          project_id: auth.device.project_id,
+          scene_plans: artifacts.map((item) => ({ ...item, download_url: item.storage_path ? urls.get(item.storage_path) ?? null : null })),
+        }, { headers: { "Cache-Control": "no-store" } });
       }
 
       if (!auth.device.scopes.includes("scene:write")) return Response.json({ error: "This device is not permitted to upload scene plans." }, { status: 403 });
@@ -60,12 +69,24 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
         .upload(path, Buffer.from(encoded, "utf8"), { contentType: "application/json", cacheControl: "private, max-age=0", upsert: false });
       if (uploadError) return Response.json({ error: "Scene plan upload failed." }, { status: 503 });
 
-      const { data: artifact, error: artifactError } = await auth.supabaseAdmin.from("agent_artifacts").insert({
-        user_id: auth.device.user_id, project_id: auth.device.project_id, name: parsed.data.name,
-        kind: "document", media_type: "application/json", storage_path: path,
-        checksum: createHash("sha256").update(encoded, "utf8").digest("hex"), created_by: "system",
-        metadata: { asset_type: "scene_plan", schema_version: 1, source: "desktop_bridge", device_id: auth.device.device_id, object_count: plan.objects.length },
-      }).select("id,name,version,created_at").single();
+      let artifact: { id: string; name: string; version: number; created_at: string } | null = null;
+      let artifactError: { code?: string } | null = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const { data: latest, error: latestError } = await auth.supabaseAdmin.from("agent_artifacts")
+          .select("version").eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id)
+          .eq("name", parsed.data.name).order("version", { ascending: false }).limit(1).maybeSingle();
+        if (latestError) { artifactError = latestError; break; }
+        const nextVersion = (latest?.version ?? 0) + 1;
+        const result = await auth.supabaseAdmin.from("agent_artifacts").insert({
+          user_id: auth.device.user_id, project_id: auth.device.project_id, name: parsed.data.name,
+          kind: "document", media_type: "application/json", storage_path: path, version: nextVersion,
+          checksum: createHash("sha256").update(encoded, "utf8").digest("hex"), created_by: "system",
+          metadata: { asset_type: "scene_plan", schema_version: 1, source: "desktop_bridge", device_id: auth.device.device_id, object_count: plan.objects.length },
+        }).select("id,name,version,created_at").single();
+        if (!result.error && result.data) { artifact = result.data; artifactError = null; break; }
+        artifactError = result.error;
+        if (result.error?.code !== "23505") break;
+      }
       if (artifactError || !artifact) {
         await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]);
         return Response.json({ error: "Scene plan metadata could not be saved." }, { status: 503 });

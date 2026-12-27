@@ -12,7 +12,8 @@ BEGIN
   WHERE d.credential_hash = p_credential_hash FOR UPDATE;
   IF NOT FOUND OR v_device.status <> 'active' OR v_device.revoked_at IS NOT NULL THEN RETURN; END IF;
   SELECT p.status INTO v_project_status FROM public.agent_projects AS p
-  WHERE p.id = v_device.project_id AND p.user_id = v_device.user_id;
+  WHERE p.id = v_device.project_id AND p.user_id = v_device.user_id
+  FOR SHARE;
   IF NOT FOUND OR v_project_status <> 'active' THEN RETURN; END IF;
   IF v_device.expires_at <= v_now THEN
     UPDATE public.desktop_bridge_devices SET status = 'expired'
