@@ -24,7 +24,8 @@ CREATE TABLE public.agent_execution_sessions (
     REFERENCES public.agent_projects (id, user_id) ON DELETE CASCADE,
   CHECK ((checkpoint_acknowledged_by IS NULL) = (checkpoint_acknowledged_at IS NULL)),
   CHECK (status NOT IN ('completed', 'cancelled', 'failed') OR finished_at IS NOT NULL),
-  CHECK (status IN ('completed', 'cancelled', 'failed') OR finished_at IS NULL)
+  CHECK (status IN ('completed', 'cancelled', 'failed') OR finished_at IS NULL),
+  UNIQUE (id, project_id, user_id)
 );
 
 CREATE UNIQUE INDEX agent_execution_sessions_one_open_per_project_idx
@@ -102,7 +103,7 @@ BEGIN
   END IF;
 
   INSERT INTO public.agent_execution_session_events (
-    session_id, project_id, user_id, event_type, payload
+    session_id, project_id, user_id, event_type, payload, created_at
   ) VALUES (
     NEW.id, NEW.project_id, NEW.user_id, event_name,
     jsonb_build_object(
@@ -111,7 +112,8 @@ BEGIN
       'status', NEW.status,
       'current_wave_count', cardinality(NEW.current_wave),
       'checkpoint_summary', NEW.checkpoint_summary
-    )
+    ),
+    clock_timestamp()
   );
   RETURN NEW;
 END;
@@ -144,7 +146,7 @@ BEGIN
   IF owner_id IS NULL OR p_confirmed IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'EXECUTION_SESSION_EXPLICIT_CONFIRMATION_REQUIRED';
   END IF;
-  IF p_checkpoint NOT IN ('routine', 'milestone')
+  IF p_checkpoint IS NULL OR p_checkpoint NOT IN ('routine', 'milestone')
      OR p_plan_snapshot IS NULL OR jsonb_typeof(p_plan_snapshot) <> 'object' THEN
     RAISE EXCEPTION 'EXECUTION_SESSION_INVALID_PLAN';
   END IF;
