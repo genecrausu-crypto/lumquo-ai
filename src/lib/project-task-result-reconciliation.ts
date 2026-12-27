@@ -128,7 +128,7 @@ export function reconcileProjectTaskResult(
     if (output["mode"] !== "code") {
       issues.push({
         code: "mode_mismatch",
-        message: "A code task must submit output["mode"] = \"code\".",
+        message: "A code task must submit the code result mode.",
       });
     }
 
