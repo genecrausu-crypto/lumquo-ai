@@ -104,7 +104,7 @@ const connectors: Connector[] = [
     status: "In development",
     icon: Gamepad2,
     accent: "text-foreground",
-    detail: "A Studio plugin and local bridge will keep project access under your control.",
+    detail: "A first Studio plugin and paired local bridge can transfer reviewed Luau scripts into a Lumquo Review folder; Script and LocalScript imports stay disabled. Full place generation, playtesting, error repair and publishing are still in development.",
   },
   {
     id: "github",
