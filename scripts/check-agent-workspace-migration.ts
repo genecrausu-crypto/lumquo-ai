@@ -940,7 +940,6 @@ const createdProjectEvents = await tx`
       [sessionTaskId, projectId, userId],
     );
     await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"approval_checkpoints\"'::jsonb, true) WHERE id = $1", [projectId]);
-    console.log("Execution session migration check: approval checkpoint start");
     const approvalStart = await tx.unsafe(
       "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
       [projectId, JSON.stringify({
@@ -972,7 +971,6 @@ const createdProjectEvents = await tx`
       throw new Error("Execution session cancellation did not persist its terminal state.");
 
     await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"test_checkpoints\"'::jsonb, true) WHERE id = $1", [projectId]);
-    console.log("Execution session migration check: testing checkpoint start");
     const testingStart = await tx.unsafe(
       "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', '{\"mode\":\"test_checkpoints\",\"decision\":\"pause_for_testing\",\"nextWave\":[]}'::jsonb, true)",
       [projectId],
@@ -996,7 +994,6 @@ const createdProjectEvents = await tx`
     await tx.unsafe("SELECT public.cancel_agent_execution_session($1::uuid, true)", [testingStart[0].id]);
 
     await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"autonomous\"'::jsonb, true) WHERE id = $1", [projectId]);
-    console.log("Execution session migration check: stale plan rejection");
     let mismatchedPlanRejected = false;
     try {
       await tx.savepoint(async (sp) => sp.unsafe(
@@ -1009,7 +1006,6 @@ const createdProjectEvents = await tx`
     }
     if (!mismatchedPlanRejected) throw new Error("A stale execution-mode preview was accepted by the session RPC.");
 
-    console.log("Execution session migration check: ineligible task rejection");
     let ineligibleTaskRejected = false;
     try {
       await tx.savepoint(async (sp) => sp.unsafe(
@@ -1022,7 +1018,6 @@ const createdProjectEvents = await tx`
     }
     if (!ineligibleTaskRejected) throw new Error("An execution session accepted a task ID outside its project.");
 
-    console.log("Execution session migration check: autonomous start");
     const autonomousStart = await tx.unsafe(
       "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', '{\"mode\":\"autonomous\",\"decision\":\"continue\",\"nextWave\":[]}'::jsonb, true)",
       [projectId],

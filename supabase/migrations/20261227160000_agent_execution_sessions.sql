@@ -148,7 +148,7 @@ BEGIN
   END IF;
   IF p_checkpoint IS NULL OR p_checkpoint NOT IN ('routine', 'milestone')
      OR p_plan_snapshot IS NULL OR jsonb_typeof(p_plan_snapshot) <> 'object' THEN
-    RAISE EXCEPTION 'EXECUTION_SESSION_INVALID_PLAN';
+    RAISE EXCEPTION 'EXECUTION_SESSION_INVALID_PLAN: checkpoint=%, snapshot_type=%', p_checkpoint, COALESCE(jsonb_typeof(p_plan_snapshot), 'sql_null');
   END IF;
 
   SELECT * INTO project_row
