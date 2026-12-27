@@ -66,7 +66,7 @@ Migration `20261227150000_authenticate_desktop_bridge_devices.sql` adds a servic
 
 The device API also supports versioned Roblox Luau source artifacts using the existing narrow artifact permissions. `list_roblox_scripts` requires `artifact:read`; `upload_roblox_script` requires `artifact:write`. Source is capped at 64 KB, stored in the private project artifact bucket with a SHA-256 checksum, and tagged with its Script class and allowed destination. The companion exposes these operations only through its token-protected loopback API at `/v1/roblox/scripts`.
 
-The Studio plugin at `integrations/roblox/LumquoStudioPlugin.lua` lists reviewed source artifacts and current accepted Luau project files. It preserves the scaffold mapping (`src/shared` → `ReplicatedStorage/Shared`, `src/server` → `ServerScriptService`, `src/client` → `StarterPlayerScripts`); standalone uploaded artifacts go into a `Lumquo Review` folder. Script and LocalScript imports are created disabled; ModuleScripts remain inert unless another script requires them. The plugin can upload exactly one selected Lua source container to the paired project. It does not execute, enable, publish, or test code. This first connector is a controlled source-transfer layer, not a complete Roblox Studio automation agent.
+The Studio plugin at `integrations/roblox/LumquoStudioPlugin.lua` lists reviewed source artifacts and current accepted Luau project files. It preserves the scaffold mapping (`src/shared` → `ReplicatedStorage/Shared`, `src/server` → `ServerScriptService`, `src/client` → `StarterPlayerScripts`); standalone uploaded artifacts go into a `Lumquo Review` folder. Script and LocalScript imports are created disabled; ModuleScripts remain inert unless another script requires them. The plugin can upload exactly one selected Lua source container to the paired project. It does not execute, enable, publish, or run tests automatically. The plugin also supports opt-in capture of new Studio errors and warnings; capture is stopped and uploaded only after a separate user action. This first connector is a controlled source-transfer layer, not a complete Roblox Studio automation agent.
 
 ## Remaining implementation gates
 
@@ -82,6 +82,7 @@ The Studio plugin at `integrations/roblox/LumquoStudioPlugin.lua` lists reviewed
 - [ ] Real Blender runtime test and end-to-end test against a non-production environment.
 - [x] First Roblox source-transfer layer: artifact-scoped cloud API, 64 KB Luau validation, checksummed companion transfer, and a Studio plugin that imports scripts disabled for review.
 - [ ] Expand beyond primitive Blender scene plans to game-ready meshes, materials, UVs, rigs, animation and supported interchange formats.
-- [ ] Extend Roblox integration to approved place hierarchy generation, Studio playtests, Output-log collection, bounded repair/retest loops and explicit publish approval.
+- [x] Add opt-in Studio Output error/warning capture with bounded session size, basic secret redaction, explicit stop/upload, artifact:write enforcement and private versioned log artifacts.
+- [ ] Run real Roblox Studio playtests and validate Output capture against a non-production place; add bounded repair/retest loops and explicit publish approval.
 
 No migration should be applied to production and no paid execution service is required for this work.

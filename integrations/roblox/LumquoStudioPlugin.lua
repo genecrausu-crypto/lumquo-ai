@@ -6,10 +6,17 @@
 local HttpService = game:GetService("HttpService")
 local Selection = game:GetService("Selection")
 local StarterPlayer = game:GetService("StarterPlayer")
+local LogService = game:GetService("LogService")
 
 local BASE_URL = "http://127.0.0.1:8765"
 local SETTINGS_KEY = "localBridgeToken"
 local MAX_SOURCE_BYTES = 64 * 1024
+local MAX_LOG_ENTRIES = 80
+local MAX_LOG_BYTES = 24 * 1024
+local MAX_LOG_MESSAGE = 500
+local capturedLogs = {}
+local capturedBytes = 0
+local captureConnection: RBXScriptConnection? = nil
 local ALLOWED_SERVICES = {
 	ServerScriptService = true,
 	ServerStorage = true,
@@ -210,6 +217,29 @@ local function validateScript(item: any)
 	end
 end
 
+local function sanitizeLogMessage(message: string): string
+  local cleaned = string.gsub(message, "[%z\\1-\\8\\11\\12\\14-\\31]", " ")
+  cleaned = string.gsub(cleaned, "[Bb]earer%s+[%w_%-%.]+", "Bearer [REDACTED]")
+  cleaned = string.gsub(cleaned, "([Tt][Oo][Kk][Ee][Nn]%s*[:=]%s*)[^%s,;]+", "%1[REDACTED]")
+  cleaned = string.gsub(cleaned, "([Ss][Ee][Cc][Rr][Ee][Tt]%s*[:=]%s*)[^%s,;]+", "%1[REDACTED]")
+  if #cleaned > MAX_LOG_MESSAGE then cleaned = string.sub(cleaned, 1, MAX_LOG_MESSAGE) .. "…" end
+  return cleaned
+end
+local function stopErrorCapture()
+  if captureConnection then captureConnection:Disconnect(); captureConnection = nil end
+end
+local function startErrorCapture()
+  stopErrorCapture(); capturedLogs = {}; capturedBytes = 0
+  captureConnection = LogService.MessageOut:Connect(function(message, messageType)
+    local level = messageType == Enum.MessageType.MessageError and "error" or messageType == Enum.MessageType.MessageWarning and "warning" or nil
+    if not level or #capturedLogs >= MAX_LOG_ENTRIES then return end
+    local cleaned = sanitizeLogMessage(tostring(message))
+    local size = #cleaned + #level + 32
+    if capturedBytes + size > MAX_LOG_BYTES then return end
+    table.insert(capturedLogs, { level = level, message = cleaned }); capturedBytes += size
+  end)
+  status.Text = "Capturing new Studio errors and warnings only. Stop capture before upload."
+end
 local function clearScriptList()
 	for _, child in scriptList:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -367,7 +397,24 @@ local uploadButton = button("Upload selected script to Lumquo", 7, function()
 	end
 end)
 
-label("Safety: imports are placed in a 'Lumquo Review' folder. Script and LocalScript copies remain Disabled. Nothing is run or published.", 52, 8)
+local captureButton = button("Start error capture", 9, function()
+  if captureConnection then
+    stopErrorCapture()
+    status.Text = "Capture stopped. " .. tostring(#capturedLogs) .. " entries ready for review."
+  else
+    local ok, err = pcall(startErrorCapture); if not ok then status.Text = tostring(err) end
+  end
+end)
+local uploadLogsButton = button("Upload captured playtest log", 10, function()
+  stopErrorCapture()
+  if #capturedLogs == 0 then status.Text = "No captured errors or warnings to upload."; return end
+  local ok, result = pcall(function()
+    return request("/v1/roblox/playtest-logs", "POST", { name = "Roblox Playtest Log " .. os.date("!%Y-%m-%d %H-%M-%S"), entries = capturedLogs })
+  end)
+  if ok then status.Text = "Uploaded " .. tostring(#capturedLogs) .. " redacted log entries."; capturedLogs = {}; capturedBytes = 0
+  else status.Text = tostring(result) end
+end)
+label("Safety: imports are placed in a 'Lumquo Review' folder. Script and LocalScript copies remain Disabled. Nothing is run or published. Log capture is opt-in and records only new errors/warnings until stopped.", 66, 8)
 
 toggleButton.Click:Connect(function()
 	widget.Enabled = not widget.Enabled

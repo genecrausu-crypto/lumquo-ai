@@ -2,7 +2,7 @@ import http.client, json, tempfile, threading, unittest
 from pathlib import Path
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
-from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum, validate_roblox_script
+from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum, validate_roblox_script, validate_roblox_playtest_log
 
 PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
     {"name": "Platform", "primitive": "CUBE", "location": [0, 0, 0],
@@ -182,6 +182,39 @@ class CompanionContractTests(unittest.TestCase):
             for name in ("inbox", "outbox", "sent"):
                 (root / name).mkdir()
             self.assertTrue(all((root / name).is_dir() for name in ("inbox", "outbox", "sent")))
+
+    def test_validate_roblox_playtest_log_accepts_bounded_error_and_warning_entries(self):
+        result = validate_roblox_playtest_log("Roblox Playtest Log 2026-12-27 12-00-00", [{"level": "error", "message": "attempt to index nil"}, {"level": "warning", "message": "deprecated API"}])
+        self.assertEqual(len(result["entries"]), 2)
+
+    def test_validate_roblox_playtest_log_rejects_invalid_or_oversized_entries(self):
+        cases = [
+            ("Roblox Playtest Log 2026-12-27", [{"level": "info", "message": "not allowed"}]),
+            ("bad-name", [{"level": "error", "message": "oops"}]),
+            ("Roblox Playtest Log 2026-12-27", [{"level": "error", "message": "x" * 501}]),
+            ("Roblox Playtest Log 2026-12-27", [{"level": "error", "message": "x"}] * 81),
+        ]
+        for name, entries in cases:
+            with self.subTest(name=name, count=len(entries)):
+                with self.assertRaises(ValueError): validate_roblox_playtest_log(name, entries)
+
+    def test_local_api_uploads_validated_roblox_playtest_log(self):
+        token = "local-secret-token-value-that-is-long-enough"
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_local_handler("https://example.com", "device-secret", token))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        body = {"name": "Roblox Playtest Log 2026-12-27", "entries": [{"level": "error", "message": "attempt to index nil"}]}
+        thread.start()
+        try:
+            with patch("lumquo_desktop_bridge.request_json", return_value={"artifact": {"id": "test"}}) as cloud:
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                connection.request("POST", "/v1/roblox/playtest-logs", body=json.dumps(body), headers={"X-Lumquo-Local-Token": token, "Content-Type": "application/json"})
+                response = connection.getresponse()
+                self.assertEqual(response.status, 201)
+                cloud.assert_called_once()
+                self.assertEqual(cloud.call_args.args[2]["action"], "upload_roblox_playtest_log")
+                connection.close()
+        finally:
+            server.shutdown(); server.server_close(); thread.join(timeout=2)
 
 if __name__ == "__main__":
     unittest.main()

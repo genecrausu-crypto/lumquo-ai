@@ -8,6 +8,8 @@ from typing import Any
 
 MAX_PLAN_BYTES = 256 * 1024
 MAX_ROBLOX_SCRIPT_BYTES = 64 * 1024
+MAX_ROBLOX_LOG_BYTES = 24 * 1024
+MAX_ROBLOX_LOG_ENTRIES = 80
 SERVICE = "Lumquo Desktop Bridge"
 SAFE_NAME = re.compile(r"^[A-Za-z0-9 _.-]{1,240}$")
 
@@ -76,6 +78,27 @@ def validate_roblox_script(name: Any, script_class: Any, target_service: Any, so
         result["source_path"] = source_path
     return result
 
+
+def validate_roblox_playtest_log(name: Any, entries: Any) -> dict[str, Any]:
+    if not isinstance(name, str) or not re.fullmatch(r"Roblox Playtest Log [A-Za-z0-9 _:-]{1,48}", name):
+        raise ValueError("Invalid Roblox playtest log name.")
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_ROBLOX_LOG_ENTRIES:
+        raise ValueError("A playtest log must contain 1–80 entries.")
+    clean_entries = []
+    total = 0
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"level", "message"}:
+            raise ValueError("Unsupported playtest log entry.")
+        level, message = entry.get("level"), entry.get("message")
+        if level not in ("error", "warning") or not isinstance(message, str) or not message.strip():
+            raise ValueError("Invalid playtest log entry.")
+        if len(message) > 500 or any(ord(char) < 32 and char != "\t" for char in message):
+            raise ValueError("Playtest log message is too long or contains control characters.")
+        total += len(message.encode("utf-8")) + len(level) + 32
+        if total > MAX_ROBLOX_LOG_BYTES:
+            raise ValueError("Playtest log exceeds 24 KB.")
+        clean_entries.append({"level": level, "message": message})
+    return {"name": name, "entries": clean_entries}
 
 def keyring_module():
     try:
@@ -192,7 +215,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
             self.end_headers()
             self.wfile.write(payload)
         def do_GET(self):
-            if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts"):
+            if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts", "/v1/roblox/playtest-logs"):
                 self.send_error(404); return
             if not self._authorized(): return
             try:
@@ -253,6 +276,17 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
             if not self._authorized(): return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
+                if self.path == "/v1/roblox/playtest-logs":
+                    if length < 1 or length > MAX_ROBLOX_LOG_BYTES + 8192:
+                        self._json(413, {"error":"Playtest log exceeds the allowed limit."}); return
+                    raw = self.rfile.read(length)
+                    body = json.loads(raw.decode("utf-8"))
+                    if not isinstance(body, dict) or set(body) != {"name", "entries"}:
+                        self._json(400, {"error":"Expected name and entries."}); return
+                    log_data = validate_roblox_playtest_log(body["name"], body["entries"])
+                    result = request_json(endpoint, credential, {"action":"upload_roblox_playtest_log", **log_data})
+                    self._json(201, result)
+                    return
                 if self.path == "/v1/roblox/scripts":
                     if length < 1 or length > MAX_ROBLOX_SCRIPT_BYTES + 8192:
                         self._json(413, {"error":"Request size is outside the allowed limit."}); return

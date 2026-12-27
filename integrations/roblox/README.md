@@ -10,6 +10,7 @@ This is the first permission-scoped Studio connector. It transfers reviewed Luau
 - Current accepted Luau files from a Lumquo Roblox scaffold preserve their Rojo service/folder mapping (shared → ReplicatedStorage/Shared, server → ServerScriptService, client → StarterPlayerScripts). Uploaded standalone artifacts are placed in a Lumquo Review folder under their declared service.
 - Imported Script and LocalScript instances are always created with Disabled = true. ModuleScript instances are inert until another script explicitly requires them.
 - Upload exactly one selected Script, LocalScript, or ModuleScript at a time as a new immutable project artifact.
+- Optionally capture new Studio errors and warnings, stop capture, then explicitly upload the bounded/redacted log as a private versioned project artifact.
 
 Supported destinations and class restrictions:
 

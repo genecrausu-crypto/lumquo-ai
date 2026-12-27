@@ -6,11 +6,13 @@ import { validateDesktopBridgeScenePlan } from "@/lib/desktop-bridge-scene-plan"
 import { mapRobloxProjectSourceFile } from "@/lib/roblox-project-source";
 
 const MAX_PLAN_BYTES = 256 * 1024;
+const MAX_ROBLOX_LOG_BYTES = 24 * 1024;
 const requestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("list_scene_plans") }),
   z.object({ action: z.literal("upload_scene_plan"), name: z.string().trim().min(1).max(240), plan: z.unknown() }),
   z.object({ action: z.literal("list_roblox_scripts") }),
   z.object({ action: z.literal("upload_roblox_script"), name: z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9 _.-]+$/), script_class: z.enum(["Script", "LocalScript", "ModuleScript"]), target_service: z.enum(["ServerScriptService", "ServerStorage", "StarterPlayerScripts", "ReplicatedStorage"]), source: z.string().min(1).max(64 * 1024) }),
+  z.object({ action: z.literal("upload_roblox_playtest_log"), name: z.string().trim().min(1).max(80).regex(/^Roblox Playtest Log [A-Za-z0-9 _:-]+$/), entries: z.array(z.object({ level: z.enum(["error", "warning"]), message: z.string().min(1).max(500).refine((value) => !/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/.test(value)) }).strict()).min(1).max(80) }),
 ]);
 type DeviceIdentity = { device_id: string; user_id: string; project_id: string; label: string; scopes: string[]; expires_at: string };
 
@@ -211,6 +213,29 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
         return Response.json({ artifact }, { status: 201, headers: { "Cache-Control": "no-store" } });
       }
 
+      if (parsed.data.action === "upload_roblox_playtest_log") {
+        if (!auth.device.scopes.includes("artifact:write")) return Response.json({ error: "This device is not permitted to upload Roblox playtest logs." }, { status: 403 });
+        const encoded = JSON.stringify({ schema_version: 1, entries: parsed.data.entries });
+        const bytes = Buffer.byteLength(encoded, "utf8");
+        if (bytes > MAX_ROBLOX_LOG_BYTES) return Response.json({ error: "Roblox playtest log exceeds 24 KB." }, { status: 413 });
+        const path = auth.device.user_id + "/" + auth.device.project_id + "/roblox-playtest-logs/" + randomUUID() + ".json";
+        const checksum = createHash("sha256").update(encoded, "utf8").digest("hex");
+        const { error: uploadError } = await auth.supabaseAdmin.storage.from("agent-project-artifacts").upload(path, Buffer.from(encoded, "utf8"), { contentType: "application/json", cacheControl: "0", upsert: false });
+        if (uploadError) return Response.json({ error: "Roblox playtest log upload failed." }, { status: 503 });
+        let artifact: { id: string; name: string; version: number; created_at: string } | null = null;
+        let artifactError: { code?: string } | null = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const { data: latest, error: latestError } = await auth.supabaseAdmin.from("agent_artifacts").select("version").eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id).eq("name", parsed.data.name).order("version", { ascending: false }).limit(1).maybeSingle();
+          if (latestError) { artifactError = latestError; break; }
+          const result = await auth.supabaseAdmin.from("agent_artifacts").insert({ user_id: auth.device.user_id, project_id: auth.device.project_id, name: parsed.data.name, kind: "document", media_type: "application/json", storage_path: path, version: (latest?.version ?? 0) + 1, checksum, created_by: "system", metadata: { asset_type: "roblox_playtest_log", schema_version: 1, source: "roblox_studio_plugin", device_id: auth.device.device_id, entry_count: parsed.data.entries.length, bytes } }).select("id,name,version,created_at").single();
+          if (!result.error && result.data) { artifact = result.data; artifactError = null; break; }
+          artifactError = result.error; if (result.error?.code !== "23505") break;
+        }
+        if (artifactError || !artifact) { await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]); return Response.json({ error: "Roblox playtest log metadata could not be saved." }, { status: 503 }); }
+        const { error: auditError } = await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({ user_id: auth.device.user_id, project_id: auth.device.project_id, device_id: auth.device.device_id, event_type: "artifact_uploaded", metadata: { artifact_id: artifact.id, asset_type: "roblox_playtest_log", entry_count: parsed.data.entries.length, bytes } });
+        if (auditError) { await auth.supabaseAdmin.from("agent_artifacts").delete().eq("id", artifact.id).eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id); await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]); return Response.json({ error: "Roblox playtest log upload could not be recorded safely." }, { status: 503 }); }
+        return Response.json({ artifact }, { status: 201, headers: { "Cache-Control": "no-store" } });
+      }
       if (!auth.device.scopes.includes("scene:write")) return Response.json({ error: "This device is not permitted to upload scene plans." }, { status: 403 });
       let plan;
       try { plan = validateDesktopBridgeScenePlan(parsed.data.plan); }
