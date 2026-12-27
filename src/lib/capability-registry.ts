@@ -124,6 +124,14 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     boundary: "Lumquo cannot currently operate a user's browser, interact with logged-in websites or download assets autonomously.",
   },
   {
+    id: "roblox_source_transfer",
+    name: "Roblox Studio source transfer",
+    category: "execution",
+    status: "limited",
+    summary: "A paired desktop companion and Studio plugin can transfer current Roblox scaffold Luau files and reviewed script artifacts into Studio, preserving supported service mappings and keeping Script/LocalScript imports disabled.",
+    boundary: "Studio plugin runtime and end-to-end transfer are not yet verified. It does not run playtests, collect Output errors, repair projects autonomously, import Blender meshes or publish experiences.",
+  },
+  {
     id: "game_engine_execution",
     name: "Game-engine execution and testing",
     category: "execution",
