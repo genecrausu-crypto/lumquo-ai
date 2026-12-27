@@ -1010,7 +1010,7 @@ const createdProjectEvents = await tx`
     try {
       await tx.savepoint(async (sp) => sp.unsafe(
         "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
-        [projectId, JSON.stringify({ mode: "autonomous", decision: "continue", nextWave: [{ id: randomUUID() }] })],
+        [projectId, { mode: "autonomous", decision: "continue", nextWave: [{ id: randomUUID() }] }],
       ));
     } catch (error) {
       ineligibleTaskRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_PLAN_CONTAINS_INELIGIBLE_TASK");
@@ -1026,12 +1026,155 @@ const createdProjectEvents = await tx`
       throw new Error("Autonomous mode did not continue past a milestone checkpoint.");
     await tx.unsafe("SELECT public.cancel_agent_execution_session($1::uuid, true)", [autonomousStart[0].id]);
 
+    // Session-scoped leases: current-wave enforcement, atomic audit, renewal,
+    // expiration recovery, safe resumption and result submission to review.
+    const leaseTaskA = randomUUID();
+    const leaseTaskB = randomUUID();
+    await tx.unsafe(
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Session lease A', 'chatgpt', 'queued'), ($4, $2, $3, 'Session lease B', 'chatgpt', 'queued')",
+      [leaseTaskA, projectId, userId, leaseTaskB],
+    );
+    const leaseSession = await tx.unsafe(
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'routine', $2::jsonb, true)",
+      [projectId, {
+        mode: "autonomous",
+        decision: "continue",
+        nextWave: [
+          { id: leaseTaskA, title: "Session lease A", status: "queued", assigned_to: "chatgpt", priority: 3 },
+          { id: leaseTaskB, title: "Session lease B", status: "queued", assigned_to: "chatgpt", priority: 3 },
+        ],
+      }],
+    );
+    const leaseSessionId = leaseSession[0]?.id;
+    if (leaseSession[0]?.status !== "running" || leaseSession[0]?.current_wave?.length !== 2)
+      throw new Error("The running execution session did not persist its two-task wave.");
+
+    const firstLease = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+      [leaseSessionId, leaseTaskA],
+    );
+    if (firstLease.length !== 1 || firstLease[0]?.status !== "claimed"
+        || firstLease[0]?.execution_session_id !== leaseSessionId
+        || firstLease[0]?.lease_owner !== "chatgpt")
+      throw new Error("A task was not atomically claimed and bound to its execution session.");
+
+    const legacyWaveClaim = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_task($1::uuid, 60)",
+      [leaseTaskB],
+    );
+    if (legacyWaveClaim.length !== 0)
+      throw new Error("The legacy unscoped claim RPC bypassed the active execution wave.");
+
+    const secondLease = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+      [leaseSessionId, leaseTaskB],
+    );
+    if (secondLease.length !== 1 || secondLease[0]?.status !== "claimed")
+      throw new Error("A second eligible current-wave task could not be claimed through its session.");
+
+    await tx.unsafe(
+      "UPDATE public.agent_tasks SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+      [leaseTaskA],
+    );
+    let expiredLeaseRenewRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.renew_agent_execution_task_lease($1::uuid, $2::uuid, 60)",
+        [leaseSessionId, leaseTaskA],
+      ));
+    } catch (error) {
+      expiredLeaseRenewRejected = error instanceof Error
+        && error.message.includes("EXECUTION_SESSION_TASK_LEASE_NOT_RENEWABLE");
+      if (!expiredLeaseRenewRejected) throw error;
+    }
+    if (!expiredLeaseRenewRejected)
+      throw new Error("An expired task lease was incorrectly renewed.");
+
+    const recovered = await tx.unsafe(
+      "SELECT * FROM public.recover_expired_agent_execution_tasks($1::uuid)",
+      [leaseSessionId],
+    );
+    if (recovered.length !== 1 || recovered[0]?.id !== leaseTaskA || recovered[0]?.status !== "queued"
+        || recovered[0]?.lease_owner !== null || recovered[0]?.lease_expires_at !== null)
+      throw new Error("An expired session lease was not safely returned to the queued state.");
+
+    const reclaimed = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 120)",
+      [leaseSessionId, leaseTaskA],
+    );
+    if (reclaimed.length !== 1 || reclaimed[0]?.status !== "claimed")
+      throw new Error("A recovered session task could not be claimed again.");
+
+    const renewed = await tx.unsafe(
+      "SELECT * FROM public.renew_agent_execution_task_lease($1::uuid, $2::uuid, 180)",
+      [leaseSessionId, leaseTaskA],
+    );
+    if (renewed.length !== 1
+        || new Date(renewed[0].lease_expires_at).getTime() <= new Date(reclaimed[0].lease_expires_at).getTime())
+      throw new Error("A valid active session task lease did not extend.");
+
+    const submitted = await tx.unsafe(
+      "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Session task result ready for review.', $3::jsonb)",
+      [leaseSessionId, leaseTaskA, { deliverable: "review-packet" }],
+    );
+    if (submitted.length !== 1 || submitted[0]?.status !== "review"
+        || submitted[0]?.lease_owner !== null
+        || submitted[0]?.output?.deliverable !== "review-packet"
+        || submitted[0]?.output?.summary !== "Session task result ready for review.")
+      throw new Error("Session task result was not submitted atomically to review.");
+
+    let outsideWaveRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+        [leaseSessionId, randomUUID()],
+      ));
+    } catch (error) {
+      outsideWaveRejected = error instanceof Error
+        && error.message.includes("EXECUTION_SESSION_TASK_OUTSIDE_CURRENT_WAVE");
+      if (!outsideWaveRejected) throw error;
+    }
+    if (!outsideWaveRejected)
+      throw new Error("A session claimed a task outside its persisted current wave.");
+
+    await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [otherUserId]);
+    let foreignLeaseRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+        [leaseSessionId, leaseTaskB],
+      ));
+    } catch (error) {
+      foreignLeaseRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_NOT_RUNNING");
+      if (!foreignLeaseRejected) throw error;
+    }
+    if (!foreignLeaseRejected)
+      throw new Error("Another user could claim a task from this execution session.");
+    await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [userId]);
+
+    const leaseTaskEvents = await tx.unsafe(
+      "SELECT event_type, payload->>'action' AS action FROM public.agent_task_events WHERE task_id = $1 ORDER BY created_at",
+      [leaseTaskA],
+    );
+    const eventKinds = leaseTaskEvents.map((event) => event.event_type);
+    if (leaseTaskEvents.length !== 5
+        || eventKinds.join(",") !== "claimed,status_changed,claimed,note,result_submitted"
+        || leaseTaskEvents[3]?.action !== "lease_renewed")
+      throw new Error("Session lease claims, renewal, recovery and result submission were not audited atomically.");
+
+    const cancelledLeaseSession = await tx.unsafe(
+      "SELECT * FROM public.cancel_agent_execution_session($1::uuid, true)",
+      [leaseSessionId],
+    );
+    if (cancelledLeaseSession[0]?.status !== "cancelled")
+      throw new Error("The session with completed review submission did not cancel cleanly.");
+
     const history = await tx.unsafe(
       "SELECT event_type FROM public.agent_execution_session_events WHERE session_id = ANY($1::uuid[]) ORDER BY created_at",
-      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id]],
+      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id, leaseSessionId]],
     );
     if (history.map((event) => event.event_type).join(",") !==
-        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled")
+        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled")
       throw new Error("Execution session state changes were not written to the append-only audit trail.");
 
     const writePrivileges = await tx.unsafe(
@@ -1047,9 +1190,9 @@ const createdProjectEvents = await tx`
     const foreignEvents = await tx.unsafe("SELECT count(*)::integer AS count FROM public.agent_execution_session_events");
     if (foreignSessions[0]?.count !== 0 || foreignEvents[0]?.count !== 0)
       throw new Error("Execution session RLS exposed another user's sessions or events.");
-    return { sessions: 3, events: history.length };
+    return { sessions: 4, events: history.length };
   });
-  if (sessionTests.sessions !== 3 || sessionTests.events !== 8)
+  if (sessionTests.sessions !== 4 || sessionTests.events !== 10)
     throw new Error("Execution session migration checks returned unexpected counts.");
 
   console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing and execution-session migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit, persistent session modes, explicit checkpoint acknowledgements, cancellation and tenant isolation.");
