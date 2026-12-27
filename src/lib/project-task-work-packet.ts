@@ -27,14 +27,32 @@ function rows<T extends Record<string, unknown>>(values: readonly T[], max: numb
   return values.slice(0, max);
 }
 
+function sanitizeJson(value: unknown, depth = 0): unknown {
+  if (depth > 8) return "[maximum depth reached]";
+  if (Array.isArray(value)) return value.slice(0, 100).map((item) => sanitizeJson(item, depth + 1));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).slice(0, 100).map(([key, item]) => [
+        key,
+        /(api.?key|access.?token|refresh.?token|password|secret|authorization|credential|private.?key)/i.test(key)
+          ? "[redacted]"
+          : sanitizeJson(item, depth + 1),
+      ]),
+    );
+  }
+  return typeof value === "string" ? value.slice(0, 4000) : value;
+}
+
 function boundedJson(value: unknown, maxLength = 12000): unknown {
+  let sanitized: unknown;
   let serialized: string;
   try {
-    serialized = JSON.stringify(value ?? {});
+    sanitized = sanitizeJson(value ?? {});
+    serialized = JSON.stringify(sanitized);
   } catch {
     return { unavailable: true };
   }
-  if (serialized.length <= maxLength) return value ?? {};
+  if (serialized.length <= maxLength) return sanitized;
   return { truncated: true, preview: serialized.slice(0, maxLength) };
 }
 
@@ -45,9 +63,10 @@ function boundedJson(value: unknown, maxLength = 12000): unknown {
  */
 export function buildProjectTaskWorkPacket(input: ProjectTaskWorkPacketInput) {
   const metadata = objectValue(input.project.metadata);
-  const relatedById = new Map(
-    input.relatedTasks.map((task) => [String(task.id ?? ""), task]),
-  );
+  const relatedById = new Map<string, Record<string, unknown>>();
+  for (const task of input.relatedTasks) {
+    relatedById.set(String(task.id ?? ""), task);
+  }
   const summarizeLinks = (links: readonly Record<string, unknown>[], idField: string) =>
     rows(links, 30).map((link) => {
       const relatedId = String(link[idField] ?? "");

@@ -21,7 +21,7 @@ describe("project task work packet", () => {
       status: "claimed",
       assigned_to: "chatgpt",
       priority: 4,
-      input: { acceptance: ["Spawn point", "Welcome sign"] },
+      input: { acceptance: ["Spawn point", "Welcome sign"], api_key: "secret-value" },
       lease_expires_at: "2026-12-28T01:00:00.000Z",
     },
     requirements: [{
@@ -62,7 +62,7 @@ describe("project task work packet", () => {
   it("packages the brief, requirements, decisions and dependency state", () => {
     const packet = buildProjectTaskWorkPacket(base);
     expect(packet.project.memory.target_platform).toBe("Roblox");
-    expect(packet.task.input).toEqual({ acceptance: ["Spawn point", "Welcome sign"] });
+    expect(packet.task.input).toEqual({ acceptance: ["Spawn point", "Welcome sign"], api_key: "[redacted]" });
     expect(packet.requirements[0]?.acceptance_criteria).toEqual(["Visible from entry"]);
     expect(packet.decisions[0]?.decision).toBe("Use a bright low-poly style.");
     expect(packet.dependencies.prerequisites[0]).toEqual({
@@ -75,6 +75,7 @@ describe("project task work packet", () => {
   it("omits unapproved metadata and private artifact locators", () => {
     const packet = buildProjectTaskWorkPacket(base);
     expect(packet.project.memory).not.toHaveProperty("private_key");
+    expect(packet.task.input).not.toHaveProperty("password");
     expect(packet.related_artifacts[0]).not.toHaveProperty("storage_path");
     expect(packet.related_artifacts[0]).not.toHaveProperty("external_url");
   });
