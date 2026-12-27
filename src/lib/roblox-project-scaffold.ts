@@ -9,8 +9,15 @@ export type RobloxProjectScaffold = {
 };
 
 function normalizeProjectName(value: string): string {
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code < 32 || code === 127) {
+      throw new Error("Project name must contain 1–80 printable characters.");
+    }
+  }
+
   const name = value.trim().replace(/\s+/g, " ");
-  if (!name || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) {
+  if (!name || name.length > 80) {
     throw new Error("Project name must contain 1–80 printable characters.");
   }
   return name;
@@ -97,7 +104,7 @@ export function createRobloxProjectScaffold(projectNameInput: string): RobloxPro
       content: [
         "-- Client entry point for input, interface and local presentation.",
         'local Players = game:GetService("Players")',
-        'local player = Players.LocalPlayer',
+        "local player = Players.LocalPlayer",
         "",
         'print(("[Client] Ready for %s"):format(player.Name))',
         "",
