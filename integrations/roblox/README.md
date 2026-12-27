@@ -7,7 +7,7 @@ This is the first permission-scoped Studio connector. It transfers reviewed Luau
 - Pair the desktop companion to one active Lumquo project using the owner-approved desktop device credential.
 - Grant only the artifact:read and/or artifact:write scopes required for Roblox source transfer.
 - Studio plugin retrieves versioned Luau artifacts from the paired project through the companion's loopback-only API.
-- Each imported artifact is placed in a Lumquo Review folder under its declared service.
+- Current accepted Luau files from a Lumquo Roblox scaffold preserve their Rojo service/folder mapping (shared → ReplicatedStorage/Shared, server → ServerScriptService, client → StarterPlayerScripts). Uploaded standalone artifacts are placed in a Lumquo Review folder under their declared service.
 - Imported Script and LocalScript instances are always created with Disabled = true. ModuleScript instances are inert until another script explicitly requires them.
 - Upload exactly one selected Script, LocalScript, or ModuleScript at a time as a new immutable project artifact.
 
