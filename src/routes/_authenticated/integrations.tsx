@@ -94,7 +94,7 @@ const connectors: Connector[] = [
     status: "In development",
     icon: Box,
     accent: "text-orange-400",
-    detail: "A local Blender add-on will securely receive approved actions from Lumquo.",
+    detail: "A Blender add-on now imports reviewed scene plans and exports selected Lumquo primitives back as validated JSON. Live pairing and automatic transfer are not connected yet.",
   },
   {
     id: "roblox",
