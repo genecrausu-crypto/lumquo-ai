@@ -34,7 +34,7 @@ function sanitizeJson(value: unknown, depth = 0): unknown {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).slice(0, 100).map(([key, item]) => [
         key,
-        /(api.?key|access.?token|refresh.?token|password|secret|authorization|credential|private.?key)/i.test(key)
+        /(api.?key|client.?secret|access.?token|refresh.?token|password|passwd|secret|authorization|credential|private.?key|database.?url|service.?role.?key)/i.test(key)
           ? "[redacted]"
           : sanitizeJson(item, depth + 1),
       ]),

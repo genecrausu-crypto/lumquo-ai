@@ -21,7 +21,11 @@ describe("project task work packet", () => {
       status: "claimed",
       assigned_to: "chatgpt",
       priority: 4,
-      input: { acceptance: ["Spawn point", "Welcome sign"], api_key: "secret-value" },
+      input: {
+        acceptance: ["Spawn point", "Welcome sign"],
+        api_key: "secret-value",
+        supabase_service_role_key: "service-role-secret",
+      },
       lease_expires_at: "2026-12-28T01:00:00.000Z",
     },
     requirements: [{
@@ -62,7 +66,11 @@ describe("project task work packet", () => {
   it("packages the brief, requirements, decisions and dependency state", () => {
     const packet = buildProjectTaskWorkPacket(base);
     expect(packet.project.memory.target_platform).toBe("Roblox");
-    expect(packet.task.input).toEqual({ acceptance: ["Spawn point", "Welcome sign"], api_key: "[redacted]" });
+    expect(packet.task.input).toEqual({
+      acceptance: ["Spawn point", "Welcome sign"],
+      api_key: "[redacted]",
+      supabase_service_role_key: "[redacted]",
+    });
     expect(packet.requirements[0]?.acceptance_criteria).toEqual(["Visible from entry"]);
     expect(packet.decisions[0]?.decision).toBe("Use a bright low-poly style.");
     expect(packet.dependencies.prerequisites[0]).toEqual({

@@ -50,13 +50,18 @@ describe("session project file reads", () => {
   it("redacts unquoted bearer credentials and JWT-shaped tokens", () => {
     const source = [
       "Authorization: Bearer abcdefghijklmnopqrstuvwxyz.abcdefghijklmnopqrstuv.abcdefghijklmnop",
+      "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456",
+      '"SUPABASE_SERVICE_ROLE_KEY": "service-role-secret-value"',
       "const session = 'eyJabcdefghijk.abcdefghijk.abcdefghijk';",
     ].join("\n");
     const result = redactProjectSourceContent(source);
-    expect(result.redactionsApplied).toBe(2);
+    expect(result.redactionsApplied).toBe(4);
     expect(result.content).not.toContain("abcdefghijklmnopqrstuvwxyz");
     expect(result.content).not.toContain("eyJabcdefghijk");
+    expect(result.content).not.toContain("sk-abcdefghijklmnopqrstuvwxyz123456");
+    expect(result.content).not.toContain("service-role-secret-value");
     expect(result.content).toContain("Bearer [REDACTED]");
+    expect(result.content).toContain("OPENAI_API_KEY=[REDACTED]");
   });
 
   it("caps line count and total response characters", () => {
@@ -65,7 +70,8 @@ describe("session project file reads", () => {
       path: "src/large.ts", version: 1, content: hugeLines, maxLines: 450,
     });
     expect(result.content.length).toBeLessThanOrEqual(40000);
-    expect(result.end_line).toBeLessThanOrEqual(400);
+    expect(result.end_line).toBeLessThan(400);
+    expect(result.next_start_line).toBe((result.end_line ?? 0) + 1);
     expect(result.has_more).toBe(true);
   });
 });
