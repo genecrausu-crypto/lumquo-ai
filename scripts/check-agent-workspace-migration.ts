@@ -20,6 +20,7 @@ const desktopBridgeChallengeApiMigrationPath = "supabase/migrations/202612271400
 const desktopBridgeDeviceAuthMigrationPath = "supabase/migrations/20261227150000_authenticate_desktop_bridge_devices.sql";
 const executionSessionsMigrationPath = "supabase/migrations/20261227160000_agent_execution_sessions.sql";
 const executionTaskLeasesMigrationPath = "supabase/migrations/20261228120000_agent_execution_task_leases.sql";
+const executionSessionProgressionMigrationPath = "supabase/migrations/20261228130000_agent_execution_session_progression.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -58,6 +59,7 @@ try {
   await sql.file(desktopBridgeDeviceAuthMigrationPath);
   await sql.file(executionSessionsMigrationPath);
   await sql.file(executionTaskLeasesMigrationPath);
+  await sql.file(executionSessionProgressionMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -1179,12 +1181,78 @@ const createdProjectEvents = await tx`
         || taskAfterCancellation[0]?.lease_expires_at !== null)
       throw new Error("Cancelling an execution session did not release its outstanding task lease.");
 
+    // A fixed project plan advances through dependency waves after owner review.
+    await tx.unsafe(
+      "UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"test_checkpoints\"'::jsonb, true) WHERE id = $1",
+      [projectId],
+    );
+    const waveTaskA = randomUUID();
+    const waveTaskB = randomUUID();
+    await tx.unsafe(
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Wave A task', 'chatgpt', 'queued'), ($4, $2, $3, 'Wave B task', 'chatgpt', 'queued')",
+      [waveTaskA, projectId, userId, waveTaskB],
+    );
+    await tx.unsafe(
+      "INSERT INTO public.agent_task_dependencies (project_id, user_id, task_id, depends_on_task_id) VALUES ($1, $2, $3, $4)",
+      [projectId, userId, waveTaskB, waveTaskA],
+    );
+    const progressionStart = await tx.unsafe(
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'routine', $2::jsonb, true)",
+      [projectId, {
+        mode: "test_checkpoints",
+        decision: "continue",
+        nextWave: [{ id: waveTaskA, title: "Wave A task", status: "queued", assigned_to: "chatgpt", priority: 3 }],
+        plannedTaskIds: [waveTaskA, waveTaskB],
+      }],
+    );
+    const progressionSessionId = progressionStart[0]?.id;
+    if (progressionStart[0]?.status !== "running"
+        || progressionStart[0]?.current_wave?.[0] !== waveTaskA
+        || progressionStart[0]?.planned_task_ids?.length !== 2)
+      throw new Error("The new session did not persist its full approved task plan.");
+
+    await tx.unsafe("UPDATE public.agent_tasks SET status = 'review' WHERE id = $1", [waveTaskA]);
+    const stillWaiting = await tx.unsafe(
+      "SELECT status, current_wave FROM public.agent_execution_sessions WHERE id = $1",
+      [progressionSessionId],
+    );
+    if (stillWaiting[0]?.status !== "running" || stillWaiting[0]?.current_wave?.[0] !== waveTaskA)
+      throw new Error("A task awaiting owner review incorrectly advanced its execution wave.");
+
+    await tx.unsafe("UPDATE public.agent_tasks SET status = 'completed' WHERE id = $1", [waveTaskA]);
+    const nextWavePause = await tx.unsafe(
+      "SELECT status, checkpoint, current_wave FROM public.agent_execution_sessions WHERE id = $1",
+      [progressionSessionId],
+    );
+    if (nextWavePause[0]?.status !== "paused_testing"
+        || nextWavePause[0]?.checkpoint !== "milestone"
+        || nextWavePause[0]?.current_wave?.[0] !== waveTaskB)
+      throw new Error("Completing the first wave did not advance to the dependent task and pause for testing.");
+
+    const progressionResume = await tx.unsafe(
+      "SELECT * FROM public.resume_agent_execution_session($1::uuid, true, true, 'First wave passed its owner test checkpoint.')",
+      [progressionSessionId],
+    );
+    if (progressionResume[0]?.status !== "running"
+        || progressionResume[0]?.current_wave?.[0] !== waveTaskB)
+      throw new Error("Resuming a testing checkpoint did not preserve the next ready wave.");
+
+    await tx.unsafe("UPDATE public.agent_tasks SET status = 'completed' WHERE id = $1", [waveTaskB]);
+    const progressionComplete = await tx.unsafe(
+      "SELECT status, current_wave, finished_at FROM public.agent_execution_sessions WHERE id = $1",
+      [progressionSessionId],
+    );
+    if (progressionComplete[0]?.status !== "completed"
+        || progressionComplete[0]?.current_wave?.length !== 0
+        || progressionComplete[0]?.finished_at == null)
+      throw new Error("Completing the final planned task did not finish the execution session.");
+
     const history = await tx.unsafe(
       "SELECT event_type FROM public.agent_execution_session_events WHERE session_id = ANY($1::uuid[]) ORDER BY created_at",
-      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id, leaseSessionId]],
+      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id, leaseSessionId, progressionSessionId]],
     );
     if (history.map((event) => event.event_type).join(",") !==
-        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled")
+        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled,started,paused_for_testing,resumed_after_testing,completed")
       throw new Error("Execution session state changes were not written to the append-only audit trail.");
 
     const writePrivileges = await tx.unsafe(
@@ -1200,9 +1268,9 @@ const createdProjectEvents = await tx`
     const foreignEvents = await tx.unsafe("SELECT count(*)::integer AS count FROM public.agent_execution_session_events");
     if (foreignSessions[0]?.count !== 0 || foreignEvents[0]?.count !== 0)
       throw new Error("Execution session RLS exposed another user's sessions or events.");
-    return { sessions: 4, events: history.length };
+    return { sessions: 5, events: history.length };
   });
-  if (sessionTests.sessions !== 4 || sessionTests.events !== 10)
+  if (sessionTests.sessions !== 5 || sessionTests.events !== 14)
     throw new Error("Execution session migration checks returned unexpected counts.");
 
   console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing and execution-session migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit, persistent session modes, explicit checkpoint acknowledgements, cancellation and tenant isolation.");

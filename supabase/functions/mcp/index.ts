@@ -581,7 +581,7 @@ Deno.serve(
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ project_id }) => {
           const { data: session, error } = await supabase.from("agent_execution_sessions")
-            .select("id,project_id,status,execution_mode,checkpoint,plan_snapshot,current_wave,checkpoint_acknowledged_at,checkpoint_summary,created_at,updated_at,finished_at")
+            .select("id,project_id,status,execution_mode,checkpoint,plan_snapshot,planned_task_ids,current_wave,checkpoint_acknowledged_at,checkpoint_summary,created_at,updated_at,finished_at")
             .eq("project_id", project_id).order("created_at", { ascending: false }).limit(1).maybeSingle();
           if (error) throw new Error("The project execution session could not be loaded.");
           if (!session) return { session: null, events: [], message: "No execution session has been started for this project." };
@@ -635,7 +635,7 @@ Deno.serve(
             const { data: session, error } = await supabase.rpc("start_agent_execution_session", {
               p_project_id: project_id,
               p_checkpoint: checkpoint,
-              p_plan_snapshot: JSON.parse(JSON.stringify(preview)),
+              p_plan_snapshot: { ...preview, plannedTaskIds: safeTasks.filter((task) => task.status !== "cancelled").map((task) => task.id) },
               p_confirmed: true,
             });
             if (error || !session) throw new Error("The execution session could not be persisted. An active session may already exist.");
