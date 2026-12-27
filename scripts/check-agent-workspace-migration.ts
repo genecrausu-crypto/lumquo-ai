@@ -14,6 +14,7 @@ const projectRequirementsDecisionMigrationPath = "supabase/migrations/2026122622
 const artifactVersionGuardMigrationPath = "supabase/migrations/20261226230000_agent_artifact_version_guard.sql";
 const atomicBlueprintPlanMigrationPath = "supabase/migrations/20261226233000_agent_blueprint_atomic_plan.sql";
 const projectArtifactStorageMigrationPath = "supabase/migrations/20261226234000_agent_project_artifact_storage.sql";
+const desktopBridgePairingMigrationPath = "supabase/migrations/20261227120000_create_desktop_bridge_pairing.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -46,6 +47,7 @@ try {
   await sql.file(artifactVersionGuardMigrationPath);
   await sql.file(atomicBlueprintPlanMigrationPath);
   await sql.file(projectArtifactStorageMigrationPath);
+  await sql.file(desktopBridgePairingMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -94,6 +96,62 @@ try {
       INSERT INTO public.agent_projects (id, user_id, title)
       VALUES (${projectId}, ${userId}, 'Migration test project')
     `;
+
+    const bridgeTables = await tx`
+      SELECT
+        has_table_privilege('authenticated', 'public.desktop_pairing_challenges', 'SELECT') AS can_read_challenges,
+        has_table_privilege('authenticated', 'public.desktop_bridge_devices', 'SELECT') AS can_read_devices,
+        has_table_privilege('authenticated', 'public.desktop_bridge_device_events', 'SELECT') AS can_read_events,
+        has_table_privilege('service_role', 'public.desktop_pairing_challenges', 'INSERT') AS server_can_create_challenges,
+        has_table_privilege('service_role', 'public.desktop_bridge_devices', 'INSERT') AS server_can_create_devices,
+        has_table_privilege('service_role', 'public.desktop_bridge_device_events', 'INSERT') AS server_can_audit
+    `;
+    const bridgeAccess = bridgeTables[0];
+    if (bridgeAccess?.can_read_challenges || bridgeAccess?.can_read_devices || bridgeAccess?.can_read_events
+        || !bridgeAccess?.server_can_create_challenges || !bridgeAccess?.server_can_create_devices || !bridgeAccess?.server_can_audit)
+      throw new Error("Desktop bridge tables are not restricted to trusted server code.");
+
+    const challengeId = randomUUID();
+    const deviceId = randomUUID();
+    const challengeHash = Buffer.from("a".repeat(64), "hex");
+    const deviceCredentialHash = Buffer.from("b".repeat(64), "hex");
+    await tx.unsafe("SET LOCAL ROLE service_role");
+    await tx`
+      INSERT INTO public.desktop_pairing_challenges (
+        id, user_id, project_id, challenge_hash, device_label, requested_scopes, expires_at
+      ) VALUES (
+        ${challengeId}, ${userId}, ${projectId}, ${challengeHash}, 'Blender workstation',
+        ARRAY['scene:read', 'scene:write', 'artifact:read'], now() + interval '10 minutes'
+      )
+    `;
+    await tx`
+      INSERT INTO public.desktop_bridge_devices (
+        id, user_id, project_id, label, credential_hash, scopes, expires_at
+      ) VALUES (
+        ${deviceId}, ${userId}, ${projectId}, 'Blender workstation',
+        ${deviceCredentialHash}, ARRAY['scene:read', 'scene:write', 'artifact:read'],
+        now() + interval '30 days'
+      )
+    `;
+    await tx`
+      INSERT INTO public.desktop_bridge_device_events (
+        user_id, project_id, device_id, event_type, metadata
+      ) VALUES (
+        ${userId}, ${projectId}, ${deviceId}, 'paired',
+        '{"transport":"https","credential_persisted":"hash_only"}'::jsonb
+      )
+    `;
+    let bridgeAuditMutationRejected = false;
+    try {
+      await tx`UPDATE public.desktop_bridge_device_events SET metadata = '{}'::jsonb WHERE device_id = ${deviceId}`;
+    } catch (error) {
+      bridgeAuditMutationRejected = typeof error === "object" && error !== null && "code" in error && error.code === "42501";
+      if (!bridgeAuditMutationRejected) throw error;
+    }
+    if (!bridgeAuditMutationRejected)
+      throw new Error("Desktop bridge audit history can be mutated after insertion.");
+    await tx.unsafe("SET LOCAL ROLE authenticated");
+
     const atomicPlan = await tx`
       SELECT public.create_agent_blueprint_plan(
         ${projectId}::uuid,
@@ -767,7 +825,7 @@ const createdProjectEvents = await tx`
       throw new Error("Project edits were not re-enabled after restore.");
   });
 
-  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions and usage-budget migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement.");
+  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit.");
 } finally {
   await sql.end();
 }
