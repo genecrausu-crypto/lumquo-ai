@@ -495,6 +495,26 @@ function SharedWorkspace() {
     }
   }
 
+  async function createRobloxStarter() {
+    if (!projectTitle.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await callApi("POST", {
+        action: "create_roblox_starter",
+        title: projectTitle.trim(),
+        confirmed: true,
+      });
+      setProjectTitle("");
+      setProjectDescription("");
+      await loadWorkspace();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The Roblox starter could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function createShortStoryboardDraft() {
     if (!selectedProject || selectedProject.status !== "active" || !shortScript.trim() || !memorySaved || busy) return;
     setBusy(true);
@@ -1053,6 +1073,10 @@ function SharedWorkspace() {
                   <button type="submit" disabled={busy || !projectTitle.trim()}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">
                     <Plus className="size-3.5" /> Create project
+                  </button>
+                  <button type="button" onClick={() => void createRobloxStarter()} disabled={busy || !projectTitle.trim()}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">
+                    <Sparkles className="size-3.5" /> Create Roblox obby starter
                   </button>
                 </form>
               </section>
