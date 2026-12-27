@@ -944,7 +944,7 @@ const createdProjectEvents = await tx`
       throw new Error("Approval-checkpoint execution session did not start paused for owner approval.");
     let missingApprovalRejected = false;
     try {
-      await tx.unsafe("SELECT public.resume_agent_execution_session($1::uuid, false, false, 'Owner approval missing')", [approvalStart[0].id]);
+      await tx.savepoint(async (sp) => sp.unsafe("SELECT public.resume_agent_execution_session($1::uuid, false, false, 'Owner approval missing')", [approvalStart[0].id]));
     } catch (error) {
       missingApprovalRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_EXPLICIT_CONFIRMATION_REQUIRED");
       if (!missingApprovalRejected) throw error;
@@ -969,7 +969,7 @@ const createdProjectEvents = await tx`
       throw new Error("Testing-checkpoint session did not pause for user testing.");
     let failedTestRejected = false;
     try {
-      await tx.unsafe("SELECT public.resume_agent_execution_session($1::uuid, true, false, 'Testing was not passed.')", [testingStart[0].id]);
+      await tx.savepoint(async (sp) => sp.unsafe("SELECT public.resume_agent_execution_session($1::uuid, true, false, 'Testing was not passed.')", [testingStart[0].id]));
     } catch (error) {
       failedTestRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_TEST_CONFIRMATION_REQUIRED");
       if (!failedTestRejected) throw error;
@@ -986,10 +986,10 @@ const createdProjectEvents = await tx`
     await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"autonomous\"'::jsonb, true) WHERE id = $1", [projectId]);
     let mismatchedPlanRejected = false;
     try {
-      await tx.unsafe(
+      await tx.savepoint(async (sp) => sp.unsafe(
         "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
         [projectId, JSON.stringify({ mode: "test_checkpoints", decision: "pause_for_testing", nextWave: [] })],
-      );
+      ));
     } catch (error) {
       mismatchedPlanRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_PLAN_POLICY_MISMATCH");
       if (!mismatchedPlanRejected) throw error;
@@ -998,10 +998,10 @@ const createdProjectEvents = await tx`
 
     let ineligibleTaskRejected = false;
     try {
-      await tx.unsafe(
+      await tx.savepoint(async (sp) => sp.unsafe(
         "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
         [projectId, JSON.stringify({ mode: "autonomous", decision: "continue", nextWave: [{ id: randomUUID() }] })],
-      );
+      ));
     } catch (error) {
       ineligibleTaskRejected = error instanceof Error && error.message.includes("EXECUTION_SESSION_PLAN_CONTAINS_INELIGIBLE_TASK");
       if (!ineligibleTaskRejected) throw error;
