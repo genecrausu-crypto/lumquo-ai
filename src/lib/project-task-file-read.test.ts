@@ -49,7 +49,7 @@ describe("session project file reads", () => {
 
   it("redacts unquoted bearer credentials and JWT-shaped tokens", () => {
     const source = [
-      "Authorization: Bearer abcdefghijklmnopqrstuvwxyz.abcdefghijklmnopqrstuv.abcdefghijklmnop",
+      "Header value: Bearer abcdefghijklmnopqrstuvwxyz.abcdefghijklmnopqrstuv.abcdefghijklmnop",
       "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456",
       '"SUPABASE_SERVICE_ROLE_KEY": "service-role-secret-value"',
       "const session = 'eyJabcdefghijk.abcdefghijk.abcdefghijk';",
@@ -62,6 +62,26 @@ describe("session project file reads", () => {
     expect(result.content).not.toContain("service-role-secret-value");
     expect(result.content).toContain("Bearer [REDACTED]");
     expect(result.content).toContain("OPENAI_API_KEY=[REDACTED]");
+  });
+
+  it("does not skip lines when a page reaches its character limit", () => {
+    const source = Array.from({ length: 450 }, () => "x".repeat(500)).join("\\n");
+    const result = buildProjectTaskFileRead({
+      path: "src/large.ts", version: 1, content: source, maxLines: 450,
+    });
+    expect(result.end_line).toBe(79);
+    expect(result.next_start_line).toBe(80);
+    expect(result.line_truncated).toBe(false);
+  });
+
+  it("marks a single oversized source line as truncated", () => {
+    const result = buildProjectTaskFileRead({
+      path: "src/generated.ts", version: 1, content: "x".repeat(45000),
+    });
+    expect(result.content).toHaveLength(40000);
+    expect(result.line_truncated).toBe(true);
+    expect(result.end_line).toBe(1);
+    expect(result.next_start_line).toBe(2);
   });
 
   it("caps line count and total response characters", () => {
