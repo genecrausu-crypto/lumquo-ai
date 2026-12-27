@@ -2,7 +2,7 @@ import http.client, json, tempfile, threading, unittest
 from pathlib import Path
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
-from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler
+from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum
 
 PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
     {"name": "Platform", "primitive": "CUBE", "location": [0, 0, 0],
@@ -14,6 +14,16 @@ class CompanionContractTests(unittest.TestCase):
         self.assertEqual(normalize_base_url("https://example.com/"), "https://example.com")
         with self.assertRaises(ValueError):
             normalize_base_url("http://example.com")
+    def test_download_checksum_verification(self):
+        import hashlib
+        payload = json.dumps(PLAN, separators=(",", ":")).encode("utf-8")
+        checksum = hashlib.sha256(payload).hexdigest()
+        verify_plan_checksum(payload, checksum)
+        with self.assertRaises(RuntimeError):
+            verify_plan_checksum(payload + b" ", checksum)
+        with self.assertRaises(RuntimeError):
+            verify_plan_checksum(payload, None)
+
     def test_scene_plan_allowlist(self):
         self.assertEqual(validate_scene_plan(PLAN)["schema_version"], 1)
         with self.assertRaises(ValueError):
