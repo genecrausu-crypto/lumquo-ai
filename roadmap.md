@@ -136,3 +136,44 @@
 - [x] Add a normalized cloud-adapter contract with an intentionally empty adapter registry; no credentials, provider clients or generation calls are present.
 - [ ] Implement a server-only provider adapter only after the owner explicitly approves the exact provider and any required billing/credentials.
 - [ ] Verify manual image upload and Google Vids clip import in authenticated browser workflows.
+
+
+# Lumquo as the brain — autonomous creation expansion
+
+The full product direction and acceptance criteria are documented in [docs/AUTONOMOUS_CREATION_VISION.md](docs/AUTONOMOUS_CREATION_VISION.md). This extends, and does not replace, the existing unified project engine, game, website/app, Shorts Factory, editor, provider and MCP collaboration roadmap.
+
+## Autonomous multi-application creation
+
+- [ ] Make Lumquo the central planner, persistent project brain, capability-aware coordinator and QA controller across connected AI models and external applications.
+- [ ] Add a capability-aware tool registry with real adapter health, modality, file formats, permissions, credential readiness, quotas and cost classification.
+- [ ] Add durable orchestration: invoke permitted tools, exchange versioned artifacts, monitor jobs, handle timeouts/cancellation/retries, create repair tasks and verify acceptance criteria.
+- [ ] Add project-scoped permissions, audit logs, user-visible pause/stop controls, approval gates and safe rollback for external tool operations.
+- [ ] Keep provider and tool calls disabled until explicitly configured; never silently fall back to a paid service.
+
+## Roblox + Blender autonomous game creation
+
+- [ ] Add a Roblox game blueprint that covers game design, project scaffold, modular Luau scripting, UI, assets, testing, repair cycles and release packaging.
+- [ ] Design and implement a real permission-scoped Roblox Studio integration (Studio plugin plus authenticated local companion/bridge where required).
+- [ ] Support safe project inspection, script/file creation and updates, hierarchy inspection, asset import, play-test control and log/error retrieval through verified Studio capabilities.
+- [ ] Add a Blender integration using a permission-scoped add-on/bridge for model/scene creation, materials, UVs, rigging, animation and validated exports.
+- [ ] Transfer Blender source files and validated exports into versioned Lumquo project artifacts and the Roblox project.
+- [ ] Add automated Luau/static checks, server/client play tests, multiplayer tests where supported, failure diagnosis and bounded repair loops.
+- [ ] Produce a complete editable Roblox/Blender project package and test report; keep public publishing and live updates approval-gated.
+- [ ] Enforce legitimate-development-only safeguards: no exploit scripts, cheats, executors, anti-cheat bypasses or unauthorized game manipulation.
+
+## Expanded Video Studio + Editor
+
+- [ ] Unify Video Studio, project assets, storyboard, browser editor and export around a versioned editable video-project/timeline format.
+- [ ] Add research/source attribution, production briefs, shot lists, scene continuity and per-scene regeneration/revision.
+- [ ] Add capability-aware image, video, voiceover, music and sound-effect generation/import with explicit free/paid/manual distinctions.
+- [ ] Add a multi-track non-destructive editor with undo/redo, autosave/recovery, keyframes, transitions, speed controls, waveform, audio mixing/ducking, captions and title/overlay tracks.
+- [ ] Add AI-assisted edit proposals that are reviewable, reversible and never overwrite approved edits without consent.
+- [ ] Add platform presets, preview/safe areas, reliable rendering/export, editable project packages and export QA.
+- [ ] Verify complete end-to-end workflows with representative media on supported browsers/devices before claiming professional editing/rendering support.
+
+## Cross-workflow acceptance and rollout
+
+- [ ] Demonstrate one complete Roblox vertical slice from natural-language brief through Blender asset creation, Studio assembly, scripts, play testing, repair and editable delivery.
+- [ ] Demonstrate one complete video vertical slice from brief/research through assets, narration/captions, timeline edit, render and editable delivery.
+- [ ] Add authenticated E2E coverage for connector pairing, permission boundaries, cancellation, retries, audit history, artifact revisions and recovery.
+- [ ] Keep paid execution, provider billing, production deployment, public publishing and destructive external actions disabled until separately approved.
