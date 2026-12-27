@@ -138,7 +138,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           const scriptClass = match[1] === "server" ? "Script"
             : match[1] === "client" ? "LocalScript" : "ModuleScript";
           const relativePath = match[2] ?? "";
-          if (relativePath.split("/").some((part) => part === "." || part === "..")) continue;
+          if (relativePath.split("/").some((part) => !part || part === "." || part === "..")) continue;
           const fileName = relativePath.split("/").pop()?.replace(/\.lua$/, "") ?? "";
           const safeName = fileName.replace(/\.(server|client)$/, "");
           if (!/^[A-Za-z0-9 _.-]{1,80}$/.test(safeName)) continue;
