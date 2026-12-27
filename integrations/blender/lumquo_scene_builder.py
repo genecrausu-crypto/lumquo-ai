@@ -54,6 +54,7 @@ def create_obj(x):
         else: raise ValueError("Unsupported primitive")
         o=bpy.context.object
         if o is None or o in before: raise RuntimeError("Blender did not create a new mesh object")
+        o["lumquo_primitive"]=p
         o.name=x["name"]; o.location=x["location"]; o.rotation_euler=tuple(math.radians(v) for v in x["rotation_degrees"]); o.scale=x["scale"]
         m=x["material"]
         if m:
@@ -66,8 +67,37 @@ def create_obj(x):
         for created in set(bpy.data.objects)-before:
             bpy.data.objects.remove(created,do_unlink=True)
         raise
+def color_hex(color):
+    channels=[]
+    for value in color[:3]:
+        v=max(0.0,min(1.0,float(value)))
+        channels.append(int(round(v*255)))
+    return "#"+"".join(f"{v:02X}" for v in channels)
+def selected_scene_plan(objects,scene_name):
+    if not objects or len(objects)>MAX_OBJECTS: raise ValueError(f"Select 1–{MAX_OBJECTS} Lumquo primitive objects")
+    items=[]
+    for obj in objects:
+        primitive=obj.get("lumquo_primitive")
+        if primitive not in ALLOWED_PRIMITIVES or obj.type!="MESH":
+            raise ValueError(f"{obj.name} was not created by Lumquo Scene Builder")
+        material=None
+        if obj.data.materials and obj.data.materials[0]:
+            mat=obj.data.materials[0]
+            bsdf=mat.node_tree.nodes.get("Principled BSDF") if mat.use_nodes and mat.node_tree else None
+            color=bsdf.inputs["Base Color"].default_value if bsdf else mat.diffuse_color
+            metallic=bsdf.inputs["Metallic"].default_value if bsdf else 0
+            roughness=bsdf.inputs["Roughness"].default_value if bsdf else .5
+            material={"name":mat.name,"base_color":color_hex(color),"metallic":float(metallic),"roughness":float(roughness)}
+        items.append({"name":obj.name,"primitive":primitive,
+            "location":[float(v) for v in obj.location],
+            "rotation_degrees":[math.degrees(float(v)) for v in obj.rotation_euler],
+            "scale":[float(v) for v in obj.scale],"material":material})
+    plan={"schema_version":1,"name":scene_name,"objects":items}
+    validate_plan(plan)
+    return plan
 class LUMQUO_PG_settings(PropertyGroup):
     plan_path:StringProperty(name="Scene plan",subtype="FILE_PATH")
+    export_path:StringProperty(name="Export plan",subtype="FILE_PATH")
 class LUMQUO_OT_build_scene(Operator):
     bl_idname="lumquo.build_scene"; bl_label="Validate & Build Scene"; bl_options={"REGISTER","UNDO"}
     def execute(self,context):
@@ -89,11 +119,26 @@ class LUMQUO_OT_build_scene(Operator):
             for obj in made: bpy.data.objects.remove(obj,do_unlink=True)
             bpy.data.collections.remove(col); self.report({"ERROR"},f"Build rolled back: {e}"); return {"CANCELLED"}
         self.report({"INFO"},f"Created {len(made)} objects in {scene}. Save the .blend file when ready."); return {"FINISHED"}
+class LUMQUO_OT_export_scene(Operator):
+    bl_idname="lumquo.export_scene"; bl_label="Export Selected to Lumquo"; bl_options={"REGISTER"}
+    def execute(self,context):
+        path=bpy.path.abspath(context.scene.lumquo_settings.export_path)
+        try:
+            if not path or not path.lower().endswith(".json"): raise ValueError("Choose an output path ending in .json")
+            plan=selected_scene_plan(context.selected_objects,context.scene.name)
+            payload=json.dumps(plan,indent=2,allow_nan=False)+"\\n"
+            if len(payload.encode("utf-8"))>MAX_FILE_BYTES: raise ValueError("Export exceeds 256 KB")
+            parent=os.path.dirname(path)
+            if parent and not os.path.isdir(parent): raise ValueError("Choose an existing output folder")
+            with open(path,"w",encoding="utf-8",newline="\\n") as f: f.write(payload)
+        except (OSError,UnicodeError,ValueError,TypeError) as e:
+            self.report({"ERROR"},str(e)); return {"CANCELLED"}
+        self.report({"INFO"},f"Exported {len(plan['objects'])} Lumquo objects. Import the JSON into your Lumquo project."); return {"FINISHED"}
 class LUMQUO_PT_scene_builder(Panel):
     bl_label="Lumquo Scene Builder"; bl_idname="LUMQUO_PT_scene_builder"; bl_space_type="VIEW_3D"; bl_region_type="UI"; bl_category="Lumquo"
     def draw(self,context):
-        l=self.layout; l.label(text="Import a reviewed Lumquo JSON plan."); l.prop(context.scene.lumquo_settings,"plan_path"); l.operator("lumquo.build_scene",icon="OUTLINER_OB_MESH"); l.separator(); l.label(text="Allowlisted primitives only.",icon="SHIELD"); l.label(text="No scripts or network commands run.")
-CLASSES=(LUMQUO_PG_settings,LUMQUO_OT_build_scene,LUMQUO_PT_scene_builder)
+        l=self.layout; l.label(text="Import a reviewed Lumquo JSON plan."); l.prop(context.scene.lumquo_settings,"plan_path"); l.operator("lumquo.build_scene",icon="OUTLINER_OB_MESH"); l.separator(); l.label(text="Return selected Lumquo objects to Lumquo."); l.prop(context.scene.lumquo_settings,"export_path"); l.operator("lumquo.export_scene",icon="EXPORT"); l.separator(); l.label(text="Allowlisted primitives only.",icon="SHIELD"); l.label(text="No scripts or network commands run.")
+CLASSES=(LUMQUO_PG_settings,LUMQUO_OT_build_scene,LUMQUO_OT_export_scene,LUMQUO_PT_scene_builder)
 def register():
     for c in CLASSES: bpy.utils.register_class(c)
     bpy.types.Scene.lumquo_settings=bpy.props.PointerProperty(type=LUMQUO_PG_settings)
