@@ -60,7 +60,7 @@ def validate_roblox_script(name: Any, script_class: Any, target_service: Any, so
         raise ValueError("Roblox script source exceeds 64 KB.")
     result = {"name": name, "script_class": script_class, "target_service": target_service, "source": source}
     if source_path is not None:
-        match = re.fullmatch(r"src/(server|client|shared)/([A-Za-z0-9_./-]+\\.lua)", source_path) if isinstance(source_path, str) else None
+        match = re.fullmatch(r"src/(server|client|shared)/([A-Za-z0-9_./-]+\.lua)", source_path) if isinstance(source_path, str) else None
         if not match:
             raise ValueError("Invalid Roblox project source path.")
         root, relative = match.groups()
