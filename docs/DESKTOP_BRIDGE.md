@@ -70,7 +70,8 @@ Migration `20261227150000_authenticate_desktop_bridge_devices.sql` adds a servic
 - [x] Python desktop companion with OS credential storage, HTTPS cloud sync, inbox/outbox support and a bounded localhost-only API protected by a separate rotating local token.
 - [x] Blender add-on live Pull Scene Plans and Send Selected actions through the local companion API; manual JSON import/export remains available.
 - [ ] Credential rotation, reconnect/re-pair guidance and a signed installer/package.
-- [ ] Download checksum verification, robust retries/cancellation, and explicit duplicate-revision handling.
+- [x] SHA-256 verification of downloaded scene-plan payloads before validation/import; the API lists only the newest revision per artifact name.
+- [ ] Robust retries/cancellation and explicit duplicate-revision handling in the companion.
 - [ ] Route-level automated tests for authentication, tenant isolation, scope denials, request limits, signed URL failures and audit-failure rollback.
 - [ ] Real Blender runtime test and end-to-end test against a non-production environment.
 - [ ] Expand beyond primitive scene plans to game-ready meshes, materials, UVs, rigs, animation and supported interchange formats.
