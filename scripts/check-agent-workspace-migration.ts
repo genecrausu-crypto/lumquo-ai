@@ -934,14 +934,24 @@ const createdProjectEvents = await tx`
   const sessionTests = await sql.begin(async (tx) => {
     await tx.unsafe("SET LOCAL ROLE authenticated");
     await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [userId]);
+    const sessionTaskId = randomUUID();
+    await tx.unsafe(
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Session preview task', 'chatgpt', 'queued')",
+      [sessionTaskId, projectId, userId],
+    );
     await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"approval_checkpoints\"'::jsonb, true) WHERE id = $1", [projectId]);
     const approvalStart = await tx.unsafe(
-      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', '{\"mode\":\"approval_checkpoints\",\"decision\":\"pause_for_approval\",\"nextWave\":[]}'::jsonb, true)",
-      [projectId],
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
+      [projectId, JSON.stringify({
+        mode: "approval_checkpoints",
+        decision: "pause_for_approval",
+        nextWave: [{ id: sessionTaskId, title: "Session preview task", status: "queued", assigned_to: "chatgpt", priority: 3 }],
+      })],
     );
     if (approvalStart.length !== 1 || approvalStart[0]?.status !== "paused_approval"
-        || approvalStart[0]?.execution_mode !== "approval_checkpoints")
-      throw new Error("Approval-checkpoint execution session did not start paused for owner approval.");
+        || approvalStart[0]?.execution_mode !== "approval_checkpoints"
+        || approvalStart[0]?.current_wave?.[0] !== sessionTaskId)
+      throw new Error("Approval-checkpoint session did not persist its eligible next task wave.");
     let missingApprovalRejected = false;
     try {
       await tx.savepoint(async (sp) => sp.unsafe("SELECT public.resume_agent_execution_session($1::uuid, false, false, 'Owner approval missing')", [approvalStart[0].id]));
