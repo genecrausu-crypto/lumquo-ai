@@ -1,6 +1,8 @@
-import tempfile, unittest
+import http.client, json, tempfile, threading, unittest
 from pathlib import Path
-from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan
+from unittest.mock import patch
+from http.server import ThreadingHTTPServer
+from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler
 
 PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
     {"name": "Platform", "primitive": "CUBE", "location": [0, 0, 0],
