@@ -193,7 +193,7 @@ local function validateScript(item: any)
 			error("Project source path does not match its destination.")
 		end
 		for segment in string.gmatch(relative, "[^/]+") do
-			if segment == "." or segment == ".." then
+			if segment == "" or segment == "." or segment == ".." then
 				error("Project source path contains an unsafe segment.")
 			end
 		end
