@@ -1,4 +1,4 @@
-import { buildProjectToolPlan } from "./project-tool-registry";
+import { buildProjectToolPlan } from "./project-tool-registry.ts";
 
 export type SessionTaskInvocationInput = {
   session: {

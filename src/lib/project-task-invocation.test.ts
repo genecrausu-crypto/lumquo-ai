@@ -160,9 +160,19 @@ describe("permission-aware project tool registry", () => {
 
   it("keeps every registry entry explicitly bounded and never marks an external tool session-scoped", () => {
     expect(PROJECT_TOOL_REGISTRY.length).toBeGreaterThan(8);
+    const approvalMisconfigured = {
+      ...PROJECT_TOOL_REGISTRY.find((tool) => tool.permission === "owner_approval")!,
+      status: "available" as const,
+      runPolicy: "session_scoped" as const,
+    };
+    expect(buildProjectToolPlan(context).selected_tools.map((tool) => tool.id))
+      .not.toContain(approvalMisconfigured.id);
     for (const tool of PROJECT_TOOL_REGISTRY) {
       expect(tool.maxConcurrency).toBeGreaterThan(0);
       expect(tool.boundary.length).toBeGreaterThan(10);
+      if (tool.permission === "owner_approval") {
+        expect(tool.runPolicy).not.toBe("session_scoped");
+      }
       if (tool.permission === "external" || tool.permission === "destructive") {
         expect(tool.runPolicy).not.toBe("session_scoped");
       }
