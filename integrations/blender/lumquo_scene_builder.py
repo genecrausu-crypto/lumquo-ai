@@ -88,11 +88,16 @@ def selected_scene_plan(objects,scene_name):
             metallic=bsdf.inputs["Metallic"].default_value if bsdf else 0
             roughness=bsdf.inputs["Roughness"].default_value if bsdf else .5
             material={"name":mat.name,"base_color":color_hex(color),"metallic":float(metallic),"roughness":float(roughness)}
+        world_location,world_rotation,world_scale=obj.matrix_world.decompose()
+        scale=[float(v) for v in world_scale]
+        if any(value<=0 for value in scale):
+            raise ValueError(f"{obj.name} has a mirrored or zero world scale; apply transforms first")
         items.append({"name":obj.name,"primitive":primitive,
-            "location":[float(v) for v in obj.location],
-            "rotation_degrees":[math.degrees(float(v)) for v in obj.rotation_euler],
-            "scale":[float(v) for v in obj.scale],"material":material})
-    plan={"schema_version":1,"name":scene_name,"objects":items}
+            "location":[float(v) for v in world_location],
+            "rotation_degrees":[math.degrees(float(v)) for v in world_rotation.to_euler()],
+            "scale":scale,"material":material})
+    safe_scene_name=re.sub(r"[^A-Za-z0-9 _.-]","_",scene_name)[:64].strip() or "Lumquo Scene"
+    plan={"schema_version":1,"name":safe_scene_name,"objects":items}
     validate_plan(plan)
     return plan
 class LUMQUO_PG_settings(PropertyGroup):
@@ -125,12 +130,13 @@ class LUMQUO_OT_export_scene(Operator):
         path=bpy.path.abspath(context.scene.lumquo_settings.export_path)
         try:
             if not path or not path.lower().endswith(".json"): raise ValueError("Choose an output path ending in .json")
+            if os.path.exists(path): raise ValueError("That file already exists. Choose a new filename to avoid overwriting it.")
             plan=selected_scene_plan(context.selected_objects,context.scene.name)
             payload=json.dumps(plan,indent=2,allow_nan=False)+"\n"
             if len(payload.encode("utf-8"))>MAX_FILE_BYTES: raise ValueError("Export exceeds 256 KB")
             parent=os.path.dirname(path)
             if parent and not os.path.isdir(parent): raise ValueError("Choose an existing output folder")
-            with open(path,"w",encoding="utf-8",newline="\n") as f: f.write(payload)
+            with open(path,"x",encoding="utf-8",newline="\n") as f: f.write(payload)
         except (OSError,UnicodeError,ValueError,TypeError) as e:
             self.report({"ERROR"},str(e)); return {"CANCELLED"}
         self.report({"INFO"},f"Exported {len(plan['objects'])} Lumquo objects. Import the JSON into your Lumquo project."); return {"FINISHED"}
