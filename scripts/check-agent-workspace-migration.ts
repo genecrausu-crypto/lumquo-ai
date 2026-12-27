@@ -942,11 +942,11 @@ const createdProjectEvents = await tx`
     await tx.unsafe("UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"approval_checkpoints\"'::jsonb, true) WHERE id = $1", [projectId]);
     const approvalStart = await tx.unsafe(
       "SELECT * FROM public.start_agent_execution_session($1::uuid, 'milestone', $2::jsonb, true)",
-      [projectId, JSON.stringify({
+      [projectId, {
         mode: "approval_checkpoints",
         decision: "pause_for_approval",
         nextWave: [{ id: sessionTaskId, title: "Session preview task", status: "queued", assigned_to: "chatgpt", priority: 3 }],
-      })],
+      }],
     );
     if (approvalStart.length !== 1 || approvalStart[0]?.status !== "paused_approval"
         || approvalStart[0]?.execution_mode !== "approval_checkpoints"
