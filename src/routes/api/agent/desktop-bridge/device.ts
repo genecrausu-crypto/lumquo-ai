@@ -136,7 +136,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           : script_class === "LocalScript"
             ? target_service === "StarterPlayerScripts"
             : target_service === "ReplicatedStorage" || target_service === "ServerStorage";
-        if (!compatible || source.includes("\\0") || Buffer.byteLength(source, "utf8") > 64 * 1024) {
+        if (!compatible || source.includes("\0") || Buffer.byteLength(source, "utf8") > 64 * 1024) {
           return Response.json({ error: "Roblox script class, destination, or source is not supported." }, { status: 400 });
         }
         const path = `${auth.device.user_id}/${auth.device.project_id}/roblox/${randomUUID()}.lua`;
