@@ -120,6 +120,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           return [{ id: item.id, name: item.name, version: item.version, checksum: item.checksum,
             script_class: scriptClass, target_service: targetService, download_url: downloadUrl }];
         });
+        scripts.splice(6);
         const { data: projectFiles, error: projectFilesError } = await auth.supabaseAdmin.from("agent_project_files")
           .select("id,path,content,version,created_at")
           .eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id)
@@ -129,7 +130,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
         let sourceBytes = 0;
         for (const file of projectFiles ?? []) {
           const match = /^src\/(server|client|shared)\/([A-Za-z0-9_./-]+)\.lua$/.exec(file.path);
-          if (!match || file.content.includes("\\0")) continue;
+          if (!match || file.content.includes("\0")) continue;
           const bytes = Buffer.byteLength(file.content, "utf8");
           if (bytes < 1 || bytes > 64 * 1024 || sourceBytes + bytes > 192 * 1024) continue;
           const targetService = match[1] === "server" ? "ServerScriptService"
@@ -137,6 +138,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           const scriptClass = match[1] === "server" ? "Script"
             : match[1] === "client" ? "LocalScript" : "ModuleScript";
           const relativePath = match[2] ?? "";
+          if (relativePath.split("/").some((part) => part === "." || part === "..")) continue;
           const fileName = relativePath.split("/").pop()?.replace(/\.lua$/, "") ?? "";
           const safeName = fileName.replace(/\.(server|client)$/, "");
           if (!/^[A-Za-z0-9 _.-]{1,80}$/.test(safeName)) continue;
