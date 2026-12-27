@@ -1,19 +1,11 @@
 # Latest development verification
 
-- [x] Latest branch head `871093c68e30d71bd3a841b9572a2abb7ef1dcf0` passed GitHub Actions Quality workflow run `52189909244` (run #947): PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
-- [ ] Exact-SHA Vercel Preview for `871093c68e30d71bd3a841b9572a2abb7ef1dcf0` is not available: Vercel's GitHub status returned `build-rate-limit` on the Hobby plan. The last confirmed READY preview is for earlier commit `54a92d0d546960d525b1d9af7deb70dbdcc1525a` (`dpl_9D2LNgTWAiCcrbejNj9vHowFMhZh`); it is not the latest source head and no rate-limit workaround was attempted.
-- [x] Added a typed permission-aware tool registry and invocation plan. Only lease-checked current project-file reads and owner-review result submission are eligible for automatic task sessions; image generation and desktop bridges remain owner-initiated, unconnected media/browser/game-engine routes remain blocked, and the paid task worker remains disabled.
-- [x] Tool planning is descriptive only and never dispatches adapters. The invocation is explicitly limited to one task per MCP call; this does not assert session-wide concurrency control.
-- [x] Owner-approval permission is enforced independently of run-policy metadata; unit tests exercise the fail-closed behavior for a deliberately misconfigured tool.
-- [x] Production schema, production aliases, paid workers and provider credentials remain untouched/disabled.
-- [ ] Authenticated browser end-to-end testing of the workspace, photo editing and media editor remains outstanding.
-
-- [ ] Exact-SHA Vercel Preview for \`597094c54988a6eeca959ee5b668f6381f4ad1e9\` is not available: Vercel returned \`Deployment rate limited — retry in 24 hours\` on the Hobby plan. The last confirmed preview remains \`dpl_BsxK7ubMnfqWAuSxnjvTMXMgiYkx\` for the earlier session-progression commit; no new deployment was forced.
-- [x] Session lease/recovery commit \`34baf4cb5c5fa19bd681fd40c9bbf90ab6ea0e5c\` passed full Quality run \`52179491079\`.
-- [x] PostgreSQL tests cover session-bound claims, lease renewal/recovery, cancellation cleanup, dependency-wave progression, review gating, test checkpoints, priority-based next-task picking, legacy claim isolation across the full plan, and re-queuing blocked tasks.
-- [x] Workspace now includes owner-controlled start/resume/cancel session actions, saved-mode visibility, current-wave status, recent checkpoint events and task-progress reporting; authenticated browser E2E is still outstanding.
-- [x] Production schema, production aliases, paid workers and provider credentials remain untouched/disabled.
-- [ ] Authenticated browser end-to-end testing of the workspace, photo editing and media editor remains outstanding.
+- Latest code head `fbf0273d04d1dd4d1496d43927799cec0bac31e1` passed GitHub Actions Quality workflow run `52190811460` (run #955): PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
+- Exact-SHA Vercel Preview is unavailable for this head. Vercel returned `build-rate-limit` on the Hobby plan; no new deployment was available and no rate-limit workaround was attempted. The most recent confirmed READY preview is from an earlier commit and does not contain this latest result-reconciliation work.
+- The latest feature adds a permission-aware tool registry and a read-only task-result preflight. The preflight validates result mode, JSON bounds, code file count/path/content limits, current-file collisions and manifest completeness; it reports new files versus new revisions without exposing source content.
+- Session result submission repeats the preflight, then relies on PostgreSQL to revalidate the session/task lease and result contract. Results still enter owner review; code files are written only after explicit owner acceptance.
+- Tool planning and reconciliation do not dispatch adapters or write files. Paid execution remains disabled, external/unconnected integrations remain blocked, and no production schema, alias, credential, provider key or billing setting was changed.
+- Authenticated browser end-to-end testing and real Roblox Studio/Blender runtime verification remain outstanding.
 
 # Current owner access request
 
