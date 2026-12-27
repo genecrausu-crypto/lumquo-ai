@@ -152,7 +152,7 @@ BEGIN
     AND project.status = 'active'
   FOR UPDATE OF session;
 
-  IF NOT FOUND THEN
+  IF NOT FOUND OR cardinality(session_row.planned_task_ids) = 0 THEN
     RETURN;
   END IF;
 

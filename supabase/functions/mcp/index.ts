@@ -626,6 +626,8 @@ Deno.serve(
               status: validStatuses.includes(task.status as typeof validStatuses[number])
                 ? task.status as typeof validStatuses[number] : "blocked" as const,
             }));
+            if (safeTasks.length === 0)
+              throw new Error("Add at least one task to the project before starting an execution session.");
             const preview = buildProjectOrchestrationPreview({
               mode: metadata.execution_mode, checkpoint,
               tasks: safeTasks, dependencies: dependencyResult.data ?? [],
