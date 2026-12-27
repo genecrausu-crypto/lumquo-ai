@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Lumquo Desktop Bridge: bounded scene-plan folder sync for Blender."""
+from __future__ import annotations
+import argparse, getpass, json, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+from typing import Any
+
+MAX_PLAN_BYTES = 256 * 1024
+SERVICE = "Lumquo Desktop Bridge"
+SAFE_NAME = re.compile(r"^[A-Za-z0-9 _.-]{1,240}$")
+
+def normalize_base_url(value: str) -> str:
+    parsed = urllib.parse.urlparse(value)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+        raise ValueError("Lumquo URL must use HTTPS.")
+    return value.rstrip("/")
+
+def validate_scene_plan(data: Any) -> dict[str, Any]:
+    if not isinstance(data, dict) or set(data) - {"schema_version", "name", "objects"}:
+        raise ValueError("Unsupported scene-plan fields.")
+    if data.get("schema_version") != 1:
+        raise ValueError("Only scene-plan schema version 1 is supported.")
+    if not isinstance(data.get("name", "Lumquo Scene"), str) or not re.fullmatch(r"[A-Za-z0-9 _.-]{1,64}", data.get("name", "Lumquo Scene")):
+        raise ValueError("Invalid scene name.")
+    objects = data.get("objects")
+    if not isinstance(objects, list) or not 1 <= len(objects) <= 100:
+        raise ValueError("A scene plan must contain 1–100 objects.")
+    allowed = {"CUBE", "UV_SPHERE", "ICO_SPHERE", "CYLINDER", "CONE", "PLANE"}
+    names = set()
+    for item in objects:
+        if not isinstance(item, dict) or set(item) - {"name", "primitive", "location", "rotation_degrees", "scale", "material"}:
+            raise ValueError("Unsupported object fields.")
+        name, primitive = item.get("name"), item.get("primitive")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9 _.-]{1,64}", name) or name in names:
+            raise ValueError("Object names must be safe and unique.")
+        if primitive not in allowed:
+            raise ValueError("Unsupported Blender primitive.")
+        names.add(name)
+    return data
+
+def keyring_module():
+    try:
+        import keyring
+        return keyring
+    except ImportError as exc:
+        raise RuntimeError("Install OS credential-store support: python -m pip install keyring") from exc
+
+def request_json(url: str, credential: str, body: dict[str, Any]) -> dict[str, Any]:
+    payload = json.dumps(body, separators=(",", ":"), allow_nan=False).encode()
+    req = urllib.request.Request(url, data=payload, method="POST", headers={
+        "Authorization": "Bearer " + credential, "Content-Type": "application/json", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            result = json.loads(response.read(MAX_PLAN_BYTES + 65536).decode())
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Lumquo HTTP {exc.code}: {exc.read(2048).decode('utf-8', 'replace')}") from exc
+    if not isinstance(result, dict):
+        raise RuntimeError("Unexpected Lumquo response.")
+    return result
+
+def download_plan(url: str, destination: Path) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise RuntimeError("Refusing non-HTTPS download URL.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        return False
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}), timeout=30) as response:
+        payload = response.read(MAX_PLAN_BYTES + 1)
+    if len(payload) > MAX_PLAN_BYTES:
+        raise RuntimeError("Downloaded scene plan exceeds 256 KB.")
+    plan = validate_scene_plan(json.loads(payload.decode("utf-8")))
+    normalized = (json.dumps(plan, indent=2, allow_nan=False) + "\n").encode()
+    try:
+        with destination.open("xb") as handle:
+            handle.write(normalized)
+    except FileExistsError:
+        return False
+    return True
+
+def sync_once(base_url: str, root: Path, credential: str) -> tuple[int, int]:
+    endpoint = base_url + "/api/agent/desktop-bridge/device"
+    inbox, outbox, sent = root / "inbox", root / "outbox", root / "sent"
+    for folder in (inbox, outbox, sent):
+        folder.mkdir(parents=True, exist_ok=True)
+    listing = request_json(endpoint, credential, {"action": "list_scene_plans"})
+    received = 0
+    for artifact in listing.get("scene_plans", []):
+        if not isinstance(artifact, dict):
+            continue
+        artifact_id, url = str(artifact.get("id", "")), artifact.get("download_url")
+        if re.fullmatch(r"[0-9a-fA-F-]{36}", artifact_id) and isinstance(url, str):
+            if download_plan(url, inbox / (artifact_id + ".json")):
+                received += 1
+    uploaded = 0
+    for source in sorted(outbox.glob("*.json")):
+        if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_PLAN_BYTES:
+            continue
+        if not SAFE_NAME.fullmatch(source.stem):
+            print("Skipped unsafe filename: " + source.name, file=sys.stderr)
+            continue
+        try:
+            plan = validate_scene_plan(json.loads(source.read_text(encoding="utf-8")))
+            request_json(endpoint, credential, {"action": "upload_scene_plan", "name": source.stem, "plan": plan})
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError, RuntimeError) as exc:
+            print(f"Upload failed for {source.name}: {exc}", file=sys.stderr)
+            continue
+        destination = sent / source.name
+        index = 1
+        while destination.exists():
+            destination = sent / f"{source.stem}-{index}{source.suffix}"
+            index += 1
+        shutil.move(str(source), str(destination))
+        uploaded += 1
+    return received, uploaded
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Sync validated Blender scene plans with Lumquo.")
+    parser.add_argument("--url", required=True, help="Lumquo HTTPS application URL")
+    parser.add_argument("--folder", default=str(Path.home() / "LumquoBridge"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("pair", help="Store a one-time credential in the OS credential store")
+    sync = commands.add_parser("sync", help="Synchronize scene-plan folders")
+    sync.add_argument("--watch", action="store_true")
+    sync.add_argument("--interval", type=int, default=15)
+    args = parser.parse_args()
+    try:
+        base_url = normalize_base_url(args.url)
+        if args.command == "pair":
+            credential = getpass.getpass("Paste one-time Lumquo device credential (hidden): ").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]{43}", credential):
+                raise ValueError("Invalid device credential format.")
+            keyring_module().set_password(SERVICE, base_url, credential)
+            print("Credential saved in the OS credential store.")
+            return 0
+        if args.interval < 5:
+            raise ValueError("Polling interval must be at least 5 seconds.")
+        credential = keyring_module().get_password(SERVICE, base_url)
+        if not credential:
+            raise RuntimeError("No stored credential. Run the pair command first.")
+        while True:
+            try:
+                received, uploaded = sync_once(base_url, Path(args.folder).expanduser().resolve(), credential)
+                print(f"Sync complete: {received} downloaded, {uploaded} uploaded.")
+            except (OSError, RuntimeError, ValueError) as exc:
+                print(f"Sync error: {exc}", file=sys.stderr)
+            if not args.watch:
+                break
+            time.sleep(args.interval)
+    except (RuntimeError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
