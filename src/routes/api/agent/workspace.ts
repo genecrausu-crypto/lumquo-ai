@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
+import { createRobloxProjectScaffold } from "@/lib/roblox-project-scaffold";
 
 type AuthenticatedClient = {
   supabase: SupabaseClient<Database>;
@@ -219,8 +220,15 @@ const addDecisionSchema = z.object({
   confirmed: z.literal(true),
 });
 
+const createRobloxStarterSchema = z.object({
+  action: z.literal("create_roblox_starter"),
+  title: z.string().trim().min(1).max(160),
+  confirmed: z.literal(true),
+});
+
 const actionSchema = z.discriminatedUnion("action", [
   createProjectSchema,
+  createRobloxStarterSchema,
   updateProjectSchema,
   addArtifactSchema,
   restoreProjectFileSchema,
@@ -333,6 +341,70 @@ export const Route = createFileRoute("/api/agent/workspace")({
         }
 
         const action = parsed.data;
+        if (action.action === "create_roblox_starter") {
+          let scaffold: ReturnType<typeof createRobloxProjectScaffold>;
+          try {
+            scaffold = createRobloxProjectScaffold(action.title);
+          } catch (error) {
+            return Response.json({ error: error instanceof Error ? error.message : "The Roblox starter could not be generated." }, { status: 400 });
+          }
+
+          const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
+            .insert({
+              user_id: auth.userId,
+              title: scaffold.projectName,
+              description: "Generated Roblox obby starter with a matching Blender scene plan.",
+              metadata: { platform: "roblox", blueprint: "obby", scaffold_version: 1 },
+            })
+            .select("id,title,status,created_at").single();
+          if (schemaUnavailable(projectError)) return Response.json({ error: "The shared workspace migration is not enabled on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (projectError || !project) return Response.json({ error: "The Roblox project could not be created." }, { status: 500 });
+
+          const { data: task, error: taskError } = await auth.supabase.from("agent_tasks")
+            .insert({
+              user_id: auth.userId,
+              project_id: project.id,
+              title: "Generate Roblox obby starter source",
+              description: "Initial generated source package. Review in Roblox Studio before treating it as playable.",
+              status: "completed",
+              assigned_to: "human",
+              input: { output_mode: "code", scaffold: "roblox-obby-v1" },
+              output: { files: scaffold.files.map((file) => ({ path: file.path, content: file.content })) },
+            })
+            .select("id").single();
+          if (taskError || !task) {
+            await auth.supabase.from("agent_projects").delete().eq("id", project.id);
+            return Response.json({ error: "The Roblox starter task could not be created. The empty project was rolled back." }, { status: 500 });
+          }
+
+          const fileRows = scaffold.files.map((file) => ({
+            user_id: auth.userId,
+            project_id: project.id,
+            task_id: task.id,
+            path: file.path,
+            content: file.content,
+            version: 1,
+            is_current: true,
+          }));
+          const { error: filesError } = await auth.supabase.from("agent_project_files").insert(fileRows);
+          if (filesError) {
+            await auth.supabase.from("agent_projects").delete().eq("id", project.id);
+            return Response.json({ error: "The Roblox source files could not be saved. The incomplete project was rolled back." }, { status: 500 });
+          }
+
+          await auth.supabase.from("agent_task_events").insert({
+            user_id: auth.userId, project_id: project.id, task_id: task.id,
+            actor: "human", event_type: "roblox_scaffold_created",
+            payload: { file_count: scaffold.files.length, scaffold_version: 1 },
+          });
+          return Response.json({
+            project,
+            task_id: task.id,
+            files: scaffold.files.map(({ path }) => path),
+            note: "Source files are saved as version 1. Roblox Studio execution and play-testing are not connected.",
+          }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
         if (action.action === "create_project") {
           const { data, error } = await auth.supabase.from("agent_projects")
             .insert({ user_id: auth.userId, title: action.title, description: action.description })
