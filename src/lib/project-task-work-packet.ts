@@ -48,7 +48,7 @@ function boundedJson(value: unknown, maxLength = 12000): unknown {
   let serialized: string;
   try {
     sanitized = sanitizeJson(value ?? {});
-    serialized = JSON.stringify(sanitized);
+    serialized = JSON.stringify(sanitized) ?? "null";
   } catch {
     return { unavailable: true };
   }
