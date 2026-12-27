@@ -212,6 +212,37 @@ try {
     `;
     if (revokedDeviceAuth.length !== 0)
       throw new Error("A revoked desktop credential was still accepted.");
+
+    const expiredDeviceId = randomUUID();
+    const expiredCredentialHash = Buffer.from("e".repeat(64), "hex");
+    await tx`
+      INSERT INTO public.desktop_bridge_devices (
+        id, user_id, project_id, label, credential_hash, scopes, status, created_at, expires_at
+      ) VALUES (
+        ${expiredDeviceId}, ${userId}, ${projectId}, 'Expired Blender workstation',
+        ${expiredCredentialHash}, ARRAY['scene:read'], 'active',
+        now() - interval '2 days', now() - interval '1 day'
+      )
+    `;
+    const expiredDeviceAuth = await tx`
+      SELECT * FROM public.authenticate_desktop_bridge_device(${expiredCredentialHash})
+    `;
+    const expiredDeviceState = await tx`
+      SELECT status FROM public.desktop_bridge_devices WHERE id = ${expiredDeviceId}
+    `;
+    const expiredDeviceAudit = await tx`
+      SELECT count(*)::integer AS count FROM public.desktop_bridge_device_events
+      WHERE device_id = ${expiredDeviceId} AND event_type = 'expired'
+    `;
+    if (expiredDeviceAuth.length !== 0 || expiredDeviceState[0]?.status !== "expired"
+        || expiredDeviceAudit[0]?.count !== 1)
+      throw new Error("An expired desktop credential was accepted or not marked and audited.");
+    const unknownCredentialAuth = await tx`
+      SELECT * FROM public.authenticate_desktop_bridge_device(${Buffer.from("f".repeat(64), "hex")})
+    `;
+    if (unknownCredentialAuth.length !== 0)
+      throw new Error("An unknown desktop credential was accepted.");
+
     await tx.unsafe("SET LOCAL ROLE authenticated");
 
     const atomicPlan = await tx`
