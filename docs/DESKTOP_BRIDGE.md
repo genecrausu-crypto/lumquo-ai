@@ -8,13 +8,13 @@ The schema is deliberately server-only. Browser sessions and authenticated datab
 
 ## Intended pairing flow
 
-1. An authenticated user opens an active project and chooses **Connect desktop app**.
-2. The server creates a short-lived, one-use challenge bound to that user, project, device label, and an explicit allowlist of requested scopes.
-3. The desktop companion displays a short pairing code. The companion proves possession of a high-entropy secret over HTTPS; the server stores only its SHA-256 hash.
-4. The user reviews the device label, project, and exact permissions in Lumquo and explicitly approves pairing.
-5. The server atomically consumes the challenge and creates a project-scoped device identity. The raw device credential is returned once and never stored.
-6. The companion stores the credential in the operating system's secure credential store. Requests authenticate over HTTPS; server-side code hashes the presented credential and resolves an active, unexpired device.
-7. The user can revoke a device from Lumquo. Revocation takes effect on the next request and is recorded in the append-only audit log.
+1. An authenticated user opens the Blender integration panel and selects an active project, device label, and requested scene permissions.
+2. Lumquo creates a short-lived, one-use challenge bound to that user, project, device label, and requested scopes.
+3. The user reviews the challenge and explicitly approves pairing in Lumquo.
+4. The server atomically consumes the challenge and creates a project-scoped device identity. The raw high-entropy device credential is returned once and never stored.
+5. The user copies the one-time credential into the desktop companion's hidden pairing prompt. The companion stores it in the operating system's secure credential store.
+6. Companion requests authenticate over HTTPS; server-side code hashes the presented credential and resolves an active, unexpired device. Blender talks only to the companion's token-protected localhost API.
+7. The user can revoke a device from Lumquo. Revocation takes effect on the next cloud request and is recorded in the append-only audit log.
 
 Pairing challenges should expire after a few minutes, be rate-limited, and be invalid after one successful use. Device credentials should be high entropy, returned once, hashed at rest, rotatable, revocable, and given a finite lifetime.
 
@@ -60,17 +60,19 @@ Migration `20261227140000_desktop_bridge_challenge_api.sql` adds authenticated f
 
 Migration `20261227150000_authenticate_desktop_bridge_devices.sql` adds a service-role-only authentication function. It resolves a SHA-256 credential hash, rejects revoked/expired devices and archived projects, updates `last_seen_at`, and returns only safe identity and scope metadata.
 
-`POST /api/agent/desktop-bridge/device` authenticates the device on every request. `list_scene_plans` requires `scene:read`; `upload_scene_plan` requires `scene:write`. Uploads are limited to 256 KB and 100 objects, validate the Blender v1 primitive/material/transform allowlist, reject extra fields and duplicate names, store JSON in the private project artifact bucket, and append an audit event containing metadata only. The endpoint does not execute Python or issue arbitrary filesystem operations. This is scene-plan JSON transfer only, not a general project-file transport or a live Blender connection.
+`POST /api/agent/desktop-bridge/device` authenticates the device on every request. `list_scene_plans` requires `scene:read`; `upload_scene_plan` requires `scene:write`. Uploads are limited to 256 KB and 100 objects, validate the Blender v1 primitive/material/transform allowlist, reject extra fields and duplicate names, store JSON in the private project artifact bucket, and append an audit event containing metadata only. The endpoint does not execute Python or issue arbitrary filesystem operations. The Python companion exposes a token-protected API bound only to `127.0.0.1:8765`; the Blender add-on uses that local API for Pull Scene Plans and Send Selected. This is a live scene-plan bridge, but not a general project-file transport or a full Blender asset pipeline.
 
 ## Remaining implementation gates
 
-- [x] Authenticated owner-facing challenge creation, explicit approval, device listing and revocation API actions; challenge approval is atomic and returns the raw device credential once.
+- [x] Authenticated owner-facing challenge creation, explicit approval, device listing and revocation; challenge approval is atomic and returns the raw device credential once.
 - [x] Device credential authentication with per-request expiry, revocation, active-project and scope enforcement; safe scene-plan list/upload API.
-- [ ] Credential rotation and a companion pairing UX that securely stores the credential in the operating system.
-- [ ] Minimal desktop companion with OS secure credential storage and explicit connect/disconnect controls.
-- [ ] Blender add-on HTTPS transport using the authenticated device API; current import/export remains a manual JSON handoff.
-- [ ] Upload/download integrity checks, audit events, retries, cancellation, and no-overwrite semantics.
-- [ ] Automated API, tenant-isolation, expiry, replay, revocation, permission, and transfer tests.
+- [x] Desktop pairing panel with project selection, explicit permission review, one-time credential display/copy, device listing and revocation.
+- [x] Python desktop companion with OS credential storage, HTTPS cloud sync, inbox/outbox support and a bounded localhost-only API protected by a separate rotating local token.
+- [x] Blender add-on live Pull Scene Plans and Send Selected actions through the local companion API; manual JSON import/export remains available.
+- [ ] Credential rotation, reconnect/re-pair guidance and a signed installer/package.
+- [ ] Download checksum verification, robust retries/cancellation, and explicit duplicate-revision handling.
+- [ ] Route-level automated tests for authentication, tenant isolation, scope denials, request limits, signed URL failures and audit-failure rollback.
 - [ ] Real Blender runtime test and end-to-end test against a non-production environment.
+- [ ] Expand beyond primitive scene plans to game-ready meshes, materials, UVs, rigs, animation and supported interchange formats.
 
 No migration should be applied to production and no paid execution service is required for this work.
