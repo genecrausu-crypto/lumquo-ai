@@ -2,6 +2,7 @@
 
 - [x] Pre-change branch head `5ee1400bcda131c6542c8f0527df77eeb9fe4250` passed GitHub Quality run `52003307035` (#586): PostgreSQL 17 migration validation, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
 - [ ] No Vercel preview was found for that exact branch head; the READY preview for `f2f5e249cce264ccab6a72d0fe9594f673f2ab5a` is a different commit and must not be treated as verification of the branch head.
+- [ ] Latest execution-policy integration commit `087073ba6da4ff2ce890d0980a32ee3d76de4b9c` is awaiting its exact-SHA Vercel build and automated quality checks; no workflow run is currently reported for this commit.
 
 - [x] Exact development commit `ec82051e8fba62691134a87128c0f9e8eac97ca5` passed GitHub Quality checks run `51995640898`: PostgreSQL 17 migration validation, Supabase MCP Deno type-check, formatting, lint, Vitest, production build and strict application TypeScript.
 - [x] Vercel preview deployment `dpl_3rcVzMaRLUhp6t6Uk5cykskLQtAm` is READY for that exact commit.
@@ -111,6 +112,8 @@
 - [x] Build a deterministic, read-only execution plan that groups independent queued tasks into dependency-ordered waves and identifies blocked, invalid and cyclic dependencies.
 - [x] Surface the next eligible task wave and dependency-cycle warnings in the workspace; planning never claims or executes work.
 - [x] Add a deterministic execution checkpoint policy for autonomous, user-testing and owner-approval modes; paid, destructive, external, publishing and sensitive actions always require separate approval.
+- [x] Connect the saved execution mode to a workspace policy preview that explains routine, milestone and paid-action behavior without starting workers.
+- [x] Use directed-cycle detection for dependency plans so a queued chain waiting on an active prerequisite is not falsely labelled as a cycle.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
 - [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.
