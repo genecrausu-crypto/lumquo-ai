@@ -1,3 +1,5 @@
+import { buildProjectToolPlan } from "./project-tool-registry";
+
 export type SessionTaskInvocationInput = {
   session: {
     id: string;
@@ -44,6 +46,12 @@ export function buildSessionTaskInvocation(input: SessionTaskInvocationInput) {
     ? taskInput["specialist_role"].slice(0, 40)
     : null;
 
+  const toolPlan = buildProjectToolPlan({
+    outputMode,
+    sessionStatus: input.session.status,
+    authenticated: true,
+  });
+
   return {
     status: "claimed" as const,
     session: {
@@ -63,7 +71,7 @@ export function buildSessionTaskInvocation(input: SessionTaskInvocationInput) {
     },
     work_packet: input.workPacket,
     execution_scope: {
-      concurrency: 1,
+      tasks_per_invocation: 1,
       task_ids: [input.task.id],
       continue_only_after_submission: true,
       result_requires_owner_review: true,
@@ -75,9 +83,11 @@ export function buildSessionTaskInvocation(input: SessionTaskInvocationInput) {
       "Submit a result before the lease expires; the result enters owner review and is not automatically accepted.",
       "Do not claim another task until this task has been submitted and the orchestrator is invoked again.",
     ],
-    permitted_operations: outputMode === "code"
-      ? ["read_current_project_files", "prepare_bounded_code_proposal", "submit_result_for_owner_review"]
-      : ["prepare_text_or_structured_deliverable", "submit_result_for_owner_review"],
+    permitted_operations: [
+      ...(outputMode === "code" ? ["prepare_bounded_code_proposal"] : ["prepare_text_or_structured_deliverable"]),
+      ...toolPlan.permitted_operations,
+    ],
+    tool_plan: toolPlan,
     prohibited_operations: [
       "write_project_files_before_owner_acceptance",
       "execute_project_code_or_shell_commands",

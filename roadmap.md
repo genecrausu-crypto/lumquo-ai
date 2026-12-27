@@ -223,3 +223,16 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 
 - [x] Generate a private, versioned Roblox repair-review packet when diagnostics map to exact current source revisions; packet includes diagnostic context and exact file/version/line references, but no patch or source content.
 - [ ] Add owner-reviewed, model-assisted unified-diff proposals as separate immutable project-file revisions, with explicit accept/reject controls and no automatic execution.
+
+
+## Permission-aware project tool routing
+
+- [x] Define a typed registry for project tools with adapter type, real connection status, supported task modes, capabilities, input/output operations, permission class, cost class, authentication requirement, run policy, concurrency limit, timeout, retry policy and verified boundary.
+- [x] Mark only lease-checked current-source reads and session-result submission as available for automatic task-session use.
+- [x] Keep image generation allowance-bound and user-initiated; keep Roblox Studio and Blender bridges owner-initiated until runtime verification.
+- [x] Keep true AI video, voice/audio, browser operation, game-engine execution and external publishing disconnected/disabled until real adapters exist.
+- [x] Keep the paid Lumquo worker disabled and prevent any paid/unknown-cost tool from being selected by the task planner.
+- [x] Add a pure task compatibility and permission evaluator that returns explicit block reasons rather than silently falling back to another provider.
+- [x] Include the selected tool IDs, permitted operations and blocked-tool reasons in each ChatGPT session invocation; planning never dispatches an adapter.
+- [x] Rename the execution limit to tasks_per_invocation so it cannot be confused with a session-wide concurrency guarantee.
+- [x] Add tests for output-mode compatibility, authentication, paused sessions, allowance-bound generation, unconnected adapters, owner-initiated desktop bridges and paid-worker blocking.

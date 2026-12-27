@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSessionTaskInvocation } from "./project-task-invocation";
+import { buildProjectToolPlan, PROJECT_TOOL_REGISTRY } from "./project-tool-registry";
 
 const session = {
   id: "session-1",
@@ -31,7 +32,7 @@ describe("session task invocation envelope", () => {
     expect(result.task.output_mode).toBe("code");
     expect(result.task.specialist_role).toBe("coder");
     expect(result.execution_scope).toEqual({
-      concurrency: 1,
+      tasks_per_invocation: 1,
       task_ids: ["task-1"],
       continue_only_after_submission: true,
       result_requires_owner_review: true,
@@ -41,6 +42,10 @@ describe("session task invocation envelope", () => {
     expect(result.prohibited_operations).toContain("invoke_paid_or_metered_providers");
     expect(result.result_contract).toMatchObject({ mode: "code" });
     expect(result.next_tool).toBe("lumquo_submit_session_task_result");
+    expect(result.tool_plan.dispatch_performed).toBe(false);
+    expect(result.tool_plan.selected_tools.map((tool) => tool.id)).toContain("lumquo.project.read_current_files");
+    expect(result.tool_plan.selected_tools.map((tool) => tool.id)).toContain("lumquo.project.submit_task_result");
+    expect(result.tool_plan.selected_tools.map((tool) => tool.id)).not.toContain("lumquo.task_worker.paid");
   });
 
   it("keeps text tasks from acquiring code-file permissions", () => {
@@ -91,5 +96,79 @@ describe("session task invocation envelope", () => {
       task: { ...task(), lease_expires_at: null },
       workPacket: null,
     })).toThrow("claimed ChatGPT task");
+  });
+});
+
+
+describe("permission-aware project tool registry", () => {
+  const context = {
+    outputMode: "code" as const,
+    sessionStatus: "running",
+    authenticated: true,
+  };
+
+  it("selects only available, free and session-scoped tools", () => {
+    const plan = buildProjectToolPlan(context);
+
+    expect(plan.selected_tools.map((tool) => tool.id)).toEqual([
+      "lumquo.project.read_current_files",
+      "lumquo.project.submit_task_result",
+    ]);
+    expect(plan.dispatch_performed).toBe(false);
+    expect(plan.permitted_operations).toEqual([
+      "read_current_project_files",
+      "submit_result_for_owner_review",
+    ]);
+  });
+
+  it("never silently enables paid, disconnected, metered or owner-initiated adapters", () => {
+    const plan = buildProjectToolPlan(context);
+    const reasons = new Map(plan.blocked_tools.map((tool) => [tool.id, tool.reason]));
+
+    expect(reasons.get("lumquo.task_worker.paid")).toBe("disabled");
+    expect(reasons.get("lumquo.media.generate_video")).toBe("not_connected");
+    expect(reasons.get("lumquo.media.generate_image")).toBe("owner_initiated_only");
+    expect(reasons.get("lumquo.roblox.studio_transfer")).toBe("owner_initiated_only");
+    expect(reasons.get("lumquo.blender.scene_bridge")).toBe("owner_initiated_only");
+    expect(reasons.get("lumquo.browser.operate")).toBe("not_connected");
+    expect(reasons.get("lumquo.external.publish")).toBe("not_connected");
+  });
+
+  it("allows text tasks to submit results but never grants source-file read access", () => {
+    const plan = buildProjectToolPlan({
+      outputMode: "text",
+      sessionStatus: "running",
+      authenticated: true,
+    });
+
+    expect(plan.selected_tools.map((tool) => tool.id)).toEqual([
+      "lumquo.project.submit_task_result",
+    ]);
+    expect(plan.permitted_operations).not.toContain("read_current_project_files");
+  });
+
+  it("blocks every adapter outside a running, authenticated session", () => {
+    const paused = buildProjectToolPlan({ ...context, sessionStatus: "paused_approval" });
+    expect(paused.selected_tools).toHaveLength(0);
+    expect(paused.blocked_tools.every((tool) => tool.reason === "session_not_running")).toBe(true);
+
+    const unauthenticated = buildProjectToolPlan({ ...context, authenticated: false });
+    expect(unauthenticated.selected_tools).toHaveLength(0);
+    expect(unauthenticated.blocked_tools.find((tool) => tool.id === "lumquo.project.read_current_files")?.reason)
+      .toBe("authentication_required");
+  });
+
+  it("keeps every registry entry explicitly bounded and never marks an external tool session-scoped", () => {
+    expect(PROJECT_TOOL_REGISTRY.length).toBeGreaterThan(8);
+    for (const tool of PROJECT_TOOL_REGISTRY) {
+      expect(tool.maxConcurrency).toBeGreaterThan(0);
+      expect(tool.boundary.length).toBeGreaterThan(10);
+      if (tool.permission === "external" || tool.permission === "destructive") {
+        expect(tool.runPolicy).not.toBe("session_scoped");
+      }
+      if (tool.costClass !== "free") {
+        expect(tool.runPolicy).not.toBe("session_scoped");
+      }
+    }
   });
 });
