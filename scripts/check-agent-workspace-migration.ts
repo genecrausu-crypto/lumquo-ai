@@ -17,6 +17,7 @@ const projectArtifactStorageMigrationPath = "supabase/migrations/20261226234000_
 const desktopBridgePairingMigrationPath = "supabase/migrations/20261227120000_create_desktop_bridge_pairing.sql";
 const desktopBridgeApprovalMigrationPath = "supabase/migrations/20261227130000_desktop_bridge_approval_and_revocation.sql";
 const desktopBridgeChallengeApiMigrationPath = "supabase/migrations/20261227140000_desktop_bridge_challenge_api.sql";
+const desktopBridgeDeviceAuthMigrationPath = "supabase/migrations/20261227150000_authenticate_desktop_bridge_devices.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -52,6 +53,7 @@ try {
   await sql.file(desktopBridgePairingMigrationPath);
   await sql.file(desktopBridgeApprovalMigrationPath);
   await sql.file(desktopBridgeChallengeApiMigrationPath);
+  await sql.file(desktopBridgeDeviceAuthMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -146,6 +148,22 @@ try {
         '{"transport":"https","credential_persisted":"hash_only"}'::jsonb
       )
     `;
+    const deviceAuthPrivileges = await tx`
+      SELECT
+        has_function_privilege('service_role', 'public.authenticate_desktop_bridge_device(bytea)', 'EXECUTE') AS server_can_authenticate,
+        has_function_privilege('authenticated', 'public.authenticate_desktop_bridge_device(bytea)', 'EXECUTE') AS user_can_authenticate
+    `;
+    if (!deviceAuthPrivileges[0]?.server_can_authenticate || deviceAuthPrivileges[0]?.user_can_authenticate)
+      throw new Error("Desktop device authentication is not restricted to trusted server code.");
+    const authenticatedDevice = await tx`
+      SELECT * FROM public.authenticate_desktop_bridge_device(${deviceCredentialHash})
+    `;
+    const deviceLastSeen = await tx`
+      SELECT last_seen_at FROM public.desktop_bridge_devices WHERE id = ${deviceId}
+    `;
+    if (authenticatedDevice.length !== 1 || authenticatedDevice[0]?.device_id !== deviceId || !deviceLastSeen[0]?.last_seen_at)
+      throw new Error("A valid desktop credential did not authenticate and update its last-seen timestamp.");
+
     await tx.unsafe("SET LOCAL ROLE authenticated");
 
     const approvedCredentialHash = Buffer.from("c".repeat(64), "hex");
@@ -188,6 +206,13 @@ try {
     `;
     if (deviceState[0]?.status !== "revoked" || !deviceState[0]?.revoked_at || revokeAudit[0]?.count !== 1)
       throw new Error("Device revocation did not update access state and append exactly one audit event.");
+    await tx.unsafe("SET LOCAL ROLE service_role");
+    const revokedDeviceAuth = await tx`
+      SELECT * FROM public.authenticate_desktop_bridge_device(${approvedCredentialHash})
+    `;
+    if (revokedDeviceAuth.length !== 0)
+      throw new Error("A revoked desktop credential was still accepted.");
+    await tx.unsafe("SET LOCAL ROLE authenticated");
 
     const atomicPlan = await tx`
       SELECT public.create_agent_blueprint_plan(
@@ -267,6 +292,13 @@ const createdProjectEvents = await tx`
       throw new Error("An update that changed no project data created a spurious history event.");
 
     await tx`UPDATE public.agent_projects SET status = 'archived' WHERE id = ${projectId}`;
+    await tx.unsafe("SET LOCAL ROLE service_role");
+    const archivedProjectDeviceAuth = await tx`
+      SELECT * FROM public.authenticate_desktop_bridge_device(${deviceCredentialHash})
+    `;
+    if (archivedProjectDeviceAuth.length !== 0)
+      throw new Error("A desktop credential remained valid after its project was archived.");
+    await tx.unsafe("SET LOCAL ROLE authenticated");
     await tx`UPDATE public.agent_projects SET status = 'active' WHERE id = ${projectId}`;
     const lifecycle = await tx`
       SELECT event_type FROM public.agent_project_events
