@@ -7,6 +7,7 @@ import { z } from "npm:zod@^4.3.6";
 import { buildProjectOrchestrationPreview } from "../../../src/lib/project-orchestrator.ts";
 import { buildProjectTaskWorkPacket } from "../../../src/lib/project-task-work-packet.ts";
 import { buildProjectTaskFileRead, isSafeProjectFileReadPath } from "../../../src/lib/project-task-file-read.ts";
+import { buildSessionTaskInvocation } from "../../../src/lib/project-task-invocation.ts";
 
 function jsonResult(value: unknown) {
   return {
@@ -860,6 +861,169 @@ Deno.serve(
               relatedTasks: relatedResult.data ?? [],
               artifacts: artifactsResult.data ?? [],
               currentFiles: filesResult.data ?? [],
+            }));
+          },
+        );
+
+        server.registerTool(
+          "lumquo_run_next_session_step",
+          {
+            title: "Run the next bounded ChatGPT task step",
+            description: "Atomically claim the highest-priority eligible ChatGPT task in the specified running execution session's current wave, then return its lease-checked project work packet and a one-task instruction envelope. Call once per task. If no ChatGPT task is currently claimable, return the wave state and wait for the owner or another assigned executor. This tool does not invoke models, paid providers, project code, browser actions, publishing or background workers. All results remain in owner review.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              lease_seconds: z.number().int().min(30).max(3600).default(300),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, lease_seconds }) => {
+            const { data: session, error: sessionError } = await supabase
+              .from("agent_execution_sessions")
+              .select("id,project_id,status,execution_mode,checkpoint,current_wave")
+              .eq("id", session_id)
+              .maybeSingle();
+            if (sessionError || !session)
+              throw new Error("That execution session could not be found for the connected account.");
+
+            if (session.status !== "running") {
+              return jsonResult({
+                status: session.status,
+                session_id: session.id,
+                execution_mode: session.execution_mode,
+                checkpoint: session.checkpoint,
+                task_claimed: false,
+                reason: "The execution session is not running. Resolve its testing or approval checkpoint before requesting another task.",
+              });
+            }
+
+            const { data: claimedTasks, error: claimError } = await supabase.rpc(
+              "claim_next_agent_execution_task",
+              { p_session_id: session_id, p_lease_seconds: lease_seconds },
+            );
+            if (claimError)
+              throw new Error("The next task could not be claimed. Confirm that the session is still running and its wave is unchanged.");
+
+            const task = claimedTasks?.[0];
+            if (!task) {
+              const waveIds = Array.isArray(session.current_wave) ? session.current_wave : [];
+              const { data: waveTasks, error: waveError } = waveIds.length
+                ? await supabase
+                    .from("agent_tasks")
+                    .select("id,title,status,assigned_to,priority,lease_owner,lease_expires_at")
+                    .in("id", waveIds)
+                    .order("priority", { ascending: false })
+                : { data: [], error: null };
+              if (waveError)
+                throw new Error("The current execution wave state could not be loaded.");
+
+              const currentWave = waveTasks ?? [];
+              return jsonResult({
+                status: "waiting",
+                session_id: session.id,
+                execution_mode: session.execution_mode,
+                checkpoint: session.checkpoint,
+                task_claimed: false,
+                current_wave: currentWave,
+                counts: {
+                  queued_for_chatgpt: currentWave.filter((item) => item.status === "queued" && item.assigned_to === "chatgpt").length,
+                  assigned_elsewhere: currentWave.filter((item) => item.status === "queued" && item.assigned_to !== "chatgpt").length,
+                  active: currentWave.filter((item) => item.status === "claimed" || item.status === "in_progress").length,
+                  awaiting_review: currentWave.filter((item) => item.status === "review").length,
+                  blocked: currentWave.filter((item) => item.status === "blocked").length,
+                },
+                reason: "No eligible ChatGPT task could be claimed from the current wave. Do not retry in a loop; wait for another executor, owner review, a lease recovery or a session checkpoint change.",
+              });
+            }
+
+            const [projectResult, requirementsResult, decisionsResult, prerequisitesResult, downstreamResult, artifactsResult, filesResult] = await Promise.all([
+              supabase.from("agent_projects")
+                .select("id,title,description,metadata")
+                .eq("id", session.project_id)
+                .eq("status", "active")
+                .maybeSingle(),
+              supabase.from("agent_project_requirements")
+                .select("title,description,category,priority,status,acceptance_criteria")
+                .eq("project_id", session.project_id)
+                .in("status", ["accepted", "in_progress", "proposed"])
+                .order("priority", { ascending: true })
+                .limit(30),
+              supabase.from("agent_project_decisions")
+                .select("title,decision,rationale,alternatives,created_at")
+                .eq("project_id", session.project_id)
+                .order("created_at", { ascending: false })
+                .limit(20),
+              supabase.from("agent_task_dependencies")
+                .select("task_id,depends_on_task_id")
+                .eq("task_id", task.id)
+                .limit(30),
+              supabase.from("agent_task_dependencies")
+                .select("task_id,depends_on_task_id")
+                .eq("depends_on_task_id", task.id)
+                .limit(30),
+              supabase.from("agent_artifacts")
+                .select("name,kind,media_type,version,checksum,created_by,created_at")
+                .eq("project_id", session.project_id)
+                .order("created_at", { ascending: false })
+                .limit(30),
+              supabase.from("agent_project_files")
+                .select("path,version,created_at")
+                .eq("project_id", session.project_id)
+                .eq("is_current", true)
+                .order("path", { ascending: true })
+                .limit(50),
+            ]);
+
+            const results = [projectResult, requirementsResult, decisionsResult, prerequisitesResult, downstreamResult, artifactsResult, filesResult];
+            const project = projectResult.data;
+            if (results.some((result) => result.error) || !project) {
+              return jsonResult({
+                status: "claimed_context_unavailable",
+                session_id: session.id,
+                task_id: task.id,
+                lease_expires_at: task.lease_expires_at,
+                recovery_tool: "lumquo_get_session_task_work_packet",
+                message: "The task was safely claimed, but its context packet could not be assembled. Use the existing lease-checked work-packet tool to retry context retrieval; do not claim a second task.",
+              });
+            }
+
+            const prerequisiteIds = (prerequisitesResult.data ?? []).map((link) => link.depends_on_task_id);
+            const downstreamIds = (downstreamResult.data ?? []).map((link) => link.task_id);
+            const relatedIds = [...new Set([...prerequisiteIds, ...downstreamIds])];
+            const relatedResult = relatedIds.length
+              ? await supabase.from("agent_tasks").select("id,title,status").in("id", relatedIds)
+              : { data: [], error: null };
+            if (relatedResult.error) {
+              return jsonResult({
+                status: "claimed_context_unavailable",
+                session_id: session.id,
+                task_id: task.id,
+                lease_expires_at: task.lease_expires_at,
+                recovery_tool: "lumquo_get_session_task_work_packet",
+                message: "The task was safely claimed, but dependency context could not be assembled. Retry with the existing lease-checked work-packet tool; do not claim another task.",
+              });
+            }
+
+            const workPacket = buildProjectTaskWorkPacket({
+              project,
+              task,
+              requirements: requirementsResult.data ?? [],
+              decisions: decisionsResult.data ?? [],
+              prerequisites: prerequisitesResult.data ?? [],
+              downstream: downstreamResult.data ?? [],
+              relatedTasks: relatedResult.data ?? [],
+              artifacts: artifactsResult.data ?? [],
+              currentFiles: filesResult.data ?? [],
+            });
+
+            return jsonResult(buildSessionTaskInvocation({
+              session: {
+                id: session.id,
+                status: session.status,
+                execution_mode: session.execution_mode,
+                checkpoint: session.checkpoint,
+              },
+              task,
+              workPacket,
             }));
           },
         );

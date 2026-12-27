@@ -48,7 +48,7 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "Project task orchestrator",
     category: "collaboration",
     status: "limited",
-    summary: "Create project templates, task dependencies, progress views, persistent memory, artifact references, persisted execution sessions and bounded task work packets.",
+    summary: "Create project templates, task dependencies, progress views, persistent memory, artifact references, persisted execution sessions, and one-call ChatGPT task invocations with lease-bound work packets and owner-reviewed results.",
     boundary: "It does not autonomously invoke paid workers or run tasks in the background. ChatGPT task work still requires an active MCP invocation.",
   },
   {
