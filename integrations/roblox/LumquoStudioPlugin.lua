@@ -127,7 +127,7 @@ local function request(path: string, method: string, body: any?): any
 		error("Paste the local bridge token first.")
 	end
 	plugin:SetSetting(SETTINGS_KEY, token)
-	local options: RequestAsyncRequest = {
+	local options = {
 		Url = BASE_URL .. path,
 		Method = method,
 		Headers = {
