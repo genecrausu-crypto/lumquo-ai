@@ -432,6 +432,9 @@ function SharedWorkspace() {
   );
   const effectiveExecutionMode = selectedProject?.metadata?.execution_mode ?? "approval_checkpoints";
   const executionModeLabel = PROJECT_EXECUTION_MODES.find((mode) => mode.id === effectiveExecutionMode)?.label ?? "Pause for my approval";
+  const sessionExecutionModeLabel = currentExecutionSession
+    ? PROJECT_EXECUTION_MODES.find((mode) => mode.id === currentExecutionSession.execution_mode)?.label ?? "Pause for my approval"
+    : executionModeLabel;
   const routineGate = evaluateProjectExecutionGate({ mode: effectiveExecutionMode, checkpoint: "routine" });
   const milestoneGate = evaluateProjectExecutionGate({ mode: effectiveExecutionMode, checkpoint: "milestone" });
   const paidActionGate = evaluateProjectExecutionGate({ mode: effectiveExecutionMode, checkpoint: "routine", risk: "paid" });
@@ -2101,13 +2104,18 @@ function SharedWorkspace() {
                       ) : currentExecutionSession ? (
                         <>
                           <p className="mt-1 text-[10px] text-muted-foreground">
-                            {executionModeLabel} · {currentSessionTasks.filter((task) => task.status === "completed").length}/{currentExecutionSession.planned_task_ids.length} planned tasks complete
+                            {sessionExecutionModeLabel} · {currentSessionTasks.filter((task) => task.status === "completed").length}/{currentExecutionSession.planned_task_ids.length} planned tasks complete
                           </p>
                           {currentExecutionSession.status === "paused_testing" && (
                             <p className="mt-2 text-[11px] text-muted-foreground">Testing checkpoint: run the milestone tests, then confirm the results before continuing.</p>
                           )}
                           {currentExecutionSession.status === "paused_approval" && (
                             <p className="mt-2 text-[11px] text-muted-foreground">Approval checkpoint: review the completed milestone and authorize the next wave.</p>
+                          )}
+                          {currentExecutionSession.status === "running" && currentWaveTasks.length === 0 && (
+                            <p className="mt-2 text-[11px] text-muted-foreground">
+                              No task is currently claimable in this wave. Lumquo will re-evaluate the approved plan when an included prerequisite or task changes; blocked work still needs attention.
+                            </p>
                           )}
                           {currentWaveTasks.length > 0 && (
                             <div className="mt-2 rounded-md border border-border bg-card/60 p-2">
