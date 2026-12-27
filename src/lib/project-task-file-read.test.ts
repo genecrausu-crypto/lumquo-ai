@@ -51,7 +51,7 @@ describe("session project file reads", () => {
     const source = [
       "Authorization: Bearer abcdefghijklmnopqrstuvwxyz.abcdefghijklmnopqrstuv.abcdefghijklmnop",
       "const session = 'eyJabcdefghijk.abcdefghijk.abcdefghijk';",
-    ].join("\\n");
+    ].join("\n");
     const result = redactProjectSourceContent(source);
     expect(result.redactionsApplied).toBe(2);
     expect(result.content).not.toContain("abcdefghijklmnopqrstuvwxyz");

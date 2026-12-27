@@ -1126,8 +1126,8 @@ const createdProjectEvents = await tx`
       throw new Error("A valid active session task lease did not extend.");
 
     await tx.unsafe(
-      "INSERT INTO public.agent_project_files (project_id, task_id, user_id, path, content, version) VALUES ($1, $2, $3, 'src/session-read.lua', 'local api_key = \'do-not-expose\'\\nreturn true', 1)",
-      [projectId, leaseTaskA, userId],
+      "INSERT INTO public.agent_project_files (project_id, task_id, user_id, path, content, version) VALUES ($1, $2, $3, 'src/session-read.lua', $4, 1)",
+      [projectId, leaseTaskA, userId, "local api_key = 'do-not-expose'\nreturn true"]
     );
     const readableFile = await tx.unsafe(
       "SELECT * FROM public.read_agent_execution_task_project_file($1::uuid, $2::uuid, $3::text)",

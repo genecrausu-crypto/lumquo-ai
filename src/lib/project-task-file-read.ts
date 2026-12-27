@@ -38,23 +38,21 @@ export function redactProjectSourceContent(source: string): {
   let redactionsApplied = 0;
   let content = source;
 
-  const replaceMatches = (pattern: RegExp, replacement: string | ((...args: string[]) => string)) => {
-    content = content.replace(pattern, (...args: string[]) => {
-      redactionsApplied += 1;
-      return typeof replacement === "string" ? replacement : replacement(...args);
-    });
+  const replaceMatches = (pattern: RegExp, value: string) => {
+    redactionsApplied += (content.match(pattern) ?? []).length;
+    content = content.replace(pattern, value);
   };
 
+  const privateKeyPattern = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+  redactionsApplied += (content.match(privateKeyPattern) ?? []).length;
+  content = content.replace(privateKeyPattern, (match) => match.replace(/[^\r\n]/g, " "));
+
   replaceMatches(
-    /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
-    "[REDACTED PRIVATE KEY]",
+    /((?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|passwd|authorization|private[_-]?key)\s*[:=]\s*)(["'])([^"'\r\n]*?)\2/gi,
+    "$1$2[REDACTED]$2",
   );
   replaceMatches(
-    /((?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|passwd|authorization|private[_-]?key)\s*[:=]\s*)(["'`])([^"'`\r\n]*?)\2/gi,
-    (_match, prefix, quote) => `${prefix}${quote}[REDACTED]${quote}`,
-  );
-  replaceMatches(
-    /(\bBearer\s+)[A-Za-z0-9._~+\/-]+=*/gi,
+    /(\bBearer\s+)[A-Za-z0-9._+\/-]+=*/gi,
     "$1[REDACTED]",
   );
   replaceMatches(
