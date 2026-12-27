@@ -169,11 +169,11 @@ BEGIN
   END;
 
   IF p_plan_snapshot->>'mode' IS DISTINCT FROM mode_value
-     OR p_plan_snapshot->>'decision' IS DISTINCT FROM CASE initial_status
+     OR p_plan_snapshot->>'decision' IS DISTINCT FROM (CASE initial_status
        WHEN 'paused_testing' THEN 'pause_for_testing'
        WHEN 'paused_approval' THEN 'pause_for_approval'
        ELSE 'continue'
-     END
+     END)
      OR jsonb_typeof(p_plan_snapshot->'nextWave') IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'EXECUTION_SESSION_PLAN_POLICY_MISMATCH';
   END IF;
