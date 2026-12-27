@@ -67,7 +67,9 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           .eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id)
           .contains("metadata", { asset_type: "scene_plan" }).order("created_at", { ascending: false }).limit(50);
         if (error) return Response.json({ error: "Scene plans could not be listed." }, { status: 503 });
-        const artifacts = data ?? [];
+        const artifacts = (data ?? []).filter((item, index, all) =>
+          all.findIndex((candidate) => candidate.name === item.name) === index,
+        );
         const paths = artifacts.flatMap((item) => item.storage_path ? [item.storage_path] : []);
         const signed = paths.length
           ? await auth.supabaseAdmin.storage.from("agent-project-artifacts").createSignedUrls(paths, 300)
