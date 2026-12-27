@@ -74,6 +74,11 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
           : { data: [], error: null };
         if (signed.error) return Response.json({ error: "Scene plan download links could not be created." }, { status: 503 });
         const urls = new Map((signed.data ?? []).map((item) => [item.path, item.signedUrl]));
+        const { error: auditError } = await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({
+          user_id: auth.device.user_id, project_id: auth.device.project_id, device_id: auth.device.device_id,
+          event_type: "scene_plan_sent", metadata: { artifact_count: artifacts.length },
+        });
+        if (auditError) return Response.json({ error: "Scene plan access could not be recorded safely." }, { status: 503 });
         return Response.json({
           project_id: auth.device.project_id,
           scene_plans: artifacts.map((item) => ({ ...item, download_url: item.storage_path ? urls.get(item.storage_path) ?? null : null })),
@@ -115,10 +120,16 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
         await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]);
         return Response.json({ error: "Scene plan metadata could not be saved." }, { status: 503 });
       }
-      await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({
+      const { error: auditError } = await auth.supabaseAdmin.from("desktop_bridge_device_events").insert({
         user_id: auth.device.user_id, project_id: auth.device.project_id, device_id: auth.device.device_id,
         event_type: "scene_plan_received", metadata: { artifact_id: artifact.id, object_count: plan.objects.length, bytes },
       });
+      if (auditError) {
+        await auth.supabaseAdmin.from("agent_artifacts").delete().eq("id", artifact.id)
+          .eq("user_id", auth.device.user_id).eq("project_id", auth.device.project_id);
+        await auth.supabaseAdmin.storage.from("agent-project-artifacts").remove([path]);
+        return Response.json({ error: "Scene plan upload could not be recorded safely." }, { status: 503 });
+      }
       return Response.json({ artifact }, { status: 201, headers: { "Cache-Control": "no-store" } });
     },
   }},
