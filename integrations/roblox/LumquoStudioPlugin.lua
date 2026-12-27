@@ -175,6 +175,26 @@ local function validateScript(item: any)
 	if not compatible then
 		error("Script class and destination are incompatible.")
 	end
+	if item.source_path ~= nil then
+		if type(item.source_path) ~= "string" then
+			error("Invalid project source path.")
+		end
+		local root, relative = string.match(item.source_path, "^src/([^/]+)/(.+)$")
+		if not root or not relative or not string.match(relative, "%.lua$") then
+			error("Unsupported project source path.")
+		end
+		local expectedService = root == "server" and "ServerScriptService"
+			or root == "client" and "StarterPlayerScripts"
+			or root == "shared" and "ReplicatedStorage"
+		if expectedService ~= item.target_service then
+			error("Project source path does not match its destination.")
+		end
+		for segment in string.gmatch(relative, "[^/]+") do
+			if segment == "." or segment == ".." then
+				error("Project source path contains an unsafe segment.")
+			end
+		end
+	end
 end
 
 local function clearScriptList()
@@ -188,19 +208,45 @@ end
 local function importDisabled(item: any)
 	validateScript(item)
 	local target = resolveTarget(item.target_service)
-	local folder = target:FindFirstChild("Lumquo Review")
-	if not folder then
-		folder = Instance.new("Folder")
-		folder.Name = "Lumquo Review"
-		folder.Parent = target
+	local parent = target
+	local scriptName = item.name
+	if item.source_path then
+		local _, relative = string.match(item.source_path, "^src/([^/]+)/(.+)$")
+		local segments = string.split(relative, "/")
+		scriptName = string.gsub(segments[#segments], "%.lua$", "")
+		scriptName = string.gsub(scriptName, "%.(server|client)$", "")
+		for index = 1, #segments - 1 do
+			local folderName = segments[index]
+			local folder = parent:FindFirstChild(folderName)
+			if not folder then
+				folder = Instance.new("Folder")
+				folder.Name = folderName
+				folder.Parent = parent
+			end
+			if not folder:IsA("Folder") then
+				error("A non-folder already occupies " .. folderName .. ".")
+			end
+			parent = folder
+		end
+	else
+		local folder = target:FindFirstChild("Lumquo Review")
+		if not folder then
+			folder = Instance.new("Folder")
+			folder.Name = "Lumquo Review"
+			folder.Parent = target
+		end
+		parent = folder
+	end
+	if parent:FindFirstChild(scriptName) then
+		error(scriptName .. " already exists at the destination. Existing content was not replaced.")
 	end
 	local imported = Instance.new(item.script_class)
-	imported.Name = item.name
+	imported.Name = scriptName
 	imported.Source = item.source
 	if imported:IsA("Script") or imported:IsA("LocalScript") then
 		imported.Disabled = true
 	end
-	imported.Parent = folder
+	imported.Parent = parent
 	status.Text = "Imported " .. item.name .. " as a disabled review copy. Inspect it before enabling."
 end
 
