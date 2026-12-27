@@ -1,9 +1,10 @@
 # Latest development verification
 
-- [x] Latest branch head \`098e66869bf25901bc25a7e3a69daaf2b000c4f5\` passed GitHub Quality run \`52180123939\`: PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
-- [x] Exact-SHA Vercel Preview deployment \`dpl_BsxK7ubMnfqWAuSxnjvTMXMgiYkx\` is READY at \`https://lumquo-po5o20olb-genecrausu-3414.vercel.app\`; preview only, not production.
-- [x] Prior session-lease commit \`34baf4cb5c5fa19bd681fd40c9bbf90ab6ea0e5c\` passed the full Quality run \`52179491079\`.
-- [x] PostgreSQL integration tests verify session-bound claims, lease renewal/recovery, atomic cancellation cleanup, dependency-wave advancement, review gating and test checkpoints.
+- [x] Latest branch head \`597094c54988a6eeca959ee5b668f6381f4ad1e9\` passed GitHub push Quality run \`52181883240\` and pull-request Quality run \`52181888160\`: PostgreSQL 17 migration validation, desktop/Blender contracts, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
+- [ ] Exact-SHA Vercel Preview for \`597094c54988a6eeca959ee5b668f6381f4ad1e9\` is not available: Vercel returned \`Deployment rate limited — retry in 24 hours\` on the Hobby plan. The last confirmed preview remains \`dpl_BsxK7ubMnfqWAuSxnjvTMXMgiYkx\` for the earlier session-progression commit; no new deployment was forced.
+- [x] Session lease/recovery commit \`34baf4cb5c5fa19bd681fd40c9bbf90ab6ea0e5c\` passed full Quality run \`52179491079\`.
+- [x] PostgreSQL tests cover session-bound claims, lease renewal/recovery, cancellation cleanup, dependency-wave progression, review gating, test checkpoints, priority-based next-task picking, legacy claim isolation across the full plan, and re-queuing blocked tasks.
+- [x] Workspace now includes owner-controlled start/resume/cancel session actions, saved-mode visibility, current-wave status, recent checkpoint events and task-progress reporting; authenticated browser E2E is still outstanding.
 - [x] Production schema, production aliases, paid workers and provider credentials remain untouched/disabled.
 - [ ] Authenticated browser end-to-end testing of the workspace, photo editing and media editor remains outstanding.
 
@@ -118,6 +119,9 @@
 - [x] Bind task leases to an approved execution session and its current dependency wave; enforce owner/project scope, lease renewal and expiry recovery, prevent legacy unscoped claim/result paths from bypassing session scope, and atomically release outstanding claims on cancellation.
 - [x] Persist the fixed task set approved at session start and advance to the next dependency-ready wave only after every task in the active wave is complete or cancelled.
 - [x] Automatically pause between waves for the selected testing/approval checkpoint mode, record wave/status history, and complete sessions only when their planned tasks are terminal.
+- [x] Add an on-demand MCP task picker that claims the highest-priority eligible ChatGPT task in the current wave using row-level locking; no worker/model/provider is started.
+- [x] Reserve the entire approved task plan from legacy ChatGPT/Lumquo claim tools, including future waves; re-queueing a blocked/review task re-evaluates the plan when dependencies allow.
+- [x] Add an owner-facing execution-session panel with saved execution mode, task progress, current-wave details, checkpoint notes, and explicit start/resume/cancel controls.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
 - [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.
