@@ -1,3 +1,5 @@
+import { createRobloxObbyBlenderScenePlan } from "@/lib/roblox-obby-blender-plan";
+
 export type RobloxScaffoldFile = {
   path: string;
   content: string;
@@ -46,6 +48,16 @@ export function createRobloxProjectScaffold(projectNameInput: string): RobloxPro
     },
   };
 
+  const blenderScenePlan = createRobloxObbyBlenderScenePlan({
+    checkpoints: [
+      [0, 4, 0],
+      [0, 4, 48],
+      [24, 4, 96],
+      [48, 4, 144],
+    ],
+    finishPosition: [48, 4, 192],
+  });
+
   const files: RobloxScaffoldFile[] = [
     {
       path: "default.project.json",
@@ -64,6 +76,16 @@ export function createRobloxProjectScaffold(projectNameInput: string): RobloxPro
         "- Server-owned checkpoint progress and respawn position.",
         "- A simple client HUD updated by a server RemoteEvent.",
         "- Shared configuration for the course layout.",
+        "- A Blender add-on v1 scene plan at `blender/obby-blockout.scene.json`.",
+        "- The Blender plan mirrors the Roblox course blockout with Y-up to Z-up coordinate conversion.",
+        "",
+        "## Blender blockout (manual handoff)",
+        "",
+        "1. Install the Lumquo Scene Builder add-on from `integrations/blender/lumquo_scene_builder.py`.",
+        "2. Open Blender and choose `blender/obby-blockout.scene.json` in the Lumquo sidebar.",
+        "3. Press Validate & Build Scene, inspect the generated collection, then save your .blend file.",
+        "4. This creates a basic blockout only; it does not create detailed art or transfer assets into Roblox Studio.",
+        ""
         "",
         "## Project layout",
         "",
@@ -81,6 +103,10 @@ export function createRobloxProjectScaffold(projectNameInput: string): RobloxPro
         "This is a source scaffold, not a verified playable release. It has not been run or tested in Roblox Studio. No place has been published.",
         "",
       ].join("\n"),
+    },
+    {
+      path: "blender/obby-blockout.scene.json",
+      content: JSON.stringify(blenderScenePlan, null, 2) + "\\n",
     },
     {
       path: "src/shared/GameConfig.lua",
