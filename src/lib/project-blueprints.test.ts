@@ -48,6 +48,25 @@ describe("project blueprints", () => {
     expect(game.some((task) => task.title.toLowerCase().includes("test") && task.assigned_to === "human")).toBe(true);
   });
 
+  it("plans a Blender-to-Roblox asset handoff without pretending the connectors are available", () => {
+    const game = instantiateProjectBlueprint("game_project");
+    const blenderPlan = game.findIndex((task) => task.title === "Create the Blender asset production plan");
+    const blenderAssets = game.findIndex((task) => task.title === "Create and validate Blender assets");
+    const studioAssembly = game.findIndex((task) => task.title === "Integrate assets and assemble the playable scene");
+    const runtimeTests = game.findIndex((task) => task.title === "Create the test plan and resolve defects");
+
+    expect(blenderPlan).toBeGreaterThan(-1);
+    expect(blenderAssets).toBe(blenderPlan + 1);
+    expect(game[blenderPlan]?.specialist_role).toBe("3d_artist");
+    expect(game[blenderPlan]?.assigned_to).toBe("chatgpt");
+    expect(game[blenderAssets]?.assigned_to).toBe("human");
+    expect(game[blenderAssets]?.dependsOn).toEqual([blenderPlan]);
+    expect(game[studioAssembly]?.dependsOn).toContain(blenderAssets);
+    expect(game[studioAssembly]?.description).toContain("Roblox Studio");
+    expect(game[studioAssembly]?.description).toContain("real permission-scoped Studio integration");
+    expect(game[runtimeTests]?.dependsOn).toEqual([studioAssembly]);
+  });
+
   it("does not inject an empty brief or mutate the source template dependencies", () => {
     const blueprintId: ProjectBlueprintId = "general_project";
     const original = getProjectBlueprint(blueprintId).steps[1]!.dependsOn.slice();

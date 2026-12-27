@@ -2,7 +2,7 @@ export type BlueprintAssignee = "chatgpt" | "lumquo" | "human";
 export type BlueprintSpecialistRole =
   | "planner" | "writer" | "researcher" | "designer" | "illustrator"
   | "architect" | "coder" | "audio_producer" | "video_editor"
-  | "integrator" | "qa" | "publisher" | "builder";
+  | "integrator" | "3d_artist" | "qa" | "publisher" | "builder";
 export type BlueprintOutputMode = "text" | "code";
 export type ProjectBlueprintId = "youtube_short" | "game_project" | "website_app" | "general_project";
 
@@ -115,7 +115,7 @@ const BLUEPRINTS: Record<ProjectBlueprintId, ProjectBlueprint> = {
   game_project: {
     id: "game_project",
     label: "Game Development",
-    summary: "Plan a game, create its architecture and code proposals, then prepare engine testing and release.",
+    summary: "Plan a game, create its architecture and code proposals, specify Blender assets, assemble in the target engine, then test and package the release.",
     steps: [
       {
         title: "Write the game design brief",
@@ -163,13 +163,31 @@ const BLUEPRINTS: Record<ProjectBlueprintId, ProjectBlueprint> = {
         dependsOn: [1],
       },
       {
+        title: "Create the Blender asset production plan",
+        description: "Turn the approved art direction into a Blender-ready asset list with dimensions, scale, topology/detail targets, materials, UV needs, rigging/animation requirements and export settings. Group assets into reusable modular pieces and identify which need source .blend files plus engine-ready exports. This is a specification only until a permission-scoped Blender connector is available.",
+        assigned_to: "chatgpt",
+        specialist_role: "3d_artist",
+        priority: 4,
+        output_mode: "text",
+        dependsOn: [4],
+      },
+      {
+        title: "Create and validate Blender assets",
+        description: "Create or revise the specified models, materials, UVs, rigs and animations in Blender; preserve editable .blend source files and produce validated exports for the target engine. Record scale, origin, naming and material conventions. This requires a connected Blender environment; do not claim assets were created or validated without actual files and evidence.",
+        assigned_to: "human",
+        specialist_role: "3d_artist",
+        priority: 3,
+        output_mode: "text",
+        dependsOn: [5],
+      },
+      {
         title: "Integrate assets and assemble the playable scene",
-        description: "Import approved assets, connect scripts and UI, configure the scene and save a runnable project in the target engine. This requires the actual game-engine environment and cannot be marked complete based on generated code alone.",
+        description: "For Roblox, import approved Blender exports into the user's authorized Roblox Studio project, place assets in the correct hierarchy, connect Luau scripts and UI, configure the scene and save a runnable project. This requires a real permission-scoped Studio integration or an explicitly performed manual step; generated code alone is not engine assembly.",
         assigned_to: "human",
         specialist_role: "integrator",
         priority: 3,
         output_mode: "text",
-        dependsOn: [3, 4],
+        dependsOn: [3, 6],
       },
       {
         title: "Create the test plan and resolve defects",
@@ -178,16 +196,16 @@ const BLUEPRINTS: Record<ProjectBlueprintId, ProjectBlueprint> = {
         specialist_role: "qa",
         priority: 5,
         output_mode: "text",
-        dependsOn: [5],
+        dependsOn: [7],
       },
       {
         title: "Prepare the release package",
-        description: "Prepare release notes, screenshots checklist, configuration checklist, privacy/safety review and platform publishing steps. Publishing requires explicit owner approval.",
+        description: "Prepare editable source files, engine-ready assets, release notes, screenshots checklist, configuration checklist, privacy/safety review and platform publishing steps. Publishing requires explicit owner approval.",
         assigned_to: "human",
         specialist_role: "publisher",
         priority: 2,
         output_mode: "text",
-        dependsOn: [6],
+        dependsOn: [8],
       },
     ],
   },
