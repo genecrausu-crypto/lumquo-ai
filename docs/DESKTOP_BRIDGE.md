@@ -48,7 +48,7 @@ Migration `20261227120000_create_desktop_bridge_pairing.sql` adds:
 - `desktop_bridge_devices`: project-bound device identities, hashed credentials, finite expiry, scopes, and revocation state.
 - `desktop_bridge_device_events`: append-only audit events for pairing, authentication, transfer, and denied access.
 
-All three tables have RLS enabled and no direct grants to `anon` or `authenticated`. Only trusted server code using `service_role` can access them; the event table grants insert/select but not update/delete. The workspace migration test script checks these grants and the append-only privilege boundary.
+All three tables have RLS enabled and no direct grants to `anon` or `authenticated`. Only trusted server code using `service_role` can access them; the event table grants insert/select but not update/delete. The workspace migration test script checks these grants and the append-only privilege boundary. Server-only credential helpers now generate 256-bit URL-safe secrets, hash them with SHA-256, compare hashes with a constant-time comparison, and validate the narrow scope allowlist. Unit tests cover uniqueness, malformed credentials, digest length, verification, and invalid/duplicate scopes.
 
 ## Remaining implementation gates
 
