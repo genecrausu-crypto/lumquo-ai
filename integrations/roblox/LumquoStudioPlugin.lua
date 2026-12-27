@@ -218,7 +218,7 @@ local function validateScript(item: any)
 end
 
 local function sanitizeLogMessage(message: string): string
-  local cleaned = string.gsub(message, "[%z\\1-\\8\\11\\12\\14-\\31]", " ")
+  local cleaned = string.gsub(message, "%c", " ")
   cleaned = string.gsub(cleaned, "[Bb]earer%s+[%w_%-%.]+", "Bearer [REDACTED]")
   cleaned = string.gsub(cleaned, "([Tt][Oo][Kk][Ee][Nn]%s*[:=]%s*)[^%s,;]+", "%1[REDACTED]")
   cleaned = string.gsub(cleaned, "([Ss][Ee][Cc][Rr][Ee][Tt]%s*[:=]%s*)[^%s,;]+", "%1[REDACTED]")
