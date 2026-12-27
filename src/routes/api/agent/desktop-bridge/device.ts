@@ -81,7 +81,7 @@ export const Route = createFileRoute("/api/agent/desktop-bridge/device")({
         if (auditError) return Response.json({ error: "Scene plan access could not be recorded safely." }, { status: 503 });
         return Response.json({
           project_id: auth.device.project_id,
-          scene_plans: artifacts.map((item) => ({ ...item, download_url: item.storage_path ? urls.get(item.storage_path) ?? null : null })),
+          scene_plans: artifacts.map((item) => ({ id: item.id, name: item.name, media_type: item.media_type, version: item.version, checksum: item.checksum, created_at: item.created_at, download_url: item.storage_path ? urls.get(item.storage_path) ?? null : null })),
         }, { headers: { "Cache-Control": "no-store" } });
       }
 

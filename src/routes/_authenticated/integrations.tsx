@@ -94,7 +94,7 @@ const connectors: Connector[] = [
     status: "In development",
     icon: Box,
     accent: "text-orange-400",
-    detail: "A Blender add-on now imports reviewed scene plans and exports selected Lumquo primitives back as validated JSON. Live pairing and automatic transfer are not connected yet.",
+    detail: "Pair a desktop companion to an active project, synchronize validated scene plans, and manage device permissions. Direct in-Blender sync remains in development.",
   },
   {
     id: "roblox",
@@ -183,6 +183,73 @@ type YouTubeChannel = {
     videos: string;
   };
 };
+
+
+function DesktopBridgePanel() {
+ const [projects,setProjects]=useState<Array<{id:string;title:string}>>([]);
+ const [projectId,setProjectId]=useState("");
+ const [label,setLabel]=useState("My Blender computer");
+ const [scopes,setScopes]=useState(["scene:read","scene:write"]);
+ const [challenge,setChallenge]=useState("");
+ const [credential,setCredential]=useState("");
+ const [devices,setDevices]=useState<Array<{id:string;label:string;status:string;scopes:string[];expires_at:string}>>([]);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ async function api(body:Record<string,unknown>) {
+  const {data}=await supabase.auth.getSession(), token=data.session?.access_token;
+  if(!token) throw new Error("Please sign in again.");
+  const response=await fetch("/api/agent/desktop-bridge",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});
+  const result=await response.json() as Record<string,unknown>;
+  if(!response.ok) throw new Error(typeof result.error==="string"?result.error:"Desktop bridge request failed.");
+  return result;
+ }
+ async function refresh(id=projectId) {
+  if(!id)return;
+  const result=await api({action:"list_devices",project_id:id});
+  setDevices(Array.isArray(result.devices)?result.devices as typeof devices:[]);
+ }
+ useEffect(()=>{
+  let cancelled=false;
+  void (async()=>{
+   const {data}=await supabase.auth.getSession(),token=data.session?.access_token;
+   if(!token)throw new Error("Please sign in again.");
+   const response=await fetch("/api/agent/workspace",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   const result=await response.json() as {projects?:Array<{id:string;title:string;status:string}>;error?:string};
+   if(!response.ok)throw new Error(result.error??"Could not load projects.");
+   const active=(result.projects??[]).filter(p=>p.status==="active");
+   if(!cancelled){setProjects(active);setProjectId(active[0]?.id??"");}
+  })().catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Could not load projects.");});
+  return ()=>{cancelled=true;};
+ },[]);
+ useEffect(()=>{setChallenge("");setCredential("");if(projectId)void refresh(projectId).catch(e=>setError(e instanceof Error?e.message:"Could not load devices."));},[projectId]);
+ async function createChallenge(){
+  setBusy(true);setError("");setNotice("");setCredential("");
+  try{const result=await api({action:"create_challenge",project_id:projectId,device_label:label.trim(),scopes});if(typeof result.challenge!=="string")throw new Error("No pairing challenge returned.");setChallenge(result.challenge);setNotice("Review project and permissions before approving.");}
+  catch(e){setError(e instanceof Error?e.message:"Pairing request failed.");}finally{setBusy(false);}
+ }
+ async function approve(){
+  if(!challenge||!window.confirm("Approve this desktop device and issue its one-time credential?"))return;
+  setBusy(true);setError("");setNotice("");
+  try{const result=await api({action:"approve_pairing",challenge,scopes,confirmed:true});if(typeof result.credential!=="string")throw new Error("No device credential returned.");setCredential(result.credential);setChallenge("");setNotice("Paired. Copy the credential into the companion's hidden prompt.");await refresh();}
+  catch(e){setError(e instanceof Error?e.message:"Pairing approval failed.");}finally{setBusy(false);}
+ }
+ async function revoke(id:string){
+  if(!window.confirm("Revoke this device? Its next request will be rejected."))return;
+  setBusy(true);setError("");
+  try{await api({action:"revoke_device",device_id:id,confirmed:true});await refresh();setNotice("Device revoked.");}
+  catch(e){setError(e instanceof Error?e.message:"Revocation failed.");}finally{setBusy(false);}
+ }
+ return <div className="mt-4 space-y-3 rounded-xl border border-border bg-background/70 p-3">
+  <div><p className="text-xs font-semibold">Desktop device pairing</p><p className="mt-1 text-[11px] text-muted-foreground">Pair one device to one active project. Credentials are shown once and should be stored in your OS credential manager.</p></div>
+  <label className="block space-y-1 text-xs"><span>Project</span><select value={projectId} onChange={e=>setProjectId(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2">{projects.length?projects.map(p=><option key={p.id} value={p.id}>{p.title}</option>):<option value="">No active projects</option>}</select></label>
+  <label className="block space-y-1 text-xs"><span>Device label</span><Input value={label} onChange={e=>setLabel(e.target.value)} maxLength={80}/></label>
+  <div className="space-y-2 text-xs"><p className="font-medium">Permissions</p>{([["scene:read","Read scene plans"],["scene:write","Upload scene plans"]] as const).map(([scope,title])=><label key={scope} className="flex items-center gap-2 text-muted-foreground"><input type="checkbox" checked={scopes.includes(scope)} onChange={e=>{setScopes(v=>e.target.checked?[...v,scope]:v.filter(x=>x!==scope));setChallenge("");setCredential("");}}/>{title}</label>)}</div>
+  <button type="button" disabled={busy||!projectId||!label.trim()||!scopes.length} onClick={()=>void createChallenge()} className="w-full rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy?"Working…":"Create pairing request"}</button>
+  {challenge&&<div className="space-y-2 rounded-lg border p-3"><p className="text-xs font-semibold">Pairing challenge · expires in 10 minutes</p><code className="block break-all bg-muted p-2 text-[10px]">{challenge}</code><button type="button" disabled={busy} onClick={()=>void approve()} className="w-full rounded-lg border border-primary/40 px-3 py-2 text-xs font-semibold text-primary">Approve and issue credential</button></div>}
+  {credential&&<div className="space-y-2 rounded-lg border border-amber-500/30 p-3"><p className="text-xs font-semibold">One-time device credential</p><code className="block break-all bg-muted p-2 text-[10px]">{credential}</code><button type="button" onClick={()=>void navigator.clipboard.writeText(credential).then(()=>setNotice("Copied. Paste into the companion now.")).catch(()=>setError("Clipboard blocked; copy manually."))} className="w-full rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">Copy credential</button><p className="text-[11px] text-muted-foreground">Do not share this credential. It cannot be retrieved again.</p></div>}
+  <div className="space-y-2 border-t border-border pt-3"><div className="flex justify-between"><p className="text-xs font-semibold">Paired devices</p><button type="button" disabled={busy||!projectId} onClick={()=>void refresh().catch(e=>setError(e instanceof Error?e.message:"Refresh failed."))} className="text-[11px] text-primary">Refresh</button></div>{devices.length?devices.map(d=><div key={d.id} className="flex items-center justify-between gap-2 rounded-lg border p-2"><div className="min-w-0"><p className="truncate text-xs font-medium">{d.label}</p><p className="text-[10px] text-muted-foreground">{d.status} · {d.scopes.join(", ")}</p><p className="text-[10px] text-muted-foreground">Expires {new Date(d.expires_at).toLocaleDateString()}</p></div>{d.status==="active"&&<button type="button" disabled={busy} onClick={()=>void revoke(d.id)} className="rounded border border-destructive/30 px-2 py-1 text-[10px] text-destructive">Revoke</button>}</div>):<p className="text-[11px] text-muted-foreground">No paired devices for this project.</p>}</div>
+  {notice&&<p role="status" className="text-[11px] text-emerald-600">{notice}</p>}{error&&<p role="alert" className="text-[11px] text-destructive">{error}</p>}
+ </div>;
+}
 
 function IntegrationsPage() {
   const [category, setCategory] = useState<Category>("All");
@@ -476,7 +543,7 @@ function IntegrationsPage() {
                         Open workspace
                       </Link>
                     </div>
-                  ) : item.id === "youtube" ? (
+                  ) : item.id === "blender" ? (\n                    <DesktopBridgePanel />\n                  ) : item.id === "youtube" ? (
                     <div className="mt-3 space-y-2">
                       {youtubeConnection ? (
                         <div className="flex flex-wrap items-center justify-between gap-2">
