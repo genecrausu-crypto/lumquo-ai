@@ -28,9 +28,16 @@ AS $$
     AND user_id = (select auth.uid())
     AND assigned_to = 'chatgpt'
     AND execution_session_id IS NULL
+    AND EXISTS (
+      SELECT 1
+      FROM public.agent_projects AS project
+      WHERE project.id = public.agent_tasks.project_id
+        AND project.user_id = public.agent_tasks.user_id
+        AND project.status = 'active'
+    )
     AND (
       status = 'queued'
-      OR (status = 'claimed' AND lease_owner = 'chatgpt' AND lease_expires_at < now())
+      OR (status = 'claimed' AND lease_expires_at < now())
     )
     AND NOT EXISTS (
       SELECT 1
@@ -73,6 +80,13 @@ AS $$
     AND user_id = (select auth.uid())
     AND assigned_to = 'lumquo'
     AND execution_session_id IS NULL
+    AND EXISTS (
+      SELECT 1
+      FROM public.agent_projects AS project
+      WHERE project.id = public.agent_tasks.project_id
+        AND project.user_id = public.agent_tasks.user_id
+        AND project.status = 'active'
+    )
     AND (
       status = 'queued'
       OR (status = 'claimed' AND lease_owner = 'lumquo' AND lease_expires_at < now())
