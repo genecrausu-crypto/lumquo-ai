@@ -1781,6 +1781,11 @@ function SharedWorkspace() {
                                   <p className="mt-0.5 text-[10px] capitalize text-muted-foreground">
                                     {artifact.kind} · {artifact.created_by} · {new Date(artifact.created_at).toLocaleString()}
                                   </p>
+                                  {artifact.metadata?.["asset_type"] === "roblox_playtest_review" && (
+                                    <p className="mt-1 text-[10px] text-muted-foreground">
+                                      Studio triage · {typeof artifact.metadata["error_count"] === "number" ? artifact.metadata["error_count"] : 0} errors · {typeof artifact.metadata["warning_count"] === "number" ? artifact.metadata["warning_count"] : 0} warnings · human review required
+                                    </p>
+                                  )}
                                 </div>
                                 {artifact.signed_url && artifact.kind === "image" ? (
                                   <a href={artifact.signed_url} target="_blank" rel="noreferrer"
