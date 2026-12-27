@@ -19,6 +19,7 @@ const desktopBridgeApprovalMigrationPath = "supabase/migrations/20261227130000_d
 const desktopBridgeChallengeApiMigrationPath = "supabase/migrations/20261227140000_desktop_bridge_challenge_api.sql";
 const desktopBridgeDeviceAuthMigrationPath = "supabase/migrations/20261227150000_authenticate_desktop_bridge_devices.sql";
 const executionSessionsMigrationPath = "supabase/migrations/20261227160000_agent_execution_sessions.sql";
+const executionTaskLeasesMigrationPath = "supabase/migrations/20261228120000_agent_execution_task_leases.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -56,6 +57,7 @@ try {
   await sql.file(desktopBridgeChallengeApiMigrationPath);
   await sql.file(desktopBridgeDeviceAuthMigrationPath);
   await sql.file(executionSessionsMigrationPath);
+  await sql.file(executionTaskLeasesMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
