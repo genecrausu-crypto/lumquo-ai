@@ -116,7 +116,7 @@ export function reconcileProjectTaskResult(
   let totalContentBytes = 0;
 
   if (output && input.outputMode === "text") {
-    if (output.mode === "code" || Object.prototype.hasOwnProperty.call(output, "files")) {
+    if (output["mode"] === "code" || Object.prototype.hasOwnProperty.call(output, "files")) {
       issues.push({
         code: "text_contains_code_files",
         message: "A text task cannot submit a code mode or project-file bundle.",
@@ -125,20 +125,20 @@ export function reconcileProjectTaskResult(
   }
 
   if (output && input.outputMode === "code") {
-    if (output.mode !== "code") {
+    if (output["mode"] !== "code") {
       issues.push({
         code: "mode_mismatch",
-        message: "A code task must submit output.mode = \"code\".",
+        message: "A code task must submit output["mode"] = \"code\".",
       });
     }
 
-    if (!Array.isArray(output.files)) {
+    if (!Array.isArray(output["files"])) {
       issues.push({
         code: "files_required",
         message: "A code task must submit a files array.",
       });
     } else {
-      if (output.files.length < 1 || output.files.length > MAX_FILES) {
+      if (output["files"].length < 1 || output["files"].length > MAX_FILES) {
         issues.push({
           code: "file_count_invalid",
           message: "A code proposal must contain between 1 and 20 files.",
@@ -155,14 +155,14 @@ export function reconcileProjectTaskResult(
       const currentByExact = new Map<string, ProjectTaskResultCurrentFile>();
       const currentByFolded = new Map<string, ProjectTaskResultCurrentFile>();
       for (const file of input.currentFiles) {
-        currentByExact.set(file.path, file);
-        currentByFolded.set(file.path.toLowerCase(), file);
+        currentByExact.set(file["path"], file);
+        currentByFolded.set(file["path"].toLowerCase(), file);
       }
 
       const proposedPaths = new Set<string>();
-      for (const value of output.files.slice(0, MAX_FILES)) {
+      for (const value of output["files"].slice(0, MAX_FILES)) {
         const file = objectValue(value);
-        if (!file || typeof file.path !== "string" || typeof file.content !== "string") {
+        if (!file || typeof file["path"] !== "string" || typeof file["content"] !== "string") {
           issues.push({
             code: "file_invalid",
             message: "Each proposed file must contain a string path and string content.",
@@ -170,7 +170,7 @@ export function reconcileProjectTaskResult(
           continue;
         }
 
-        const path = file.path;
+        const path = file["path"];
         if (!safeProjectPath(path)) {
           issues.push({
             code: "path_invalid",
@@ -191,7 +191,7 @@ export function reconcileProjectTaskResult(
         }
         proposedPaths.add(foldedPath);
 
-        const contentBytes = utf8Size(file.content);
+        const contentBytes = utf8Size(file["content"]);
         totalContentBytes += contentBytes;
         if (contentBytes > MAX_FILE_BYTES) {
           issues.push({
