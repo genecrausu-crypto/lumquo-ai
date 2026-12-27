@@ -422,6 +422,7 @@ function SharedWorkspace() {
     [events, projectHistory, selectedProjectId],
   );
   const completedTasks = projectTasks.filter((task) => task.status === "completed").length;
+  const projectHasUnfinishedTasks = projectTasks.some((task) => task.status !== "completed" && task.status !== "cancelled");
   const activeTasks = projectTasks.filter((task) => task.status === "claimed" || task.status === "in_progress").length;
   const waitingTasks = projectTasks.filter((task) => task.status === "queued" || task.status === "blocked").length;
   const projectProgress = projectTasks.length > 0 ? Math.round((completedTasks / projectTasks.length) * 100) : 0;
@@ -525,7 +526,7 @@ function SharedWorkspace() {
   }
 
   async function startExecutionSession() {
-    if (!selectedProject || selectedProject.status !== "active" || busy || !executionSessionsReady) return;
+    if (!selectedProject || selectedProject.status !== "active" || busy || !executionSessionsReady || !projectHasUnfinishedTasks) return;
     if (executionPlan.hasCycle || executionPlan.invalid.length > 0) {
       setError("Resolve the dependency cycle or invalid task links before starting an execution session.");
       return;
@@ -2143,7 +2144,7 @@ function SharedWorkspace() {
                                 Cancel session
                               </button>
                             )}
-                            {["completed", "cancelled", "failed"].includes(currentExecutionSession.status) && projectTasks.length > 0 && (
+                            {["completed", "cancelled", "failed"].includes(currentExecutionSession.status) && projectHasUnfinishedTasks && (
                               <button type="button" onClick={() => void startExecutionSession()} disabled={busy || selectedProject?.status === "archived"}
                                 className="rounded-lg border border-border bg-background px-3 py-1.5 text-[10px] font-semibold hover:bg-accent disabled:opacity-50">
                                 Start a new session
@@ -2154,7 +2155,7 @@ function SharedWorkspace() {
                       ) : (
                         <>
                           <p className="mt-1 text-[10px] text-muted-foreground">The dependency planner is a preview until you explicitly start a session. No worker or provider is invoked.</p>
-                          <button type="button" onClick={() => void startExecutionSession()} disabled={busy || selectedProject?.status === "archived" || projectTasks.length === 0 || !executionSessionsReady}
+                          <button type="button" onClick={() => void startExecutionSession()} disabled={busy || selectedProject?.status === "archived" || !projectHasUnfinishedTasks || !executionSessionsReady}
                             className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-[10px] font-semibold text-primary-foreground disabled:opacity-50">
                             Start execution session
                           </button>

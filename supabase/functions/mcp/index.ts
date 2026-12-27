@@ -628,6 +628,8 @@ Deno.serve(
             }));
             if (safeTasks.length === 0)
               throw new Error("Add at least one task to the project before starting an execution session.");
+            if (!safeTasks.some((task) => task.status !== "completed" && task.status !== "cancelled"))
+              throw new Error("All project tasks are already complete or cancelled. Add new work before starting another session.");
             const preview = buildProjectOrchestrationPreview({
               mode: metadata.execution_mode, checkpoint,
               tasks: safeTasks, dependencies: dependencyResult.data ?? [],

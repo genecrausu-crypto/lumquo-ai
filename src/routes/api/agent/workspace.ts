@@ -406,6 +406,8 @@ export const Route = createFileRoute("/api/agent/workspace")({
           }));
           if (safeTasks.length === 0)
             return Response.json({ error: "Add at least one task to the project before starting an execution session." }, { status: 409 });
+          if (!safeTasks.some((task) => task.status !== "completed" && task.status !== "cancelled"))
+            return Response.json({ error: "All project tasks are already complete or cancelled. Add new work before starting another session." }, { status: 409 });
 
           const metadata = project.metadata && typeof project.metadata === "object" && !Array.isArray(project.metadata)
             ? project.metadata as Record<string, unknown> : {};
