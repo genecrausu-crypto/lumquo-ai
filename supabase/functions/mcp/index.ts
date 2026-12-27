@@ -5,6 +5,7 @@ import { pipeline } from "npm:@supabase/middleware@1";
 import { withOAuthProtectedResource, withSupabase } from "npm:@supabase/server@^1.6.0";
 import { z } from "npm:zod@^4.3.6";
 import { buildProjectOrchestrationPreview } from "../../../src/lib/project-orchestrator.ts";
+import { buildProjectTaskWorkPacket } from "../../../src/lib/project-task-work-packet.ts";
 
 function jsonResult(value: unknown) {
   return {
@@ -722,6 +723,85 @@ Deno.serve(
                 ? "The highest-priority eligible task is now reserved for ChatGPT. No worker or provider was invoked."
                 : "No ChatGPT task is currently claimable in this session's active wave.",
             });
+          },
+        );
+
+        server.registerTool(
+          "lumquo_get_session_task_work_packet",
+          {
+            title: "Get the project context for a claimed session task",
+            description: "Return a bounded read-only work packet for a task already claimed by ChatGPT in the specified running execution session. Includes the project brief, approved requirements and decisions, dependency state, artifact names and current source-file manifest. Requires a valid unexpired lease. Does not expose storage paths, signed URLs or raw artifact metadata, and does not invoke workers or providers.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              task_id: z.string().uuid(),
+            }),
+            annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, task_id }) => {
+            const { data: session, error: sessionError } = await supabase.from("agent_execution_sessions")
+              .select("id,project_id,status,current_wave")
+              .eq("id", session_id).eq("status", "running").maybeSingle();
+            if (sessionError || !session || !Array.isArray(session.current_wave) || !session.current_wave.includes(task_id))
+              throw new Error("The task is not in this running session's current wave.");
+
+            const now = new Date().toISOString();
+            const [projectResult, taskResult] = await Promise.all([
+              supabase.from("agent_projects")
+                .select("id,title,description,status,metadata")
+                .eq("id", session.project_id).eq("status", "active").maybeSingle(),
+              supabase.from("agent_tasks")
+                .select("id,project_id,title,description,status,assigned_to,priority,input,lease_owner,lease_expires_at,execution_session_id")
+                .eq("id", task_id).eq("project_id", session.project_id)
+                .eq("execution_session_id", session.id).eq("status", "claimed")
+                .eq("lease_owner", "chatgpt").gt("lease_expires_at", now).maybeSingle(),
+            ]);
+            const project = projectResult.data;
+            const task = taskResult.data;
+            if (projectResult.error || !project || taskResult.error || !task)
+              throw new Error("A valid active project and unexpired ChatGPT task lease are required.");
+
+            const [requirementsResult, decisionsResult, prerequisitesResult, downstreamResult, artifactsResult, filesResult] = await Promise.all([
+              supabase.from("agent_project_requirements")
+                .select("title,description,category,priority,status,acceptance_criteria")
+                .eq("project_id", project.id).in("status", ["accepted", "in_progress", "proposed"])
+                .order("priority", { ascending: true }).limit(30),
+              supabase.from("agent_project_decisions")
+                .select("title,decision,rationale,alternatives,created_at")
+                .eq("project_id", project.id).order("created_at", { ascending: false }).limit(20),
+              supabase.from("agent_task_dependencies")
+                .select("task_id,depends_on_task_id").eq("task_id", task.id).limit(30),
+              supabase.from("agent_task_dependencies")
+                .select("task_id,depends_on_task_id").eq("depends_on_task_id", task.id).limit(30),
+              supabase.from("agent_artifacts")
+                .select("name,kind,media_type,version,checksum,created_by,created_at")
+                .eq("project_id", project.id).order("created_at", { ascending: false }).limit(30),
+              supabase.from("agent_project_files")
+                .select("path,version,created_at").eq("project_id", project.id)
+                .eq("is_current", true).order("path", { ascending: true }).limit(50),
+            ]);
+            const results = [requirementsResult, decisionsResult, prerequisitesResult, downstreamResult, artifactsResult, filesResult];
+            if (results.some((result) => result.error))
+              throw new Error("Project context could not be loaded for this task.");
+
+            const prerequisiteIds = (prerequisitesResult.data ?? []).map((link) => link.depends_on_task_id);
+            const downstreamIds = (downstreamResult.data ?? []).map((link) => link.task_id);
+            const relatedIds = [...new Set([...prerequisiteIds, ...downstreamIds])];
+            const relatedResult = relatedIds.length
+              ? await supabase.from("agent_tasks").select("id,title,status").in("id", relatedIds)
+              : { data: [], error: null };
+            if (relatedResult.error) throw new Error("Task dependency context could not be loaded.");
+
+            return jsonResult(buildProjectTaskWorkPacket({
+              project,
+              task,
+              requirements: requirementsResult.data ?? [],
+              decisions: decisionsResult.data ?? [],
+              prerequisites: prerequisitesResult.data ?? [],
+              downstream: downstreamResult.data ?? [],
+              relatedTasks: relatedResult.data ?? [],
+              artifacts: artifactsResult.data ?? [],
+              currentFiles: filesResult.data ?? [],
+            }));
           },
         );
 
