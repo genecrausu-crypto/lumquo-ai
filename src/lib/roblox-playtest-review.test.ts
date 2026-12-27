@@ -67,7 +67,7 @@ describe("Roblox playtest review", () => {
   });
 
   it("creates a review-only repair packet with exact immutable source references", () => {
-    const report = createRobloxPlaytestReview([{ level: "error", message: "attempt to index nil\\nScript 'ServerScriptService.Obby', Line 2" }], [{ id: "file-9", path: "src/server/Obby.server.lua", content: "first\\nsecond", version: 9 }]);
+    const report = createRobloxPlaytestReview([{ level: "error", message: "attempt to index nil\nScript 'ServerScriptService.Obby', Line 2" }], [{ id: "file-9", path: "src/server/Obby.server.lua", content: "first\nsecond", version: 9 }]);
     const packet = createRobloxRepairReviewPacket(report, "log-artifact-1");
     expect(packet.status).toBe("awaiting_owner_review");
     expect(packet.source_log_artifact_id).toBe("log-artifact-1");
@@ -85,6 +85,7 @@ describe("Roblox playtest review", () => {
     expect(packet.linked_diagnostic_count).toBe(0);
     expect(packet.proposals).toEqual([]);
   });
+
   it("bounds reports to the Studio capture limit", () => {
     const report = createRobloxPlaytestReview(
       Array.from({ length: 90 }, () => ({ level: "warning" as const, message: "warning" })),
