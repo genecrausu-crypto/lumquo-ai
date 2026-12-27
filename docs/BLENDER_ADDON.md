@@ -15,12 +15,11 @@ This is an installable Blender add-on for a **reviewed scene-plan handoff**. Wit
 2. Press **Validate & Build Scene**.
 3. Inspect the generated collection and save the .blend file yourself.
 
-## Return selected objects to Lumquo
+## Manual JSON fallback
 
 1. Select only objects created by Lumquo Scene Builder. Other Blender objects are deliberately rejected.
 2. Choose an output path ending in `.json` under **Export plan**.
-3. Press **Export Selected to Lumquo**.
-4. Upload the resulting JSON into the matching Lumquo project as a project artifact. The JSON is a structured scene plan, not a .blend file or a custom mesh export.
+3. Press **Export Selected to Lumquo** to save a JSON scene plan. This is a fallback handoff if the companion is not running; the live **Send Selected to Lumquo** action is described below.
 
 The export preserves the allowlisted primitive type, object names, world transforms (including parent transforms), and first material's base color, metallic and roughness values. Mirrored or zero world scales are rejected. Export is bounded to 100 objects and 256 KB, validated against schema version 1, and uses exclusive file creation so it cannot overwrite an existing file. It does not execute scripts or shell commands. Live scene-plan transfers use only the localhost companion API.
 
@@ -44,4 +43,4 @@ Limits: 100 objects, 256 KB, unique safe names, finite bounded transforms, posit
 
 Lumquo can prepare structured scene plans; the add-on can build simple Blender mesh blockouts, pull plans from the paired project, and push selected Lumquo primitives back as validated JSON artifacts. This is a live two-way scene-plan connection, not a general-purpose Blender automation interface.
 
-Not implemented: custom topology, modifiers, UVs, rigging, animation, rendering, .blend/.fbx/.glb transfer, Roblox Studio import, automatic background sync, or end-to-end tests against a deployed non-production environment. Do not describe Blender as fully integrated until an authenticated bridge and real Blender runtime tests exist.
+Not implemented: custom topology, modifiers, UVs, rigging, animation, rendering, .blend/.fbx/.glb transfer, Roblox Studio import, automatic background sync, or end-to-end tests against a deployed non-production environment. The scene-plan bridge is implemented in code but still needs a real Blender runtime and non-production end-to-end verification.
