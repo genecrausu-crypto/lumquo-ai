@@ -1334,7 +1334,7 @@ const createdProjectEvents = await tx`
       [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id, leaseSessionId, progressionSessionId, nextTaskSessionId]],
     );
     if (history.map((event) => event.event_type).join(",") !==
-        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled,started,paused_for_testing,resumed_after_testing,completed",started,cancelled)
+        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled,started,paused_for_testing,resumed_after_testing,completed,started,cancelled")
       throw new Error("Execution session state changes were not written to the append-only audit trail.");
 
     const writePrivileges = await tx.unsafe(
