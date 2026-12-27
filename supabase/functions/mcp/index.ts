@@ -4,6 +4,7 @@ import { createMcpHandler, McpServer } from "npm:@modelcontextprotocol/server@^2
 import { pipeline } from "npm:@supabase/middleware@1";
 import { withOAuthProtectedResource, withSupabase } from "npm:@supabase/server@^1.6.0";
 import { z } from "npm:zod@^4.3.6";
+import { buildProjectOrchestrationPreview } from "../../../src/lib/project-orchestrator.ts";
 
 function jsonResult(value: unknown) {
   return {
@@ -524,6 +525,46 @@ Deno.serve(
             return jsonResult({ dependency: { task_id, depends_on_task_id }, message: "Dependency saved." });
           },
         );
+
+        registerReadTool(server, "lumquo_get_execution_plan", {
+          title: "Preview the next project execution wave",
+          description: "Read the saved execution mode, task statuses and dependencies for one project. Returns the next eligible task wave and which tasks are explicitly assigned to ChatGPT. This is a read-only preview: it never claims a task, invokes a model, starts a worker or writes data. Pass checkpoint=milestone when checking a major milestone gate.",
+          inputSchema: z.object({
+            project_id: z.string().uuid(),
+            checkpoint: z.enum(["routine", "milestone"]).default("routine"),
+          }),
+          annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        }, async ({ project_id, checkpoint }) => {
+          const { data: project, error: projectError } = await supabase.from("agent_projects")
+            .select("id,title,status,metadata").eq("id", project_id).maybeSingle();
+          if (projectError || !project) throw new Error("That project was not found in the connected account.");
+          if (project.status !== "active") throw new Error("Archived projects are read-only and cannot be orchestrated.");
+          const [taskResult, dependencyResult] = await Promise.all([
+            supabase.from("agent_tasks")
+              .select("id,title,status,assigned_to,priority")
+              .eq("project_id", project_id)
+              .order("priority", { ascending: false }).order("created_at", { ascending: true }).limit(100),
+            supabase.from("agent_task_dependencies")
+              .select("task_id,depends_on_task_id")
+              .eq("project_id", project_id).limit(200),
+          ]);
+          if (taskResult.error || dependencyResult.error)
+            throw new Error("The project task graph could not be loaded.");
+          const metadata = project.metadata && typeof project.metadata === "object" && !Array.isArray(project.metadata)
+            ? project.metadata as Record<string, unknown>
+            : {};
+          const preview = buildProjectOrchestrationPreview({
+            mode: metadata.execution_mode,
+            checkpoint,
+            tasks: taskResult.data ?? [],
+            dependencies: dependencyResult.data ?? [],
+          });
+          return {
+            project: { id: project.id, title: project.title, status: project.status },
+            ...preview,
+            message: "Read-only execution preview. Claim a listed ChatGPT task separately only when the user has asked you to perform that work. Lumquo's paid worker remains disabled.",
+          };
+        });
 
         server.registerTool(
           "lumquo_claim_task",

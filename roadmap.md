@@ -114,6 +114,7 @@
 - [x] Add a deterministic execution checkpoint policy for autonomous, user-testing and owner-approval modes; paid, destructive, external, publishing and sensitive actions always require separate approval.
 - [x] Connect the saved execution mode to a workspace policy preview that explains routine, milestone and paid-action behavior without starting workers.
 - [x] Use directed-cycle detection for dependency plans so a queued chain waiting on an active prerequisite is not falsely labelled as a cycle.
+- [x] Expose a read-only project execution preview through the authenticated MCP server, combining the saved execution mode, dependency waves and ChatGPT-only claim candidates without starting workers.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.
 - [ ] Complete YouTube Shorts workflow: reliable research/source attribution, consistent image generation, voiceover, automatic captions, fully assembled edit, thumbnail and upload-ready package.
 - [ ] Complete game workflow: real project file management, engine integration, execution, multiplayer testing and release packaging.
