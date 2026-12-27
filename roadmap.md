@@ -243,3 +243,15 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 - [x] Include the selected tool IDs, permitted operations and blocked-tool reasons in each ChatGPT session invocation; planning never dispatches an adapter.
 - [x] Rename the execution limit to tasks_per_invocation so it cannot be confused with a session-wide concurrency guarantee.
 - [x] Add tests for output-mode compatibility, authentication, paused sessions, allowance-bound generation, unconnected adapters, owner-initiated desktop bridges and paid-worker blocking.
+
+
+## Session task-result reconciliation
+
+- [x] Add a pure structural preflight for text and code task results with bounded JSON size and summary validation.
+- [x] Check code-result mode, 1–20 file count, safe project-relative paths, case-insensitive duplicate names and UTF-8 content size before submission.
+- [x] Compare code proposals with the current project-file manifest and report new files versus new immutable revisions without exposing source content.
+- [x] Block case-only collisions with existing project files and incomplete current-file manifests.
+- [x] Add a read-only MCP reconciliation tool that requires a running session and current ChatGPT task lease.
+- [x] Run the same preflight inside the session-result submission tool; do not call the database RPC when structural issues are found.
+- [x] Keep PostgreSQL RPC validation authoritative and preserve the owner-review gate; the preflight never submits, accepts or writes project files.
+- [x] Add tests for safe paths, traversal, reserved folders, duplicate names, case collisions, output mode, file count, UTF-8 size, manifest completeness, summaries and bounded JSON.

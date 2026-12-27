@@ -48,8 +48,8 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "Project task orchestrator",
     category: "collaboration",
     status: "limited",
-    summary: "Create project templates, task dependencies, progress views, persistent memory, artifact references, persisted execution sessions, one-call ChatGPT task invocations, and a permission-aware tool plan that selects only authenticated, free, session-scoped operations.",
-    boundary: "The tool plan is descriptive and does not dispatch adapters. Paid, metered, disconnected, owner-initiated, external and destructive tools remain blocked; ChatGPT task work still requires an active MCP invocation.",
+    summary: "Create project templates, task dependencies, progress views, persistent memory, artifact references, persisted execution sessions, one-call ChatGPT task invocations, permission-aware tool planning and pre-submission task-result reconciliation against the current file manifest.",
+    boundary: "Tool planning and result reconciliation are descriptive/preflight only; neither dispatches adapters nor writes files. PostgreSQL revalidates the lease and contract at submission, and owner acceptance is still required to write code proposals. Paid, metered, disconnected, owner-initiated, external and destructive tools remain blocked.",
   },
   {
     id: "project_blueprints",

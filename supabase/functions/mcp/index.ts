@@ -8,11 +8,70 @@ import { buildProjectOrchestrationPreview } from "../../../src/lib/project-orche
 import { buildProjectTaskWorkPacket } from "../../../src/lib/project-task-work-packet.ts";
 import { buildProjectTaskFileRead, isSafeProjectFileReadPath } from "../../../src/lib/project-task-file-read.ts";
 import { buildSessionTaskInvocation } from "../../../src/lib/project-task-invocation.ts";
+import { reconcileProjectTaskResult } from "../../../src/lib/project-task-result-reconciliation.ts";
 
 function jsonResult(value: unknown) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(value) }],
     structuredContent: value,
+  };
+}
+
+
+async function loadSessionTaskResultContext(
+  supabase: any,
+  sessionId: string,
+  taskId: string,
+) {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) {
+    throw new Error("The connected Lumquo account could not be verified.");
+  }
+
+  const { data: session, error: sessionError } = await supabase
+    .from("agent_execution_sessions")
+    .select("id,project_id,status")
+    .eq("id", sessionId)
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
+  if (sessionError || !session || session.status !== "running") {
+    throw new Error("The execution session is not available for result reconciliation.");
+  }
+
+  const { data: task, error: taskError } = await supabase
+    .from("agent_tasks")
+    .select("id,project_id,user_id,input,status,assigned_to,lease_owner,lease_expires_at,execution_session_id")
+    .eq("id", taskId)
+    .eq("user_id", userData.user.id)
+    .eq("execution_session_id", sessionId)
+    .maybeSingle();
+  if (
+    taskError || !task || task.project_id !== session.project_id ||
+    task.status !== "claimed" || task.assigned_to !== "chatgpt" ||
+    task.lease_owner !== "chatgpt" ||
+    !task.lease_expires_at ||
+    Date.parse(task.lease_expires_at) <= Date.now()
+  ) {
+    throw new Error("The task does not have a current ChatGPT lease in this running session.");
+  }
+
+  const { data: currentFiles, error: filesError, count } = await supabase
+    .from("agent_project_files")
+    .select("path,version", { count: "exact" })
+    .eq("project_id", task.project_id)
+    .eq("user_id", userData.user.id)
+    .eq("is_current", true)
+    .order("path", { ascending: true })
+    .limit(1000);
+  if (filesError) {
+    throw new Error("The current project-file manifest could not be loaded.");
+  }
+
+  return {
+    task,
+    currentFiles: currentFiles ?? [],
+    manifestComplete: typeof count === "number" && count <= (currentFiles?.length ?? 0),
+    authenticatedUserId: userData.user.id,
   };
 }
 
@@ -1087,11 +1146,37 @@ Deno.serve(
           },
         );
 
+        registerReadTool(server, "lumquo_reconcile_session_task_result", {
+          title: "Reconcile a session task result",
+          description: "Read-only structural preflight for a task result. Checks the active ChatGPT lease, result mode, JSON size, code file paths and current project-file revisions. Does not submit, persist, accept or write project files.",
+          inputSchema: z.object({
+            session_id: z.string().uuid(),
+            task_id: z.string().uuid(),
+            summary: z.string(),
+            output: z.record(z.string(), z.unknown()).default({}),
+          }),
+          annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        }, async ({ session_id, task_id, summary, output }) => {
+          const context = await loadSessionTaskResultContext(supabase, session_id, task_id);
+          const outputMode = context.task.input?.output_mode === "code" ? "code" : "text";
+          return {
+            task_id,
+            reconciliation: reconcileProjectTaskResult({
+              outputMode,
+              summary,
+              output,
+              currentFiles: context.currentFiles,
+              manifestComplete: context.manifestComplete,
+            }),
+            message: "Structural preflight only. The database still validates the task lease and result contract at submission; code files remain unchanged until owner acceptance.",
+          };
+        });
+
         server.registerTool(
           "lumquo_submit_session_task_result",
           {
             title: "Submit a result for a session task",
-            description: "Submit a result only for a task with a current ChatGPT lease in the specified running session. The task moves to review, never directly to completed. Do not include passwords, API keys or private credentials.",
+            description: "Submit a structurally reconciled result only for a task with a current ChatGPT lease in the specified running session. The task moves to review, never directly to completed. Do not include passwords, API keys or private credentials.",
             inputSchema: z.object({
               session_id: z.string().uuid(),
               task_id: z.string().uuid(),
@@ -1101,11 +1186,38 @@ Deno.serve(
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },
           async ({ session_id, task_id, summary, output }) => {
-            const { data, error } = await supabase.rpc("submit_agent_execution_task_result", {
-              p_session_id: session_id, p_task_id: task_id, p_summary: summary, p_output: output,
+            const context = await loadSessionTaskResultContext(supabase, session_id, task_id);
+            const outputMode = context.task.input?.output_mode === "code" ? "code" : "text";
+            const reconciliation = reconcileProjectTaskResult({
+              outputMode,
+              summary,
+              output,
+              currentFiles: context.currentFiles,
+              manifestComplete: context.manifestComplete,
             });
-            if (error || !data?.length) throw new Error("The result was not submitted because the session or task lease is no longer valid.");
-            return jsonResult({ task: data[0], message: "Session task result submitted for owner/Lumquo review. It is not marked complete." });
+            if (!reconciliation.ready_for_submission) {
+              return jsonResult({
+                submitted: false,
+                reconciliation,
+                message: "The result was not submitted. Fix the listed structural issues, then reconcile again.",
+              });
+            }
+
+            const { data, error } = await supabase.rpc("submit_agent_execution_task_result", {
+              p_session_id: session_id,
+              p_task_id: task_id,
+              p_summary: summary,
+              p_output: output,
+            });
+            if (error || !data?.length) {
+              throw new Error("The result was not submitted because the session or task lease is no longer valid.");
+            }
+            return jsonResult({
+              submitted: true,
+              task: data[0],
+              reconciliation,
+              message: "Result submitted for owner/Lumquo review. It is not marked complete and no project files have been written.",
+            });
           },
         );
 
