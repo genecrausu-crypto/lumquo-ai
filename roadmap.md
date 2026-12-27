@@ -120,6 +120,7 @@
 - [x] Persist the fixed task set approved at session start and advance to the next dependency-ready wave only after every task in the active wave is complete or cancelled.
 - [x] Automatically pause between waves for the selected testing/approval checkpoint mode, record wave/status history, and complete sessions only when their planned tasks are terminal.
 - [x] Add an on-demand MCP task picker that claims the highest-priority eligible ChatGPT task in the current wave using row-level locking; no worker/model/provider is started.
+- [x] Provide a bounded, lease-checked MCP work packet for a claimed session task, including project memory, requirements, decisions, dependency state, artifact names and current source-file manifest; redact credential-shaped task-input fields and omit private storage locators.
 - [x] Reserve the entire approved task plan from legacy ChatGPT/Lumquo claim tools, including future waves; re-queueing a blocked/review task re-evaluates the plan when dependencies allow.
 - [x] Add an owner-facing execution-session panel with saved execution mode, task progress, current-wave details, checkpoint notes, and explicit start/resume/cancel controls.
 - [ ] Connect a guarded orchestrator that can invoke available tools, monitor execution, retry failures and reconcile artifacts.

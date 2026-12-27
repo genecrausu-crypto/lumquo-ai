@@ -48,7 +48,7 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "Project task orchestrator",
     category: "collaboration",
     status: "limited",
-    summary: "Create project templates, task dependencies, progress views, persistent memory and artifact references.",
+    summary: "Create project templates, task dependencies, progress views, persistent memory, artifact references, persisted execution sessions and bounded task work packets.",
     boundary: "It does not autonomously invoke paid workers or run tasks in the background. ChatGPT task work still requires an active MCP invocation.",
   },
   {
@@ -64,7 +64,7 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     name: "ChatGPT collaboration through MCP",
     category: "collaboration",
     status: "limited",
-    summary: "ChatGPT can claim assigned tasks and submit text or code file proposals for review. Accepted code proposals become versioned project files.",
+    summary: "ChatGPT can claim assigned tasks, retrieve a lease-checked work packet with project context, requirements, decisions and dependency state, and submit text or code file proposals for review. Accepted code proposals become versioned project files.",
     boundary: "ChatGPT is not a permanent background worker and cannot be woken by Lumquo automatically in this configuration; its MCP client must be actively invoked.",
   },
   {

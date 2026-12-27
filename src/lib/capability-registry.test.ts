@@ -27,6 +27,12 @@ describe("Lumquo capability registry", () => {
     expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "game_engine_execution")?.status).toBe("not_connected");
   });
 
+  it("describes scoped task work packets without claiming background execution", () => {
+    const collaboration = LUMQUO_CAPABILITIES.find((capability) => capability.id === "chatgpt_collaboration");
+    expect(collaboration?.summary).toContain("lease-checked work packet");
+    expect(collaboration?.boundary).toContain("permanent background worker");
+  });
+
   it("keeps paid worker and ChatGPT collaboration limitations visible", () => {
     expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "lumquo_task_worker")?.status).toBe("limited");
     expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === "chatgpt_collaboration")?.status).toBe("limited");
