@@ -766,38 +766,19 @@ Deno.serve(
             if (sessionError || !session || !Array.isArray(session.current_wave) || !session.current_wave.includes(task_id))
               throw new Error("The task is not in this running session's current wave.");
 
-            const now = new Date().toISOString();
-            const [projectResult, taskResult, fileResult] = await Promise.all([
-              supabase.from("agent_projects")
-                .select("id,status")
-                .eq("id", session.project_id)
-                .eq("status", "active")
-                .maybeSingle(),
-              supabase.from("agent_tasks")
-                .select("id")
-                .eq("id", task_id)
-                .eq("project_id", session.project_id)
-                .eq("execution_session_id", session.id)
-                .eq("status", "claimed")
-                .eq("lease_owner", "chatgpt")
-                .gt("lease_expires_at", now)
-                .maybeSingle(),
-              supabase.from("agent_project_files")
-                .select("path,content,version")
-                .eq("project_id", session.project_id)
-                .eq("path", path)
-                .eq("is_current", true)
-                .maybeSingle(),
-            ]);
-            if (projectResult.error || !projectResult.data || taskResult.error || !taskResult.data)
-              throw new Error("A valid active project and unexpired ChatGPT task lease are required.");
-            if (fileResult.error || !fileResult.data)
-              throw new Error("That current project source-file revision could not be found.");
+            const { data, error } = await supabase.rpc("read_agent_execution_task_project_file", {
+              p_session_id: session_id,
+              p_task_id: task_id,
+              p_path: path,
+            });
+            const file = data?.[0];
+            if (error || !file)
+              throw new Error("A current project file could not be read with this session task lease.");
 
             return jsonResult(buildProjectTaskFileRead({
-              path: fileResult.data.path,
-              version: fileResult.data.version,
-              content: fileResult.data.content,
+              path: file.path,
+              version: file.version,
+              content: file.content,
               startLine: start_line,
               maxLines: max_lines,
             }));

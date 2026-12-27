@@ -47,6 +47,18 @@ describe("session project file reads", () => {
     expect(second.next_start_line).toBe(201);
   });
 
+  it("redacts unquoted bearer credentials and JWT-shaped tokens", () => {
+    const source = [
+      "Authorization: Bearer abcdefghijklmnopqrstuvwxyz.abcdefghijklmnopqrstuv.abcdefghijklmnop",
+      "const session = 'eyJabcdefghijk.abcdefghijk.abcdefghijk';",
+    ].join("\\n");
+    const result = redactProjectSourceContent(source);
+    expect(result.redactionsApplied).toBe(2);
+    expect(result.content).not.toContain("abcdefghijklmnopqrstuvwxyz");
+    expect(result.content).not.toContain("eyJabcdefghijk");
+    expect(result.content).toContain("Bearer [REDACTED]");
+  });
+
   it("caps line count and total response characters", () => {
     const hugeLines = Array.from({ length: 450 }, () => "x".repeat(500)).join("\n");
     const result = buildProjectTaskFileRead({

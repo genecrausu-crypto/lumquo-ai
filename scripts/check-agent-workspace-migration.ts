@@ -24,6 +24,7 @@ const executionSessionProgressionMigrationPath = "supabase/migrations/2026122813
 const executionNextTaskMigrationPath = "supabase/migrations/20261228140000_agent_execution_next_task.sql";
 const terminalTransitionMigrationPath = "supabase/migrations/20261228150000_agent_execution_terminal_transitions.sql";
 const sessionPlanScopeMigrationPath = "supabase/migrations/20261228160000_agent_execution_plan_scope.sql";
+const executionTaskFileReadMigrationPath = "supabase/migrations/20261228170000_agent_execution_task_file_read.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -66,6 +67,7 @@ try {
   await sql.file(executionNextTaskMigrationPath);
   await sql.file(terminalTransitionMigrationPath);
   await sql.file(sessionPlanScopeMigrationPath);
+  await sql.file(executionTaskFileReadMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -1123,6 +1125,19 @@ const createdProjectEvents = await tx`
         || new Date(renewed[0].lease_expires_at).getTime() <= new Date(reclaimed[0].lease_expires_at).getTime())
       throw new Error("A valid active session task lease did not extend.");
 
+    await tx.unsafe(
+      "INSERT INTO public.agent_project_files (project_id, task_id, user_id, path, content, version) VALUES ($1, $2, $3, 'src/session-read.lua', 'local api_key = \'do-not-expose\'\\nreturn true', 1)",
+      [projectId, leaseTaskA, userId],
+    );
+    const readableFile = await tx.unsafe(
+      "SELECT * FROM public.read_agent_execution_task_project_file($1::uuid, $2::uuid, $3::text)",
+      [leaseSessionId, leaseTaskA, "src/session-read.lua"],
+    );
+    if (readableFile.length !== 1 || readableFile[0]?.path !== "src/session-read.lua"
+        || readableFile[0]?.version !== 1 || !readableFile[0]?.content.includes("do-not-expose")) {
+      throw new Error("A task with a valid current-wave lease could not read its current project source revision.");
+    }
+
     const submitted = await tx.unsafe(
       "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Session task result ready for review.', $3::jsonb)",
       [leaseSessionId, leaseTaskA, { deliverable: "review-packet" }],
@@ -1160,6 +1175,19 @@ const createdProjectEvents = await tx`
     }
     if (!foreignLeaseRejected)
       throw new Error("Another user could claim a task from this execution session.");
+    let foreignFileReadRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.read_agent_execution_task_project_file($1::uuid, $2::uuid, $3::text)",
+        [leaseSessionId, leaseTaskA, "src/session-read.lua"],
+      ));
+    } catch (error) {
+      foreignFileReadRejected = error instanceof Error
+        && error.message.includes("EXECUTION_TASK_FILE_NOT_FOUND_OR_LEASE_INVALID");
+      if (!foreignFileReadRejected) throw error;
+    }
+    if (!foreignFileReadRejected)
+      throw new Error("Another user could read a source file from this execution session.");
     await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [userId]);
 
     const leaseTaskEvents = await tx.unsafe(

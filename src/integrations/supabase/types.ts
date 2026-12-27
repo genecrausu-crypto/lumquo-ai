@@ -918,6 +918,10 @@ export type Database = {
         Args: { p_session_id: string; p_confirmed: boolean }
         Returns: Database["public"]["Tables"]["agent_execution_sessions"]["Row"]
       }
+      read_agent_execution_task_project_file: {
+        Args: { p_session_id: string; p_task_id: string; p_path: string }
+        Returns: { path: string; content: string; version: number }[]
+      }
     }
     Enums: {
       app_role: "owner"
