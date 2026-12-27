@@ -184,13 +184,18 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                     listing = request_json(endpoint, credential, {"action":"list_roblox_scripts"})
                     response = {"scripts": []}
                     for item in listing.get("scripts", []):
-                        if not isinstance(item, dict) or not isinstance(item.get("download_url"), str):
+                        if not isinstance(item, dict):
                             continue
-                        parsed = urllib.parse.urlparse(item["download_url"])
-                        if parsed.scheme != "https" or not parsed.netloc:
+                        if isinstance(item.get("source"), str):
+                            raw = item["source"].encode("utf-8")
+                        elif isinstance(item.get("download_url"), str):
+                            parsed = urllib.parse.urlparse(item["download_url"])
+                            if parsed.scheme != "https" or not parsed.netloc:
+                                continue
+                            with urllib.request.urlopen(urllib.request.Request(item["download_url"], headers={"Accept":"text/plain"}), timeout=30) as remote:
+                                raw = remote.read(MAX_ROBLOX_SCRIPT_BYTES + 1)
+                        else:
                             continue
-                        with urllib.request.urlopen(urllib.request.Request(item["download_url"], headers={"Accept":"text/plain"}), timeout=30) as remote:
-                            raw = remote.read(MAX_ROBLOX_SCRIPT_BYTES + 1)
                         if len(raw) > MAX_ROBLOX_SCRIPT_BYTES:
                             continue
                         verify_plan_checksum(raw, item.get("checksum"))
