@@ -1,0 +1,64 @@
+# Lumquo Desktop Bridge — Pairing and Security Contract
+
+## Current implementation status
+
+The repository now contains the database foundation for pairing a trusted desktop companion with one specific Lumquo project. It is **not yet a working connector**: there is no pairing API, desktop companion process, Blender network client, automatic transfer, or production migration applied. The Blender add-on remains a local JSON import/export tool until those pieces are implemented and tested.
+
+The schema is deliberately server-only. Browser sessions and authenticated database clients cannot read or mutate pairing challenges, device credentials, or device audit events directly.
+
+## Intended pairing flow
+
+1. An authenticated user opens an active project and chooses **Connect desktop app**.
+2. The server creates a short-lived, one-use challenge bound to that user, project, device label, and an explicit allowlist of requested scopes.
+3. The desktop companion displays a short pairing code. The companion proves possession of a high-entropy secret over HTTPS; the server stores only its SHA-256 hash.
+4. The user reviews the device label, project, and exact permissions in Lumquo and explicitly approves pairing.
+5. The server atomically consumes the challenge and creates a project-scoped device identity. The raw device credential is returned once and never stored.
+6. The companion stores the credential in the operating system's secure credential store. Requests authenticate over HTTPS; server-side code hashes the presented credential and resolves an active, unexpired device.
+7. The user can revoke a device from Lumquo. Revocation takes effect on the next request and is recorded in the append-only audit log.
+
+Pairing challenges should expire after a few minutes, be rate-limited, and be invalid after one successful use. Device credentials should be high entropy, returned once, hashed at rest, rotatable, revocable, and given a finite lifetime.
+
+## Permission model
+
+Permissions are project-scoped and limited to these operations:
+
+- `scene:read` — retrieve approved scene-plan data for the paired project.
+- `scene:write` — submit a validated scene-plan proposal; it does not authorize arbitrary Blender commands.
+- `artifact:read` — download explicitly authorized project artifacts.
+- `artifact:write` — upload supported files into the paired project's private artifact storage.
+
+A device never receives account-wide access or access to another project. The server must re-check project ownership, active project status, device expiry/revocation, and the required scope on every request. Archived projects are read-only.
+
+## Non-negotiable safety boundaries
+
+- No arbitrary Python, shell commands, remote code execution, or unrestricted filesystem access.
+- Scene changes use the existing bounded declarative scene-plan schema and its primitive allowlist.
+- File transfers use bounded sizes, validated names/types, private storage, and project ownership checks.
+- No silent overwrites: create new artifact revisions or require explicit user approval for replacement.
+- Publishing, destructive edits, paid generation, and account-level changes remain separate explicit approval gates.
+- Audit metadata must not contain credentials, pairing codes, file contents, or other secrets.
+- Device audit events are append-only; raw credentials are never written to logs.
+- The user must be able to revoke access and stop transfers.
+
+## Database foundation in this branch
+
+Migration `20261227120000_create_desktop_bridge_pairing.sql` adds:
+
+- `desktop_pairing_challenges`: project-bound, expiring, one-use challenge hashes and requested scopes.
+- `desktop_bridge_devices`: project-bound device identities, hashed credentials, finite expiry, scopes, and revocation state.
+- `desktop_bridge_device_events`: append-only audit events for pairing, authentication, transfer, and denied access.
+
+All three tables have RLS enabled and no direct grants to `anon` or `authenticated`. Only trusted server code using `service_role` can access them; the event table grants insert/select but not update/delete. The workspace migration test script checks these grants and the append-only privilege boundary.
+
+## Remaining implementation gates
+
+- [ ] Pairing challenge creation and user approval endpoints with rate limits and atomic one-use consumption.
+- [ ] Device credential issuance, hashing, rotation, expiry, revocation, and constant-time verification.
+- [ ] Authenticated device API with project/scope/status checks on every request.
+- [ ] Minimal desktop companion with OS secure credential storage and explicit connect/disconnect controls.
+- [ ] Blender add-on transport using only validated scene-plan and artifact operations.
+- [ ] Upload/download integrity checks, audit events, retries, cancellation, and no-overwrite semantics.
+- [ ] Automated API, tenant-isolation, expiry, replay, revocation, permission, and transfer tests.
+- [ ] Real Blender runtime test and end-to-end test against a non-production environment.
+
+No migration should be applied to production and no paid execution service is required for this work.
