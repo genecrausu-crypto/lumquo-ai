@@ -49,6 +49,7 @@ const projectMemorySchema = z.object({
   blueprint_id: z.enum(["youtube_short", "game_project", "website_app", "general_project"]).default("youtube_short"),
   short_script: z.string().max(12000).default(""),
   short_visual_style: z.enum(["storybook-3d", "illustrated", "paper", "clay", "motion"]).default("illustrated"),
+  execution_mode: z.enum(["autonomous", "test_checkpoints", "approval_checkpoints"]).default("approval_checkpoints"),
 });
 
 const updateProjectSchema = z.object({

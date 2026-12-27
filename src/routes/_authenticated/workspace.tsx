@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { ensureThread } from "@/lib/chat-history";
 import { createVideo } from "@/lib/videos.functions";
+import { PROJECT_EXECUTION_MODES, type ProjectExecutionMode } from "@/lib/project-execution-mode";
 
 type Project = {
   id: string;
@@ -35,6 +36,7 @@ type Project = {
     blueprint_id?: ProjectBlueprintId;
     short_script?: string;
     short_visual_style?: "storybook-3d" | "illustrated" | "paper" | "clay" | "motion";
+    execution_mode?: ProjectExecutionMode;
   };
   created_at: string;
   updated_at: string;
@@ -225,6 +227,7 @@ function SharedWorkspace() {
   const [memoryConstraints, setMemoryConstraints] = useState("");
   const [shortScript, setShortScript] = useState("");
   const [shortVisualStyle, setShortVisualStyle] = useState<"storybook-3d" | "illustrated" | "paper" | "clay" | "motion">("illustrated");
+  const [executionMode, setExecutionMode] = useState<ProjectExecutionMode>("approval_checkpoints");
   const [generatingScene, setGeneratingScene] = useState<number | null>(null);
   const [memorySaved, setMemorySaved] = useState(false);
   const memoryProjectIdRef = useRef("");
@@ -380,6 +383,7 @@ function SharedWorkspace() {
     setBlueprintId(selectedProject?.metadata?.blueprint_id ?? "youtube_short");
     setShortScript(selectedProject?.metadata?.short_script ?? "");
     setShortVisualStyle(selectedProject?.metadata?.short_visual_style ?? "illustrated");
+    setExecutionMode(selectedProject?.metadata?.execution_mode ?? "approval_checkpoints");
     setMemorySaved(false);
   }, [selectedProject]);
 
@@ -392,6 +396,7 @@ function SharedWorkspace() {
       blueprint_id: blueprintId,
       short_script: shortScript,
       short_visual_style: shortVisualStyle,
+      execution_mode: executionMode,
     };
   }
 
@@ -835,6 +840,7 @@ function SharedWorkspace() {
           blueprint_id: blueprintId,
           short_script: shortScript,
           short_visual_style: shortVisualStyle,
+          execution_mode: executionMode,
         },
         confirmed: true,
       });
@@ -1185,6 +1191,17 @@ function SharedWorkspace() {
                             <option value="illustrated">Illustrated</option><option value="storybook-3d">Storybook 3D</option>
                             <option value="paper">Paper collage</option><option value="clay">Clay</option><option value="motion">Motion graphic</option>
                           </select>
+                        </label>
+                        <label className="md:col-span-2">
+                          <span className="mb-1.5 block text-xs font-medium">Project execution mode</span>
+                          <select value={executionMode} disabled={selectedProject?.status === "archived"}
+                            onChange={(event) => { setExecutionMode(event.target.value as ProjectExecutionMode); setMemorySaved(false); }}
+                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs disabled:opacity-60">
+                            {PROJECT_EXECUTION_MODES.map((mode) => <option key={mode.id} value={mode.id}>{mode.label}</option>)}
+                          </select>
+                          <span className="mt-1 block text-[10px] leading-4 text-muted-foreground">
+                            {PROJECT_EXECUTION_MODES.find((mode) => mode.id === executionMode)?.description}
+                          </span>
                         </label>
                         <label className="md:col-span-2">
                           <span className="mb-1.5 block text-xs font-medium">Project brief</span>
