@@ -10,9 +10,12 @@ describe("chat model catalogue", () => {
     expect(DEFAULT_CHAT_MODEL).toBe("muso");
   });
 
-  it("keeps all existing models outside the free-only policy", () => {
-    expect(CHAT_MODELS.filter((model) => model.freeOnly).map((model) => model.id)).toEqual(["openrouter-free"]);
-    expect(CHAT_MODELS.filter((model) => model.id !== "openrouter-free").every((model) => !model.freeOnly)).toBe(true);
+  it("marks both free chat routes as free-only and keeps paid models disabled", () => {
+    expect(CHAT_MODELS.filter((model) => model.freeOnly).map((model) => model.id)).toEqual([
+      "openrouter-free",
+      "muso",
+    ]);
+    expect(CHAT_MODELS.filter((model) => model.cost === "paid").every((model) => !model.enabled)).toBe(true);
   });
 
   it("resolves unknown model ids to the existing safe default", () => {
