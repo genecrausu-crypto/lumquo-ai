@@ -247,3 +247,12 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 - [x] Run the same preflight inside the session-result submission tool; do not call the database RPC when structural issues are found.
 - [x] Keep PostgreSQL RPC validation authoritative and preserve the owner-review gate; the preflight never submits, accepts or writes project files.
 - [x] Add tests for safe paths, traversal, reserved folders, duplicate names, case collisions, output mode, file count, UTF-8 size, manifest completeness, summaries and bounded JSON.
+
+
+## DeepSeek V4.1 Flash provider mapping
+
+- [x] Verify the official DeepSeek V4.1 Flash release/update and exact API alias (`deepseek-flash` serving `DeepSeek-V4.1-Flash-1214`).
+- [x] Record official API base URL, vision/tool-call support, context/output limits and current peak/off-peak token pricing.
+- [x] Add a text-model provider catalogue entry for future evaluation, marked paid API, disconnected, not selectable in Chat and not allowed as an automatic fallback.
+- [x] Add tests proving the DeepSeek candidate cannot enter Lumquo's active or free-only model routes.
+- [x] Keep provider credentials, account balance, paid API use and model activation untouched; free consumer-app access is not represented as a free developer API.
