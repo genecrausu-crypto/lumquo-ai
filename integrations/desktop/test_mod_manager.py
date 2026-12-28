@@ -184,6 +184,13 @@ class ModInventoryTests(unittest.TestCase):
 
 
 class ModArchivePreviewTests(unittest.TestCase):
+    def make_game(self, root: Path) -> Path:
+        game = root / "7 Days to Die"
+        (game / "Mods" / "Example" / "Config").mkdir(parents=True)
+        (game / "Mods" / "Example" / "ModInfo.xml").write_text("<xml/>", encoding="utf-8")
+        (game / "Mods" / "Example" / "Config" / "settings.json").write_text("{}", encoding="utf-8")
+        return game
+
     def make_archive(self, path: Path, entries: dict[str, str]) -> Path:
         with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
             for name, value in entries.items():

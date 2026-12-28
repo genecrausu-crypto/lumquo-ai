@@ -218,8 +218,8 @@ def _safe_archive_entry_path(raw_path: str, is_directory: bool) -> tuple[str, ..
             or re.match(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$", part, re.IGNORECASE)
         ):
             raise ModInventoryError("Archive contains an unsafe path segment.")
-    if directory and normalized.count("/") >= MAX_DIRECTORY_DEPTH + 1:
-        raise ModInventoryError("Archive directory nesting exceeds the supported depth.")
+    if len(parts) - 1 > MAX_DIRECTORY_DEPTH:
+        raise ModInventoryError("Archive entry nesting exceeds the supported depth.")
     return parts
 
 
@@ -285,10 +285,10 @@ def create_mod_archive_preview(
             seen: set[str] = set()
             total_expanded = 0
             for info in infos:
-                is_directory = info.is_dir()
-                parts = _safe_archive_entry_path(info.filename, is_directory)
                 mode = (info.external_attr >> 16) & 0xFFFF
                 file_type = stat.S_IFMT(mode)
+                is_directory = info.is_dir() or file_type == stat.S_IFDIR
+                parts = _safe_archive_entry_path(info.filename, is_directory)
                 if file_type == stat.S_IFLNK:
                     raise ModInventoryError("Symbolic links are not allowed in mod archives.")
                 if file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
