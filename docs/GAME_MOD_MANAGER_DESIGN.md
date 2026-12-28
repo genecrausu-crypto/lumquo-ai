@@ -86,3 +86,9 @@ The development branch now includes a standalone desktop-side, read-only invento
 
 The desktop helper now inspects user-selected ZIP archives without extraction. For 7 Days to Die, it detects mod folders from a root-level \`ModInfo.xml\`, strips only shared archive wrapper folders while preserving the folder that contains \`ModInfo.xml\`, and maps included files to \`Mods/<ModName>/...\`. Unrelated archive files are shown as excluded. It rejects traversal, unsafe Windows path segments, symlinks, encrypted entries, special file types, case-insensitive duplicate paths, path conflicts, excessive entry counts and expanded sizes. A dry-run preview reports exact destinations and replacement backup requirements. No game files are changed; staged installation and rollback remain outstanding.
 
+
+
+## Staged installation transaction update
+
+The local desktop helper now has an interactive ZIP installation command for the 7 Days to Die game-root \`Mods\` folder. It repeats archive and destination validation, stages only detected mod-folder files on the game volume, streams each entry through bounded extraction and checksum verification, then atomically replaces individual destination files. Existing files are backed up to a local application-state directory outside the game folder, and an install manifest records file hashes and backup references. If any later step fails, already-applied files are rolled back; incomplete rollback preserves a recovery record and backups. The CLI requires the exact approval phrase after printing the preview. It does not launch the game or configure EAC. Lumquo cloud UI/desktop pairing and safe uninstall are still outstanding, and no real game installation has been modified or runtime-tested by CI.
+

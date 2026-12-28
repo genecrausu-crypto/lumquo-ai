@@ -1,13 +1,17 @@
 import json
+import os
 import subprocess
 import sys
+import zipfile
+import stat
 import stat
 import zipfile
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
-from mod_manager import ModInventoryError, create_mod_archive_preview, scan_mod_inventory
+from mod_manager import ModInventoryError, create_mod_archive_preview, install_mod_archive, scan_mod_inventory
 
 
 class ModInventoryTests(unittest.TestCase):
@@ -348,6 +352,143 @@ class ModArchivePreviewTests(unittest.TestCase):
             archive = self.make_archive(root / "mod.zip", {"Mod/ModInfo.xml": "<xml/>"})
             with self.assertRaises(ModInventoryError):
                 create_mod_archive_preview(archive, game, "Mods/../../outside")
+
+
+
+
+class ModArchiveInstallTests(unittest.TestCase):
+    def make_archive(self, path: Path, entries: dict[str, str]) -> Path:
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            for name, value in entries.items():
+                bundle.writestr(name, value)
+        return path
+
+    def test_requires_explicit_approval_and_never_touches_game_files_without_it(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            archive = self.make_archive(root / "mod.zip", {
+                "Example/ModInfo.xml": "<xml/>",
+                "Example/Config/items.xml": "<items/>",
+            })
+            with self.assertRaises(ModInventoryError):
+                install_mod_archive(archive, game, state_directory=root / "state")
+            self.assertFalse((game / "Mods").exists())
+
+    def test_installs_to_mods_folder_and_writes_manifest_outside_game(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            archive = self.make_archive(root / "mod.zip", {
+                "Download/Example/ModInfo.xml": "<xml/>",
+                "Download/Example/Config/items.xml": "<items/>",
+                "Download/readme.txt": "not installed",
+            })
+            state = root / "app-state"
+            result = install_mod_archive(archive, game, approved=True, state_directory=state)
+            self.assertEqual(result.status, "installed")
+            self.assertEqual(result.game_id, "7-days-to-die")
+            self.assertEqual(result.backup_count, 0)
+            self.assertTrue(result.restart_required)
+            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<xml/>")
+            self.assertEqual((game / "Mods" / "Example" / "Config" / "items.xml").read_text(encoding="utf-8"), "<items/>")
+            self.assertFalse((game / "Mods" / "readme.txt").exists())
+            manifests = list(state.rglob("manifest.json"))
+            self.assertEqual(len(manifests), 1)
+            manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+            self.assertEqual(manifest["status"], "installed")
+            self.assertEqual(manifest["game_root"], str(game.resolve()))
+            self.assertEqual(len(manifest["files"]), 2)
+            self.assertTrue(all(item["installed_sha256"] for item in manifest["files"]))
+            self.assertFalse(any(path.name.startswith(".lumquo-mod-stage-") for path in game.iterdir()))
+
+    def test_overwrites_only_after_opt_in_and_keeps_external_backups(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            (game / "Mods" / "Example" / "Config").mkdir(parents=True)
+            (game / "Mods" / "Example" / "ModInfo.xml").write_text("<old/>", encoding="utf-8")
+            (game / "Mods" / "Example" / "Config" / "items.xml").write_text("<old-items/>", encoding="utf-8")
+            archive = self.make_archive(root / "replacement.zip", {
+                "Example/ModInfo.xml": "<new/>",
+                "Example/Config/items.xml": "<new-items/>",
+            })
+            with self.assertRaises(ModInventoryError):
+                install_mod_archive(archive, game, approved=True, state_directory=root / "state")
+            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<old/>")
+            result = install_mod_archive(
+                archive, game, overwrite_existing=True, approved=True, state_directory=root / "state"
+            )
+            self.assertEqual(result.backup_count, 2)
+            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<new/>")
+            manifest = list((root / "state").rglob("manifest.json"))
+            self.assertEqual(len(manifest), 1)
+            payload = json.loads(manifest[0].read_text(encoding="utf-8"))
+            backups = [item["backup_file"] for item in payload["files"]]
+            self.assertTrue(all(backups))
+            backup_root = manifest[0].parent
+            old_contents = sorted((backup_root / item).read_text(encoding="utf-8") for item in backups)
+            self.assertEqual(old_contents, ["<old-items/>", "<old/>"])
+
+    def test_failed_install_rolls_back_files_already_applied(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            archive = self.make_archive(root / "mod.zip", {
+                "Example/ModInfo.xml": "<xml/>",
+                "Example/Config/items.xml": "<items/>",
+            })
+            original_replace = os.replace
+            staged_replacements = 0
+
+            def fail_second_staged_replace(source, destination):
+                nonlocal staged_replacements
+                if ".lumquo-mod-stage-" in str(source):
+                    staged_replacements += 1
+                    if staged_replacements == 2:
+                        raise OSError("simulated second-file failure")
+                return original_replace(source, destination)
+
+            with mock.patch("mod_manager.os.replace", side_effect=fail_second_staged_replace):
+                with self.assertRaises(ModInventoryError):
+                    install_mod_archive(archive, game, approved=True, state_directory=root / "state")
+            self.assertFalse((game / "Mods" / "Example" / "ModInfo.xml").exists())
+            self.assertFalse((game / "Mods" / "Example" / "Config" / "items.xml").exists())
+            self.assertFalse((game / "Mods").exists())
+            self.assertFalse(any(path.name.startswith(".lumquo-mod-stage-") for path in game.iterdir()))
+
+    def test_rejects_backup_directory_inside_game_root(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            archive = self.make_archive(root / "mod.zip", {"Example/ModInfo.xml": "<xml/>"})
+            with self.assertRaises(ModInventoryError):
+                install_mod_archive(
+                    archive, game, approved=True, state_directory=game / "LumquoBackups"
+                )
+            self.assertFalse((game / "Mods").exists())
+
+    def test_cli_install_requires_the_exact_confirmation_phrase(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            archive = self.make_archive(root / "mod.zip", {
+                "Example/ModInfo.xml": "<xml/>",
+                "Example/Config/items.xml": "<items/>",
+            })
+            script = Path(__file__).with_name("mod_manager.py")
+            result = subprocess.run(
+                [sys.executable, str(script), "install", "--game-root", str(game), "--archive", str(archive)],
+                input="no\n", capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 4)
+            self.assertIn('"files_changed": false', result.stdout)
+            self.assertFalse((game / "Mods").exists())
 
 
 

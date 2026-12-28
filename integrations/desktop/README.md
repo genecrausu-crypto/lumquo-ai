@@ -70,3 +70,15 @@ The preview recognizes each mod by its \`ModInfo.xml\`, strips only common outer
 
 This is still a read-only planning command. It never extracts files, creates the Mods folder, overwrites content, makes backups or installs a mod. A separate approved staged-install transaction is the next implementation step. ZIPs with ambiguous layout, unsafe paths, symlinks, encrypted entries, unsupported special files or excessive sizes are rejected.
 
+
+
+## User-approved ZIP installation (local desktop command)
+
+The local helper can now install a reviewed 7 Days to Die ZIP after a separate interactive approval:
+
+    python mod_manager.py install --game-root "C:\\Program Files (x86)\\Steam\\steamapps\\common\\7 Days To Die" --archive "C:\\Users\\you\\Downloads\\ExampleMod.zip"
+
+The command prints the dry-run plan first. It installs only files inside detected mod folders, into the game-root \`Mods\` directory. Type exactly \`INSTALL 7 DAYS TO DIE\` to approve. When an existing file would be replaced, rerun with \`--overwrite-existing\`; the original is copied to Lumquo's local application state folder before replacement. Backups and an install manifest are stored outside the game directory. Files are staged in a temporary directory on the same volume, checksummed, and moved into place; if the transaction fails, already-applied files are restored or removed.
+
+This command does not launch the game, change Easy Anti-Cheat settings, modify servers or install arbitrary executables outside the mod folders. It does not yet expose installation through the Lumquo cloud UI or paired desktop bridge, and a separate safe-uninstall workflow remains to be implemented.
+

@@ -1,5 +1,13 @@
 # Latest development update — December 28, 2026
 
+- Added an opt-in local ZIP installation transaction for 7 Days to Die. The CLI shows the validated plan and requires the exact phrase \`INSTALL 7 DAYS TO DIE\` before writing any game files.
+- Files are streamed into a temporary staging folder on the game volume, size-checked and checksummed before replacement. Existing files are backed up under Lumquo's local application state outside the game folder, with a manifest that records installed and original hashes.
+- The transaction rechecks the archive and destination plan before commit, rejects unsafe destination components and rolls back already-applied files on failure. Incomplete rollback leaves a recovery record and keeps backups.
+- Added regression coverage for explicit approval, successful install, external backups, overwrite opt-in, rollback after a simulated mid-transaction failure and the CLI cancellation path.
+- This remains a local command, not yet exposed through Lumquo's cloud UI or paired desktop bridge. Safe uninstall and real-device/game verification remain outstanding.
+
+# Latest development update — December 28, 2026
+
 - Added a ZIP dry-run planner for the 7 Days to Die desktop mod workflow. It validates archive paths and entry types, detects \`ModInfo.xml\` roots, removes common wrapper folders, and shows exact destinations beneath the game-root \`Mods\` folder.
 - The preview reports unrelated entries excluded from installation, current-file collisions, replacement/backup requirements and bounded file/expanded-size totals. It does not extract or write files.
 - Added regression coverage for single-mod and multi-mod ZIPs, wrapper folders, traversal, reserved names, symlinks, overwrite previews, structural conflicts and the no-write CLI path.
@@ -344,7 +352,8 @@ The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.m
 - [x] Add deterministic dependency, game-version, conflict and client/server compatibility analysis with confirmed/warning/incompatible states.
 - [ ] Build an opt-in desktop companion with explicit pairing and selected Steam/game-folder permissions; read-only inventory first.
 - [x] Add dry-run install previews showing exact files, destinations, conflicts and backup requirements before any write (ZIP inspection only; no extraction or installation).
-- [ ] Implement staged, bounded installation, backup/restore and safe uninstall limited to Lumquo-owned install manifests.
+- [x] Implement staged, bounded ZIP installation for 7 Days to Die with an explicit interactive approval phrase, external backups, checksummed file staging, an install manifest and rollback on failure.
+- [ ] Add safe uninstall limited to Lumquo-owned install manifests.
 - [ ] Add user-supplied server manifest comparison and multiplayer compatibility reports; no remote server changes without separate approval.
 - [ ] Add trusted mod catalogue connectors only where terms permit; otherwise use user-selected manual imports.
 - [ ] Add authenticated and real-device tests before marking local installation as available.

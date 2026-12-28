@@ -7,13 +7,18 @@ The user must explicitly run it and select the game root on their own computer.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import sys
+import tempfile
 import zipfile
+import uuid
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -173,6 +178,7 @@ MAX_ARCHIVE_COMPRESSION_RATIO = 1000
 @dataclass(frozen=True)
 class PlannedInstallFile:
     path: str
+    archive_path: str
     size_bytes: int
     operation: str
     backup_required: bool
@@ -281,7 +287,7 @@ def create_mod_archive_preview(
             infos = bundle.infolist()
             if not infos or len(infos) > MAX_FILES:
                 raise ModInventoryError("Archive is empty or contains too many entries.")
-            records: list[tuple[tuple[str, ...], bool, int]] = []
+            records: list[tuple[tuple[str, ...], bool, int, str]] = []
             seen: set[str] = set()
             total_expanded = 0
             for info in infos:
@@ -314,10 +320,10 @@ def create_mod_archive_preview(
                 if key in seen:
                     raise ModInventoryError("Archive contains duplicate case-insensitive paths.")
                 seen.add(key)
-                records.append((parts, is_directory, info.file_size))
+                records.append((parts, is_directory, info.file_size, info.filename))
 
-            file_keys = {"/".join(parts).casefold() for parts, is_dir, _ in records if not is_dir}
-            for parts, _, _ in records:
+            file_keys = {"/".join(parts).casefold() for parts, is_dir, _, _ in records if not is_dir}
+            for parts, _, _, _ in records:
                 segments = [part.casefold() for part in parts]
                 for index in range(1, len(segments)):
                     if "/".join(segments[:index]) in file_keys:
@@ -353,7 +359,7 @@ def create_mod_archive_preview(
 
             planned: list[PlannedInstallFile] = []
             ignored: list[str] = []
-            for parts, is_directory, size_bytes in records:
+            for parts, is_directory, size_bytes, archive_entry_path in records:
                 if prefix_length:
                     if len(parts) < prefix_length or any(
                         parts[index].casefold() != common_prefix[index].casefold()
@@ -377,6 +383,7 @@ def create_mod_archive_preview(
                 destination = "/".join(("Mods", root_name, *relative[1:]))
                 planned.append(PlannedInstallFile(
                     path=destination,
+                    archive_path=archive_entry_path,
                     size_bytes=size_bytes,
                     operation="create",
                     backup_required=False,
@@ -397,6 +404,7 @@ def create_mod_archive_preview(
                     exact_conflicts.add(existing_path + " ↔ " + item.path)
                     resolved_plan.append(PlannedInstallFile(
                         path=item.path,
+                        archive_path=item.archive_path,
                         size_bytes=item.size_bytes,
                         operation="replace",
                         backup_required=True,
@@ -435,8 +443,293 @@ def create_mod_archive_preview(
     except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, ValueError) as exc:
         raise ModInventoryError("The selected ZIP archive could not be inspected safely.") from exc
 
+
+@dataclass(frozen=True)
+class ModInstallResult:
+    status: str
+    install_id: str
+    game_id: str
+    installed_files: tuple[str, ...]
+    installed_bytes: int
+    backup_count: int
+    restart_required: bool
+
+
+def _default_state_directory() -> Path:
+    if os.name == "nt":
+        return Path.home() / "AppData" / "Local" / "Lumquo" / "GameModManager"
+    return Path.home() / ".local" / "state" / "lumquo" / "game-mod-manager"
+
+
+def _game_state_folder(game_root: Path, state_directory: str | os.PathLike[str] | None) -> Path:
+    base = Path(state_directory).expanduser() if state_directory is not None else _default_state_directory()
+    try:
+        resolved = base.resolve(strict=False)
+        if base.absolute() != resolved:
+            raise ModInventoryError("The installer state folder cannot traverse a symbolic-link path.")
+    except OSError as exc:
+        raise ModInventoryError("The installer state folder is not accessible.") from exc
+    if resolved == game_root or game_root in resolved.parents:
+        raise ModInventoryError("Backups and install records must be stored outside the game folder.")
+    game_key = hashlib.sha256(str(game_root).casefold().encode("utf-8")).hexdigest()[:20]
+    return resolved / game_key
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while True:
+            chunk = source.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _write_json_atomically(path: Path, payload: dict[str, Any]) -> None:
+    temporary = path.with_name(path.name + ".tmp-" + uuid.uuid4().hex)
+    try:
+        with temporary.open("x", encoding="utf-8", newline="\n") as output:
+            json.dump(payload, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _ensure_install_destination(game_root: Path, relative_path: str) -> tuple[Path, list[Path]]:
+    parts = _safe_relative_parts(relative_path)
+    if len(parts) < 3 or parts[0].casefold() != "mods":
+        raise ModInventoryError("Install destination is outside an allowed mod folder.")
+    current = game_root
+    created: list[Path] = []
+    for part in parts[:-1]:
+        candidate = current / part
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            try:
+                candidate.mkdir()
+                created.append(candidate)
+                info = candidate.lstat()
+            except FileExistsError:
+                info = candidate.lstat()
+        except OSError as exc:
+            raise ModInventoryError("A destination folder could not be inspected safely.") from exc
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise ModInventoryError("A destination path contains a link or non-directory component.")
+        current = candidate
+    return current / parts[-1], created
+
+
+def _remove_empty_created_directories(directories: list[Path]) -> None:
+    for directory in reversed(directories):
+        try:
+            directory.rmdir()
+        except OSError:
+            continue
+
+
+def _rollback_installed_files(applied: list[tuple[Path, Path | None]]) -> list[str]:
+    failures: list[str] = []
+    for destination, backup in reversed(applied):
+        try:
+            if backup is not None:
+                temporary = destination.with_name("." + destination.name + ".lumquo-restore-" + uuid.uuid4().hex)
+                try:
+                    shutil.copy2(backup, temporary)
+                    os.replace(temporary, destination)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            else:
+                destination.unlink(missing_ok=True)
+        except OSError:
+            failures.append(destination.name)
+    return failures
+
+
+def _stage_archive_files(
+    archive: Path,
+    preview: ModInstallPreview,
+    staging_root: Path,
+) -> dict[str, str]:
+    hashes: dict[str, str] = {}
+    total_written = 0
+    with zipfile.ZipFile(archive, "r") as bundle:
+        infos = {item.filename: item for item in bundle.infolist()}
+        for planned in preview.files:
+            info = infos.get(planned.archive_path)
+            if info is None or info.is_dir() or info.file_size != planned.size_bytes:
+                raise ModInventoryError("The ZIP archive changed after its installation preview.")
+            stage_file = staging_root.joinpath(*_safe_relative_parts(planned.path))
+            stage_file.parent.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256()
+            written = 0
+            with bundle.open(info, "r") as source, stage_file.open("xb") as target:
+                while True:
+                    chunk = source.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    total_written += len(chunk)
+                    if written > MAX_FILE_BYTES or total_written > MAX_TOTAL_BYTES or written > planned.size_bytes:
+                        raise ModInventoryError("Archive expanded beyond its validated size limits.")
+                    digest.update(chunk)
+                    target.write(chunk)
+            if written != planned.size_bytes:
+                raise ModInventoryError("An archive entry did not match its declared expanded size.")
+            hashes[planned.path] = digest.hexdigest()
+    return hashes
+
+
+def install_mod_archive(
+    archive_path: str | os.PathLike[str],
+    game_root: str | os.PathLike[str],
+    mod_directory: str = "Mods",
+    *,
+    overwrite_existing: bool = False,
+    approved: bool = False,
+    state_directory: str | os.PathLike[str] | None = None,
+) -> ModInstallResult:
+    """Stage and install a validated ZIP after explicit approval; keep backups outside the game folder."""
+    if approved is not True:
+        raise ModInventoryError("A separate explicit install approval is required.")
+    root = _selected_game_root(os.fspath(game_root))
+    archive = _archive_regular_file(archive_path)
+    archive_stat = archive.stat()
+    archive_signature = (archive_stat.st_size, archive_stat.st_mtime_ns)
+    archive_checksum = _sha256_file(archive)
+    preview = create_mod_archive_preview(archive, root, mod_directory, overwrite_existing=overwrite_existing)
+    if preview.status != "ready":
+        raise ModInventoryError("Installation is blocked by existing file conflicts. Review the plan before retrying.")
+
+    state_game_folder = _game_state_folder(root, state_directory)
+    install_id = uuid.uuid4().hex
+    install_folder = state_game_folder / "installs" / install_id
+    backup_folder = install_folder / "backups"
+    stage_root: Path | None = None
+    applied: list[tuple[Path, Path | None]] = []
+    created_directories: list[Path] = []
+    manifest_files: list[dict[str, Any]] = []
+    try:
+        backup_folder.mkdir(parents=True, exist_ok=False)
+        stage_root = Path(tempfile.mkdtemp(prefix=".lumquo-mod-stage-", dir=root))
+        staged_hashes = _stage_archive_files(archive, preview, stage_root)
+
+        archive_stat_after = archive.stat()
+        if (
+            _sha256_file(archive) != archive_checksum
+            or (archive_stat_after.st_size, archive_stat_after.st_mtime_ns) != archive_signature
+        ):
+            raise ModInventoryError("The selected archive changed while it was being staged.")
+
+        refreshed = create_mod_archive_preview(
+            archive, root, mod_directory, overwrite_existing=overwrite_existing
+        )
+        if refreshed.status != "ready" or refreshed.files != preview.files:
+            raise ModInventoryError("The game Mods folder changed after preview; run a new preview before installing.")
+
+        backup_count = 0
+        for index, planned in enumerate(preview.files):
+            staged_file = stage_root.joinpath(*_safe_relative_parts(planned.path))
+            if not staged_file.is_file() or staged_file.is_symlink():
+                raise ModInventoryError("A staged mod file is missing or unsafe.")
+            destination, new_directories = _ensure_install_destination(root, planned.path)
+            created_directories.extend(new_directories)
+            try:
+                destination_info = destination.lstat()
+                destination_exists = True
+            except FileNotFoundError:
+                destination_info = None
+                destination_exists = False
+            except OSError as exc:
+                raise ModInventoryError("An install destination could not be inspected.") from exc
+
+            backup_file: Path | None = None
+            original_checksum: str | None = None
+            if destination_exists:
+                if (
+                    destination_info is None
+                    or stat.S_ISLNK(destination_info.st_mode)
+                    or _is_reparse_point(destination_info)
+                    or not stat.S_ISREG(destination_info.st_mode)
+                    or planned.operation != "replace"
+                ):
+                    raise ModInventoryError("An install destination changed or is not a regular file.")
+                backup_file = backup_folder / f"{index:04d}.bak"
+                original_checksum = _sha256_file(destination)
+                shutil.copy2(destination, backup_file)
+                if _sha256_file(backup_file) != original_checksum:
+                    raise ModInventoryError("An existing file backup did not pass its checksum check.")
+                backup_count += 1
+            elif planned.operation == "replace":
+                raise ModInventoryError("A file selected for replacement is no longer present.")
+
+            os.replace(staged_file, destination)
+            applied.append((destination, backup_file))
+            installed_checksum = _sha256_file(destination)
+            if installed_checksum != staged_hashes[planned.path]:
+                raise ModInventoryError("An installed file did not match its staged checksum.")
+            manifest_files.append({
+                "path": planned.path,
+                "size_bytes": planned.size_bytes,
+                "installed_sha256": installed_checksum,
+                "backup_file": f"backups/{index:04d}.bak" if backup_file is not None else None,
+                "original_sha256": original_checksum,
+            })
+
+        manifest = {
+            "schema_version": 1,
+            "status": "installed",
+            "install_id": install_id,
+            "game_id": "7-days-to-die",
+            "game_root": str(root),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "archive_sha256": archive_checksum,
+            "files": manifest_files,
+        }
+        _write_json_atomically(install_folder / "manifest.json", manifest)
+        return ModInstallResult(
+            status="installed",
+            install_id=install_id,
+            game_id="7-days-to-die",
+            installed_files=tuple(item.path for item in preview.files),
+            installed_bytes=preview.total_bytes,
+            backup_count=backup_count,
+            restart_required=True,
+        )
+    except Exception as exc:
+        rollback_failures = _rollback_installed_files(applied)
+        _remove_empty_created_directories(created_directories)
+        if rollback_failures:
+            recovery = {
+                "schema_version": 1,
+                "status": "rollback_required",
+                "install_id": install_id,
+                "game_id": "7-days-to-die",
+                "files": manifest_files,
+                "rollback_failures": rollback_failures,
+            }
+            try:
+                _write_json_atomically(install_folder / "recovery.json", recovery)
+            except Exception:
+                pass
+            raise ModInventoryError("Installation failed and automatic rollback was incomplete. Keep the saved backups for recovery.") from exc
+        shutil.rmtree(install_folder, ignore_errors=True)
+        if isinstance(exc, ModInventoryError):
+            raise
+        raise ModInventoryError("Installation failed; all completed file changes were rolled back.") from exc
+    finally:
+        if stage_root is not None:
+            shutil.rmtree(stage_root, ignore_errors=True)
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Safe, read-only Game Mod Manager tools for a selected game folder.")
+    parser = argparse.ArgumentParser(description="Safe, user-approved Game Mod Manager tools for a selected game folder.")
     commands = parser.add_subparsers(dest="command", required=True)
     inventory = commands.add_parser("inventory", help="List bounded mod-file metadata without changing files.")
     inventory.add_argument("--game-root", required=True, help="Exact game installation folder selected by you.")
@@ -445,29 +738,52 @@ def main(argv: list[str] | None = None) -> int:
     preview.add_argument("--game-root", required=True, help="Exact game installation folder selected by you.")
     preview.add_argument("--archive", required=True, help="ZIP archive selected by you.")
     preview.add_argument("--mod-dir", default="Mods", help="Must be the game-root Mods folder.")
-    preview.add_argument(
-        "--overwrite-existing",
-        action="store_true",
-        help="Preview replacements and mark every overwritten file as requiring a backup.",
-    )
+    preview.add_argument("--overwrite-existing", action="store_true", help="Preview replacements and mark backup requirements.")
+    install = commands.add_parser("install", help="Interactively approve and stage a 7 Days to Die ZIP installation.")
+    install.add_argument("--game-root", required=True, help="Exact game installation folder selected by you.")
+    install.add_argument("--archive", required=True, help="ZIP archive selected by you.")
+    install.add_argument("--mod-dir", default="Mods", help="Must be the game-root Mods folder.")
+    install.add_argument("--overwrite-existing", action="store_true", help="Back up and replace matching existing files after approval.")
     args = parser.parse_args(argv)
     try:
         if args.command == "inventory":
             result = scan_mod_inventory(args.game_root, args.mod_dir)
-        else:
+            print(json.dumps(asdict(result), indent=2))
+            return 0
+        if args.command == "plan":
             result = create_mod_archive_preview(
-                args.archive,
-                args.game_root,
-                args.mod_dir,
+                args.archive, args.game_root, args.mod_dir,
                 overwrite_existing=args.overwrite_existing,
             )
+            print(json.dumps(asdict(result), indent=2))
+            return 3 if result.status == "blocked" else 0
+
+        preview_result = create_mod_archive_preview(
+            args.archive, args.game_root, args.mod_dir,
+            overwrite_existing=args.overwrite_existing,
+        )
+        print("Installation preview:")
+        print(json.dumps(asdict(preview_result), indent=2))
+        if preview_result.status != "ready":
+            return 3
+        print("This operation will write files into the selected game's Mods folder.")
+        print("Existing files listed for replacement will be backed up outside the game folder.")
+        try:
+            confirmation = input('Type "INSTALL 7 DAYS TO DIE" to approve this installation: ')
+        except EOFError:
+            confirmation = ""
+        if confirmation.strip() != "INSTALL 7 DAYS TO DIE":
+            print(json.dumps({"status": "cancelled", "files_changed": False}, indent=2))
+            return 4
+        installed = install_mod_archive(
+            args.archive, args.game_root, args.mod_dir,
+            overwrite_existing=args.overwrite_existing, approved=True,
+        )
+        print(json.dumps(asdict(installed), indent=2))
+        return 0
     except ModInventoryError as exc:
         print(json.dumps({"error": str(exc)}, separators=(",", ":")), file=sys.stderr)
         return 2
-    print(json.dumps(asdict(result), indent=2))
-    if args.command == "plan" and result.status == "blocked":
-        return 3
-    return 0
 
 
 if __name__ == "__main__":
