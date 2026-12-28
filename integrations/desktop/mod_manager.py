@@ -118,41 +118,41 @@ def scan_mod_inventory(
         nonlocal total_bytes, visited_entries
         try:
             with os.scandir(directory) as iterator:
-                entries = sorted(iterator, key=lambda item: item.name.casefold())
+                for item in iterator:
+                    # Enforce the global bound as each entry is discovered. Do not
+                    # materialize or sort an untrusted directory before checking it.
+                    visited_entries += 1
+                    if visited_entries > max_entries:
+                        raise ModInventoryError("Mod folder contains too many files and directories.")
+                    if not item.name or item.name in (".", "..") or any(ord(char) < 32 for char in item.name):
+                        raise ModInventoryError("A mod entry has an unsafe name.")
+                    try:
+                        info = item.stat(follow_symlinks=False)
+                    except OSError as exc:
+                        raise ModInventoryError("A mod entry could not be inspected safely.") from exc
+                    if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
+                        raise ModInventoryError("Symbolic links and reparse points are not allowed in mod folders.")
+                    child = Path(item.path)
+                    if stat.S_ISDIR(info.st_mode):
+                        if depth >= max_directory_depth:
+                            raise ModInventoryError("Mod folder nesting exceeds the supported depth.")
+                        walk(child, depth + 1)
+                        continue
+                    if not stat.S_ISREG(info.st_mode):
+                        raise ModInventoryError("Non-regular files are not allowed in mod folders.")
+                    relative = child.relative_to(root).as_posix()
+                    if len(relative) > MAX_RELATIVE_PATH:
+                        raise ModInventoryError("A mod file path exceeds the supported length.")
+                    if info.st_size < 0 or info.st_size > max_file_bytes:
+                        raise ModInventoryError("A mod file exceeds the per-file size limit.")
+                    if len(files) >= max_files:
+                        raise ModInventoryError("Mod folder contains too many files.")
+                    total_bytes += info.st_size
+                    if total_bytes > max_total_bytes:
+                        raise ModInventoryError("Mod folder exceeds the total inventory size limit.")
+                    files.append(InventoryEntry(path=relative, size_bytes=info.st_size))
         except OSError as exc:
             raise ModInventoryError("A mod folder could not be read.") from exc
-
-        for item in entries:
-            visited_entries += 1
-            if visited_entries > max_entries:
-                raise ModInventoryError("Mod folder contains too many files and directories.")
-            if not item.name or item.name in (".", "..") or any(ord(char) < 32 for char in item.name):
-                raise ModInventoryError("A mod entry has an unsafe name.")
-            try:
-                info = item.stat(follow_symlinks=False)
-            except OSError as exc:
-                raise ModInventoryError("A mod entry could not be inspected safely.") from exc
-            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
-                raise ModInventoryError("Symbolic links and reparse points are not allowed in mod folders.")
-            child = Path(item.path)
-            if stat.S_ISDIR(info.st_mode):
-                if depth >= max_directory_depth:
-                    raise ModInventoryError("Mod folder nesting exceeds the supported depth.")
-                walk(child, depth + 1)
-                continue
-            if not stat.S_ISREG(info.st_mode):
-                raise ModInventoryError("Non-regular files are not allowed in mod folders.")
-            relative = child.relative_to(root).as_posix()
-            if len(relative) > MAX_RELATIVE_PATH:
-                raise ModInventoryError("A mod file path exceeds the supported length.")
-            if info.st_size < 0 or info.st_size > max_file_bytes:
-                raise ModInventoryError("A mod file exceeds the per-file size limit.")
-            if len(files) >= max_files:
-                raise ModInventoryError("Mod folder contains too many files.")
-            total_bytes += info.st_size
-            if total_bytes > max_total_bytes:
-                raise ModInventoryError("Mod folder exceeds the total inventory size limit.")
-            files.append(InventoryEntry(path=relative, size_bytes=info.st_size))
 
     walk(mod_root, 0)
     files.sort(key=lambda entry: entry.path.casefold())
