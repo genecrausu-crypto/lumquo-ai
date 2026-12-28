@@ -15,6 +15,17 @@ function configureImageProvider() {
   process.env["OPENROUTER_IMAGE_MODEL"] = "test/image-editor";
 }
 
+function imageBlob(type: string): Blob {
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const blob = new Blob([bytes], { type });
+  // JSDOM's Blob omits arrayBuffer(); the real server-side Node Blob supports it.
+  Object.defineProperty(blob, "arrayBuffer", {
+    configurable: true,
+    value: async () => bytes.slice().buffer,
+  });
+  return blob;
+}
+
 describe("OpenRouter photo-editing adapter", () => {
   it("sends one supplied reference image and explicitly requests PNG output", async () => {
     configureImageProvider();
@@ -22,11 +33,9 @@ describe("OpenRouter photo-editing adapter", () => {
       Response.json({ data: [{ b64_json: validPng }] }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const sourceBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
-    const image = new Blob([sourceBytes], { type: "image/jpeg" });
 
     const result = await editImageWithOpenRouter({
-      image,
+      image: imageBlob("image/jpeg"),
       prompt: "Make the photo brighter.",
       signal: new AbortController().signal,
     });
@@ -58,7 +67,7 @@ describe("OpenRouter photo-editing adapter", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      editImageWithOpenRouter({ image: new Blob(["photo"], { type: "image/png" }), prompt: "Edit" }),
+      editImageWithOpenRouter({ image: imageBlob("image/png"), prompt: "Edit" }),
     ).rejects.toMatchObject({ name: "OpenRouterError", code: "configuration" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -69,19 +78,25 @@ describe("OpenRouter photo-editing adapter", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      editImageWithOpenRouter({ image: new Blob(["not an image"], { type: "text/plain" }), prompt: "Edit" }),
+      editImageWithOpenRouter({
+        image: new Blob(["not an image"], { type: "text/plain" }),
+        prompt: "Edit",
+      }),
     ).rejects.toMatchObject({ name: "OpenRouterError", code: "provider_error" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("rejects provider output that is not a PNG before it can be saved as one", async () => {
     configureImageProvider();
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
-      Response.json({ data: [{ b64_json: Buffer.from("not a PNG").toString("base64") }] }),
-    ));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({ data: [{ b64_json: Buffer.from("not a PNG").toString("base64") }] }),
+      ),
+    );
 
     await expect(
-      editImageWithOpenRouter({ image: new Blob(["photo"], { type: "image/png" }), prompt: "Edit" }),
+      editImageWithOpenRouter({ image: imageBlob("image/png"), prompt: "Edit" }),
     ).rejects.toMatchObject({
       name: "OpenRouterError",
       code: "provider_error",
@@ -91,12 +106,15 @@ describe("OpenRouter photo-editing adapter", () => {
 
   it("preserves provider payment errors without attempting a paid fallback", async () => {
     configureImageProvider();
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
-      Response.json({ error: { message: "Payment required" } }, { status: 402 }),
-    ));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({ error: { message: "Payment required" } }, { status: 402 }),
+      ),
+    );
 
     await expect(
-      editImageWithOpenRouter({ image: new Blob(["photo"], { type: "image/png" }), prompt: "Edit" }),
+      editImageWithOpenRouter({ image: imageBlob("image/png"), prompt: "Edit" }),
     ).rejects.toMatchObject({
       name: "OpenRouterError",
       code: "payment_required",
