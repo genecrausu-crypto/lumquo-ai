@@ -1,11 +1,12 @@
 # Latest development verification
 
-- Latest implementation code head: `d7ec07b2861edd5adb5c7bbdc31e07b00a328a8f`.
-- GitHub Actions Quality workflow run `52303677189` (run #975) **passed** on that exact head: PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint workflow step, Vitest, production build and strict application TypeScript.
-- Exact-SHA Vercel preview is **READY**: [Open Lumquo preview](https://lumquo-ov1egzj8z-genecrausu-3414.vercel.app/). Deployment `dpl_FvL1v8ftLu6E4uWrmV4e9egxvDRe`, target `null` (preview only, not production).
-- Added bounded execution-session retries. Claim attempts are counted from append-only task-claim events per task/session; explicit failure reports and expired leases are retried only within a three-claim limit, then the task is blocked for owner intervention.
-- The next-step MCP invocation reconciles expired leases before claiming another task. Failure reports use an allowlist and require a current authenticated lease. No background loop, paid worker, model provider or external adapter is enabled by this change.
-- PostgreSQL tests verify requeue twice then block, reject claims after exhaustion, apply the same bound to expired leases, preserve cancellation lease cleanup, and restrict failure reporting to authenticated users.
+- Latest implementation code head: `044ff1f750f32209a847daa8aa8a9a86c8c08425`.
+- GitHub Actions Quality workflow PR run `52305136210` (run #986) **passed** on that exact head: PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint workflow step, Vitest, production build and strict application TypeScript.
+- Exact-SHA Vercel preview is **READY**: [Open Lumquo preview](https://lumquo-2em1vhhjk-genecrausu-3414.vercel.app/). Deployment `dpl_B7TNtpHUJptqC3tNJcJtt3BynMQK`, target `null` (preview only, not production).
+- Added bounded execution-session retries. Claim attempts are counted from append-only task-claim events per task/session; explicit failure reports and expired leases are retried only within a three-claim limit, then the task is blocked for owner intervention. The next-step MCP invocation reconciles expired leases before claiming another task.
+- Added a read-only whole-plan execution status snapshot to `lumquo_get_execution_session`: planned-task completion/progress, current-wave size, task status counts, per-task claim attempts/attempts remaining, active and expired leases, owner-review items, dependency-blocked task IDs and a recommended next action.
+- Status reporting is authenticated and project-owner scoped. It does not claim tasks, recover leases, advance waves, write state, call providers or start a worker.
+- Status tests cover whole-plan progress, session-scoped claims, expired third attempts, ordinary dependency blocks versus retry exhaustion, owner-review waits, and paused/empty sessions. The retry PostgreSQL tests verify requeue twice then block, claim rejection after exhaustion, expired lease limits, cancellation lease cleanup, and authenticated-only failure reporting.
 - Authenticated browser end-to-end testing and real Roblox Studio/Blender runtime verification remain outstanding. Paid task worker, provider execution, production aliases, credentials, billing changes and production migrations remain untouched.
 
 # Current owner access request
@@ -251,6 +252,15 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 
 
 
+
+## Whole-plan execution status reporting
+
+- [x] Summarize whole-plan task totals, completion percentage, remaining work and current-wave size from the persisted session plan.
+- [x] Derive per-task claim attempts and attempts remaining from append-only ChatGPT claim events scoped to the current session.
+- [x] Report task status counts, active and expired leases, queued assignments, owner-review items and suggested next action.
+- [x] Distinguish ordinary prerequisite-blocked tasks from tasks blocked after exhausting the three-claim retry limit.
+- [x] Scope the read-only status endpoint to the authenticated project owner and bound task/event queries.
+- [x] Add regression coverage for progress, session isolation, lease expiry, retry exhaustion, dependency blocks, review waits and paused/empty sessions.
 
 ## Bounded execution-session retries
 
