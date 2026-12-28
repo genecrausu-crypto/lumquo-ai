@@ -235,3 +235,110 @@ export function evaluateModCompatibility(
     ? { status: "warning", reasons }
     : { status: "confirmed", reasons: ["Declared game version, dependencies and execution side match."] };
 }
+
+
+export type ModInstallPlanEntry = {
+  path: string;
+  sizeBytes: number;
+  operation: "create" | "replace";
+  backupRequired: boolean;
+};
+
+export type ModInstallPlan =
+  | {
+      status: "ready";
+      entries: readonly ModInstallPlanEntry[];
+      totalBytes: number;
+      overwriteCount: number;
+    }
+  | {
+      status: "blocked";
+      reason: "invalid_archive" | "invalid_inventory" | "existing_file_conflict" | "path_conflict";
+      conflicts: readonly string[];
+    };
+
+export type ModInstallPlanInput = {
+  archiveEntries: unknown;
+  allowedDestinationRoots: readonly string[];
+  /** File paths reported by a future, permission-scoped desktop inventory. */
+  existingFiles: readonly string[];
+  /** Must be explicitly true to plan replacement of an existing file. */
+  overwriteExisting?: boolean;
+  limits?: ModArchiveLimits;
+};
+
+/**
+ * Creates a metadata-only install preview. It never extracts archives, accesses
+ * the filesystem, creates backups, or writes into a game directory.
+ */
+export function createModInstallPlan(input: ModInstallPlanInput): ModInstallPlan {
+  const validation = validateModArchiveEntries(
+    input.archiveEntries,
+    input.allowedDestinationRoots,
+    input.limits ?? DEFAULT_MOD_ARCHIVE_LIMITS,
+  );
+  if (!validation.valid) {
+    return { status: "blocked", reason: "invalid_archive", conflicts: [validation.reason] };
+  }
+  if (!Array.isArray(input.existingFiles)) {
+    return { status: "blocked", reason: "invalid_inventory", conflicts: ["Existing-file inventory is invalid."] };
+  }
+
+  const roots = input.allowedDestinationRoots.map((root) => normalizeModArchivePath(root)?.toLocaleLowerCase("en-US"));
+  const existing = new Map<string, string>();
+  for (const rawPath of input.existingFiles) {
+    if (typeof rawPath !== "string") {
+      return { status: "blocked", reason: "invalid_inventory", conflicts: ["Existing-file inventory contains a non-string path."] };
+    }
+    const normalized = normalizeModArchivePath(rawPath);
+    const key = normalized?.toLocaleLowerCase("en-US");
+    if (!normalized || normalized.length > (input.limits ?? DEFAULT_MOD_ARCHIVE_LIMITS).maxPathLength ||
+      !roots.some((root) => root && (key === root || key?.startsWith(root + "/")))) {
+      return { status: "blocked", reason: "invalid_inventory", conflicts: [rawPath] };
+    }
+    if (existing.has(key)) {
+      return { status: "blocked", reason: "invalid_inventory", conflicts: [existing.get(key)!, rawPath] };
+    }
+    existing.set(key, normalized);
+  }
+
+  const archiveEntries = validation.entries.filter((entry) => entry.kind === "file");
+  const pathConflicts: string[] = [];
+  for (const entry of validation.entries) {
+    const key = entry.path.toLocaleLowerCase("en-US");
+    for (const [existingKey, existingPath] of existing) {
+      const existingIsParent = key.startsWith(existingKey + "/");
+      const archiveFileIsParent = entry.kind === "file" && existingKey.startsWith(key + "/");
+      if (existingIsParent || archiveFileIsParent) {
+        pathConflicts.push(existingPath + " ↔ " + entry.path);
+      }
+    }
+  }
+  if (pathConflicts.length) {
+    return { status: "blocked", reason: "path_conflict", conflicts: [...new Set(pathConflicts)] };
+  }
+
+  const conflicts = archiveEntries
+    .filter((entry) => existing.has(entry.path.toLocaleLowerCase("en-US")))
+    .map((entry) => entry.path);
+  if (conflicts.length && input.overwriteExisting !== true) {
+    return { status: "blocked", reason: "existing_file_conflict", conflicts };
+  }
+
+  const entries = archiveEntries.map((entry): ModInstallPlanEntry => {
+    const replacing = existing.has(entry.path.toLocaleLowerCase("en-US"));
+    return {
+      path: entry.path,
+      sizeBytes: entry.sizeBytes,
+      operation: replacing ? "replace" : "create",
+      backupRequired: replacing,
+    };
+  });
+
+  return {
+    status: "ready",
+    entries,
+    totalBytes: entries.reduce((total, entry) => total + entry.sizeBytes, 0),
+    overwriteCount: conflicts.length,
+  };
+}
