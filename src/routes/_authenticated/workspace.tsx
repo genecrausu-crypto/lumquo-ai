@@ -23,6 +23,7 @@ import { ensureThread } from "@/lib/chat-history";
 import { createVideo } from "@/lib/videos.functions";
 import { PROJECT_EXECUTION_MODES, type ProjectExecutionMode } from "@/lib/project-execution-mode";
 import { evaluateProjectExecutionGate } from "@/lib/project-execution-gate";
+import type { ProjectExecutionSessionProgress } from "@/lib/project-execution-session-status";
 
 type Project = {
   id: string;
@@ -51,6 +52,8 @@ type Task = {
   status: "queued" | "claimed" | "in_progress" | "blocked" | "review" | "completed" | "cancelled";
   assigned_to: string;
   priority: number;
+  lease_owner?: string | null;
+  lease_expires_at?: string | null;
   input: Record<string, unknown>;
   output: Record<string, unknown>;
   created_at: string;
@@ -168,6 +171,7 @@ type WorkspaceData = {
   executionSessions?: ExecutionSession[];
   executionSessionEvents?: ExecutionSessionEvent[];
   executionSessionsReady?: boolean;
+  executionSessionProgress?: ProjectExecutionSessionProgress;
   requirementsReady?: boolean;
   project?: Project;
 };
@@ -179,6 +183,19 @@ export const Route = createFileRoute("/_authenticated/workspace")({
 
 function statusLabel(status: Task["status"]) {
   return status.replaceAll("_", " ");
+}
+
+function executionSessionNextActionLabel(action: ProjectExecutionSessionProgress["next_action"]) {
+  const labels: Record<ProjectExecutionSessionProgress["next_action"], string> = {
+    session_not_running: "Session is paused or finished.",
+    owner_intervention_required: "Owner intervention is needed before this plan can continue.",
+    claim_next_chatgpt_task: "An eligible task is ready for ChatGPT.",
+    wait_for_active_task: "Waiting for an active task or lease to finish.",
+    wait_for_other_executor: "Waiting for a task assigned to another executor.",
+    owner_review_required: "A completed result is waiting for your review.",
+    inspect_remaining_plan: "Inspect remaining tasks and their dependencies.",
+  };
+  return labels[action];
 }
 
 function taskEventLabel(eventType: string) {
@@ -232,6 +249,9 @@ function SharedWorkspace() {
   const [decisions, setDecisions] = useState<ProjectDecision[]>([]);
   const [executionSessions, setExecutionSessions] = useState<ExecutionSession[]>([]);
   const [executionSessionEvents, setExecutionSessionEvents] = useState<ExecutionSessionEvent[]>([]);
+  const [executionSessionProgress, setExecutionSessionProgress] = useState<ProjectExecutionSessionProgress | null>(null);
+  const [executionSessionProgressLoading, setExecutionSessionProgressLoading] = useState(false);
+  const [executionSessionProgressError, setExecutionSessionProgressError] = useState("");
   const [executionSessionsReady, setExecutionSessionsReady] = useState(true);
   const [requirementsReady, setRequirementsReady] = useState(true);
   const [requirementTitle, setRequirementTitle] = useState("");
@@ -403,6 +423,11 @@ function SharedWorkspace() {
   const currentSessionProgress = currentSessionTasks.length > 0
     ? Math.round((currentSessionResolvedCount / currentSessionTasks.length) * 100)
     : 0;
+  const sessionTaskCount = executionSessionProgress?.planned_task_count ?? currentSessionTasks.length;
+  const sessionResolvedCount = executionSessionProgress?.resolved_task_count ?? currentSessionResolvedCount;
+  const sessionProgressPercent = sessionTaskCount > 0
+    ? Math.round((sessionResolvedCount / sessionTaskCount) * 100)
+    : currentSessionProgress;
   const currentSessionEvents = useMemo(
     () => currentExecutionSession
       ? executionSessionEvents.filter((event) => event.session_id === currentExecutionSession.id)
@@ -410,6 +435,38 @@ function SharedWorkspace() {
       : [],
     [currentExecutionSession, executionSessionEvents],
   );
+
+  useEffect(() => {
+    const sessionId = currentExecutionSession?.id;
+    let active = true;
+    if (!sessionId) {
+      setExecutionSessionProgress(null);
+      setExecutionSessionProgressError("");
+      setExecutionSessionProgressLoading(false);
+      return () => { active = false; };
+    }
+
+    setExecutionSessionProgressLoading(true);
+    setExecutionSessionProgressError("");
+    void callApi("POST", { action: "get_execution_session_status", session_id: sessionId })
+      .then((data) => {
+        if (!active) return;
+        setExecutionSessionProgress(data.executionSessionProgress ?? null);
+      })
+      .catch((cause) => {
+        if (!active) return;
+        setExecutionSessionProgress(null);
+        setExecutionSessionProgressError(
+          cause instanceof Error ? cause.message : "Session progress is temporarily unavailable.",
+        );
+      })
+      .finally(() => {
+        if (active) setExecutionSessionProgressLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [callApi, currentExecutionSession?.id, tasks, events]);
+
   const projectDependencies = useMemo(
     () => dependencies.filter((dependency) => dependency.project_id === selectedProjectId),
     [dependencies, selectedProjectId],
@@ -2111,13 +2168,37 @@ function SharedWorkspace() {
                         <>
                           <div className="mt-2 flex items-center justify-between gap-3 text-[10px] text-muted-foreground">
                             <span>{sessionExecutionModeLabel}</span>
-                            <span className="tabular-nums">{currentSessionResolvedCount}/{currentSessionTasks.length} tasks resolved</span>
+                            <span className="tabular-nums">{sessionResolvedCount}/{sessionTaskCount} tasks resolved</span>
                           </div>
                           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
                             role="progressbar" aria-label="Execution session progress"
-                            aria-valuemin={0} aria-valuemax={100} aria-valuenow={currentSessionProgress}>
-                            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${currentSessionProgress}%` }} />
+                            aria-valuemin={0} aria-valuemax={100} aria-valuenow={sessionProgressPercent}>
+                            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${sessionProgressPercent}%` }} />
                           </div>
+                          {executionSessionProgress && (
+                            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                              <span>{executionSessionProgress.queued_for_chatgpt} ChatGPT-ready</span>
+                              <span>{executionSessionProgress.active_leases} active</span>
+                              <span>{executionSessionProgress.awaiting_owner_review} in review</span>
+                              <span>{executionSessionProgress.blocked_task_ids.length} blocked</span>
+                              {executionSessionProgress.owner_intervention_required && (
+                                <span className="font-semibold text-destructive">
+                                  {executionSessionProgress.owner_intervention_task_ids.length + executionSessionProgress.missing_task_ids.length} need owner action
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {executionSessionProgressLoading && (
+                            <p className="mt-1 text-[10px] text-muted-foreground">Refreshing session progress…</p>
+                          )}
+                          {executionSessionProgressError && (
+                            <p className="mt-1 text-[10px] text-muted-foreground">{executionSessionProgressError}</p>
+                          )}
+                          {executionSessionProgress && (
+                            <p className="mt-1 text-[10px] text-muted-foreground">
+                              {executionSessionNextActionLabel(executionSessionProgress.next_action)}
+                            </p>
+                          )}
                           {currentExecutionSession.checkpoint_summary && (
                             <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
                               Last checkpoint note: {currentExecutionSession.checkpoint_summary}
@@ -2138,12 +2219,26 @@ function SharedWorkspace() {
                             <div className="mt-2 rounded-md border border-border bg-card/60 p-2">
                               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Current wave</p>
                               <ul className="mt-1 space-y-1">
-                                {currentWaveTasks.map((task) => (
-                                  <li key={task.id} className="flex flex-wrap items-center gap-2 text-[11px]">
-                                    <span className="min-w-0 flex-1">{task.title}</span>
-                                    <span className="text-[10px] capitalize text-muted-foreground">{statusLabel(task.status)}</span>
-                                  </li>
-                                ))}
+                                {currentWaveTasks.map((task) => {
+                                  const taskProgress = executionSessionProgress?.tasks.find((item) => item.id === task.id);
+                                  return (
+                                    <li key={task.id} className="flex flex-wrap items-center gap-2 text-[11px]">
+                                      <span className="min-w-0 flex-1">{task.title}</span>
+                                      <span className="text-[10px] capitalize text-muted-foreground">{statusLabel(task.status)}</span>
+                                      {taskProgress && taskProgress.claim_attempts > 0 && (
+                                        <span className="text-[10px] text-muted-foreground tabular-nums">
+                                          {taskProgress.claim_attempts}/3 attempts · {taskProgress.attempts_remaining} left
+                                        </span>
+                                      )}
+                                      {taskProgress?.owner_intervention_required && (
+                                        <span className="text-[10px] font-semibold text-destructive">Owner action</span>
+                                      )}
+                                      {taskProgress?.lease_expired && (
+                                        <span className="text-[10px] font-semibold text-destructive">Lease expired</span>
+                                      )}
+                                    </li>
+                                  );
+                                })}
                               </ul>
                             </div>
                           )}

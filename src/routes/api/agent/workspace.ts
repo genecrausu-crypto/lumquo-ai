@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
 import { createRobloxProjectScaffold } from "@/lib/roblox-project-scaffold";
 import { buildProjectOrchestrationPreview } from "@/lib/project-orchestrator";
+import { summarizeProjectExecutionSession } from "@/lib/project-execution-session-status";
 
 type AuthenticatedClient = {
   supabase: SupabaseClient<Database>;
@@ -206,6 +207,11 @@ const cancelExecutionSessionSchema = z.object({
   confirmed: z.literal(true),
 });
 
+const getExecutionSessionStatusSchema = z.object({
+  action: z.literal("get_execution_session_status"),
+  session_id: z.string().uuid(),
+});
+
 
 const createRequirementSchema = z.object({
   action: z.literal("create_requirement"),
@@ -262,6 +268,7 @@ const actionSchema = z.discriminatedUnion("action", [
   startExecutionSessionSchema,
   resumeExecutionSessionSchema,
   cancelExecutionSessionSchema,
+  getExecutionSessionStatusSchema,
   createRequirementSchema,
   updateRequirementSchema,
   addDecisionSchema,
@@ -377,6 +384,68 @@ export const Route = createFileRoute("/api/agent/workspace")({
         }
 
         const action = parsed.data;
+        if (action.action === "get_execution_session_status") {
+          const { data: session, error: sessionError } = await auth.supabase.from("agent_execution_sessions")
+            .select("id,project_id,user_id,status,checkpoint,planned_task_ids,current_wave")
+            .eq("id", action.session_id)
+            .eq("user_id", auth.userId)
+            .maybeSingle();
+          if (schemaUnavailable(sessionError))
+            return Response.json({ error: "Execution sessions are not available on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (sessionError) return Response.json({ error: "The execution session could not be loaded." }, { status: 500 });
+          if (!session) return Response.json({ error: "That execution session was not found in your account." }, { status: 404 });
+
+          const plannedTaskIds = Array.isArray(session.planned_task_ids)
+            ? session.planned_task_ids.filter((id): id is string => typeof id === "string")
+            : [];
+          const currentWaveTaskIds = Array.isArray(session.current_wave)
+            ? session.current_wave.filter((id): id is string => typeof id === "string")
+            : [];
+          const taskIds = [...new Set(plannedTaskIds.length ? plannedTaskIds : currentWaveTaskIds)].slice(0, 100);
+
+          const [tasksResult, claimEventsResult] = taskIds.length
+            ? await Promise.all([
+                auth.supabase.from("agent_tasks")
+                  .select("id,title,status,assigned_to,priority,lease_owner,lease_expires_at")
+                  .eq("project_id", session.project_id)
+                  .eq("user_id", auth.userId)
+                  .in("id", taskIds)
+                  .limit(100),
+                auth.supabase.from("agent_task_events")
+                  .select("task_id,actor,event_type,payload,created_at")
+                  .eq("project_id", session.project_id)
+                  .eq("user_id", auth.userId)
+                  .eq("actor", "chatgpt")
+                  .eq("event_type", "claimed")
+                  .contains("payload", { execution_session_id: session.id })
+                  .in("task_id", taskIds)
+                  .order("created_at", { ascending: true })
+                  .limit(300),
+              ])
+            : [
+                { data: [], error: null },
+                { data: [], error: null },
+              ];
+          if (schemaUnavailable(tasksResult.error) || schemaUnavailable(claimEventsResult.error))
+            return Response.json({ error: "Execution-session task history is not available on this deployment yet.", code: "WORKSPACE_NOT_READY" }, { status: 503 });
+          if (tasksResult.error || claimEventsResult.error)
+            return Response.json({ error: "Execution-session progress could not be calculated." }, { status: 500 });
+
+          const progress = summarizeProjectExecutionSession({
+            sessionId: session.id,
+            sessionStatus: session.status,
+            checkpoint: session.checkpoint,
+            plannedTaskIds: taskIds,
+            currentWaveTaskIds,
+            tasks: tasksResult.data ?? [],
+            claimEvents: claimEventsResult.data ?? [],
+          });
+          return Response.json(
+            { progress },
+            { headers: { "Cache-Control": "private, no-store" } },
+          );
+        }
+
         if (action.action === "start_execution_session") {
           const { data: project, error: projectError } = await auth.supabase.from("agent_projects")
             .select("id,title,status,metadata").eq("id", action.project_id).maybeSingle();
