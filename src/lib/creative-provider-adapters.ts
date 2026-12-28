@@ -35,40 +35,48 @@ export function validateCreativeProviderRequest(
   }
 
   const value = input as Record<string, unknown>;
-  if (typeof value.prompt !== "string") {
+  const rawPrompt = value["prompt"];
+  if (typeof rawPrompt !== "string") {
     return { valid: false, reason: "invalid_prompt" };
   }
-  const prompt = value.prompt.trim();
+  const prompt = rawPrompt.trim();
   if (!prompt || prompt.length > 4000) {
     return { valid: false, reason: "invalid_prompt" };
   }
 
-  const allowedAspectRatios = ["1:1", "4:5", "16:9", "9:16"];
-  if (
-    value.aspectRatio !== undefined &&
-    (typeof value.aspectRatio !== "string" || !allowedAspectRatios.includes(value.aspectRatio))
-  ) {
-    return { valid: false, reason: "invalid_aspect_ratio" };
+  const allowedAspectRatios = ["1:1", "4:5", "16:9", "9:16"] as const;
+  const rawAspectRatio = value["aspectRatio"];
+  let aspectRatio: NonNullable<CreativeProviderRequest["aspectRatio"]> | undefined;
+  if (rawAspectRatio !== undefined) {
+    if (
+      typeof rawAspectRatio !== "string" ||
+      !allowedAspectRatios.includes(rawAspectRatio as (typeof allowedAspectRatios)[number])
+    ) {
+      return { valid: false, reason: "invalid_aspect_ratio" };
+    }
+    aspectRatio = rawAspectRatio as NonNullable<CreativeProviderRequest["aspectRatio"]>;
   }
 
-  if (
-    value.durationSeconds !== undefined &&
-    (typeof value.durationSeconds !== "number" ||
-      !Number.isInteger(value.durationSeconds) ||
-      value.durationSeconds < 1 ||
-      value.durationSeconds > 600)
-  ) {
-    return { valid: false, reason: "invalid_duration" };
+  const rawDurationSeconds = value["durationSeconds"];
+  let durationSeconds: number | undefined;
+  if (rawDurationSeconds !== undefined) {
+    if (
+      typeof rawDurationSeconds !== "number" ||
+      !Number.isInteger(rawDurationSeconds) ||
+      rawDurationSeconds < 1 ||
+      rawDurationSeconds > 600
+    ) {
+      return { valid: false, reason: "invalid_duration" };
+    }
+    durationSeconds = rawDurationSeconds;
   }
 
   return {
     valid: true,
     request: {
       prompt,
-      ...(value.aspectRatio === undefined
-        ? {}
-        : { aspectRatio: value.aspectRatio as CreativeProviderRequest["aspectRatio"] }),
-      ...(value.durationSeconds === undefined ? {} : { durationSeconds: value.durationSeconds as number }),
+      ...(aspectRatio === undefined ? {} : { aspectRatio }),
+      ...(durationSeconds === undefined ? {} : { durationSeconds }),
     },
   };
 }
