@@ -159,7 +159,7 @@ describe("mod compatibility evaluation", () => {
     const uncertain: ModDescriptor = {
       ...baseMod,
       dependencies: [{ modId: "optional-pack", optional: true }],
-      supportedGameVersions: undefined,
+      supportedGameVersions: [],
       executionSide: "unknown",
     };
     const result = evaluateModCompatibility({
