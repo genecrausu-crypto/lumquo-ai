@@ -1090,39 +1090,6 @@ const createdProjectEvents = await tx`
     if (secondLease.length !== 1 || secondLease[0]?.status !== "claimed")
       throw new Error("A second eligible current-wave task could not be claimed through its session.");
 
-    // Failed attempts are requeued only within the three-claim budget, then blocked.
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      if (attempt > 1) {
-        const retryClaim = await tx.unsafe(
-          "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
-          [leaseSessionId, leaseTaskB],
-        );
-        if (retryClaim.length !== 1 || retryClaim[0]?.status !== "claimed")
-          throw new Error(`Session failure retry ${attempt} could not reclaim its requeued task.`);
-      }
-      const failureResult = await tx.unsafe(
-        "SELECT * FROM public.fail_agent_execution_task_attempt($1::uuid, $2::uuid, $3::text)",
-        [leaseSessionId, leaseTaskB, attempt === 1 ? "tool_unavailable" : "verification_failed"],
-      );
-      const expectedStatus = attempt < 3 ? "queued" : "blocked";
-      if (failureResult.length !== 1 || failureResult[0]?.status !== expectedStatus
-          || failureResult[0]?.lease_owner !== null || failureResult[0]?.lease_expires_at !== null)
-        throw new Error(`Session task failure attempt ${attempt} did not follow the bounded retry policy.`);
-    }
-    let exhaustedRetryClaimRejected = false;
-    try {
-      await tx.savepoint(async (sp) => sp.unsafe(
-        "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
-        [leaseSessionId, leaseTaskB],
-      ));
-    } catch (error) {
-      exhaustedRetryClaimRejected = error instanceof Error
-        && error.message.includes("EXECUTION_SESSION_TASK_NOT_CLAIMABLE_OR_RETRY_LIMIT_REACHED");
-      if (!exhaustedRetryClaimRejected) throw error;
-    }
-    if (!exhaustedRetryClaimRejected)
-      throw new Error("A task remained claimable after its three-attempt session retry budget was exhausted.");
-
     await tx.unsafe(
       "UPDATE public.agent_tasks SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
       [leaseTaskA],
@@ -1417,26 +1384,78 @@ const createdProjectEvents = await tx`
 
     // Repeatedly expired leases use the same three-claim budget and then block.
     const expiryRetryTaskId = randomUUID();
+    const failureRetryTaskId = randomUUID();
     await tx.unsafe(
-      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Expiry retry task', 'chatgpt', 'queued')",
-      [expiryRetryTaskId, projectId, userId],
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Expiry retry task', 'chatgpt', 'queued'), ($4, $2, $3, 'Explicit failure retry task', 'chatgpt', 'queued')",
+      [expiryRetryTaskId, projectId, userId, failureRetryTaskId],
     );
     const expiryRetrySession = await tx.unsafe(
       "SELECT * FROM public.start_agent_execution_session($1::uuid, 'routine', $2::jsonb, true)",
       [projectId, {
         mode: "autonomous",
         decision: "continue",
-        nextWave: [{ id: expiryRetryTaskId, title: "Expiry retry task", status: "queued", assigned_to: "chatgpt", priority: 3 }],
+        nextWave: [
+          { id: expiryRetryTaskId, title: "Expiry retry task", status: "queued", assigned_to: "chatgpt", priority: 3 },
+          { id: failureRetryTaskId, title: "Explicit failure retry task", status: "queued", assigned_to: "chatgpt", priority: 3 },
+        ],
       }],
     );
     const expiryRetrySessionId = expiryRetrySession[0]?.id;
+
+    // Explicitly reported failures and expired leases use the same three-claim budget.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const retryClaim = await tx.unsafe(
+        "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+        [expiryRetrySessionId, failureRetryTaskId],
+      );
+      if (retryClaim.length !== 1 || retryClaim[0]?.status !== "claimed")
+        throw new Error(`Session failure retry ${attempt} could not claim its task.`);
+      const failureResult = await tx.unsafe(
+        "SELECT * FROM public.fail_agent_execution_task_attempt($1::uuid, $2::uuid, $3::text)",
+        [expiryRetrySessionId, failureRetryTaskId, attempt === 1 ? "tool_unavailable" : "verification_failed"],
+      );
+      const expectedStatus = attempt < 3 ? "queued" : "blocked";
+      if (failureResult.length !== 1 || failureResult[0]?.status !== expectedStatus
+          || failureResult[0]?.lease_owner !== null || failureResult[0]?.lease_expires_at !== null)
+        throw new Error(`Session task failure attempt ${attempt} did not follow the bounded retry policy.`);
+    }
+    let exhaustedRetryClaimRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.agent_tasks WHERE id = $1 AND status = 'queued'",
+        [failureRetryTaskId],
+      ));
+      const exhausted = await tx.unsafe(
+        "SELECT * FROM public.agent_tasks WHERE id = $1 AND status = 'blocked'",
+        [failureRetryTaskId],
+      );
+      exhaustedRetryClaimRejected = exhausted.length === 1;
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+    }
+    if (!exhaustedRetryClaimRejected)
+      throw new Error("A task did not remain blocked after its three-attempt session retry budget was exhausted.");
+    let exhaustedExplicitClaimRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+        [expiryRetrySessionId, failureRetryTaskId],
+      ));
+    } catch (error) {
+      exhaustedExplicitClaimRejected = error instanceof Error
+        && error.message.includes("EXECUTION_SESSION_TASK_NOT_CLAIMABLE_OR_RETRY_LIMIT_REACHED");
+      if (!exhaustedExplicitClaimRejected) throw error;
+    }
+    if (!exhaustedExplicitClaimRejected)
+      throw new Error("A task remained claimable after its three-attempt session retry budget was exhausted.");
+
     for (let attempt = 1; attempt <= 3; attempt++) {
       const claimed = await tx.unsafe(
         "SELECT * FROM public.claim_next_agent_execution_task($1::uuid, 60)",
         [expiryRetrySessionId],
       );
-      if (claimed.length !== 1 || claimed[0]?.status !== "claimed")
-        throw new Error(`Expired lease attempt ${attempt} could not be claimed.`);
+      if (claimed.length !== 1 || claimed[0]?.id !== expiryRetryTaskId || claimed[0]?.status !== "claimed")
+        throw new Error(`Expired lease attempt ${attempt} could not claim its eligible task.`);
       await tx.unsafe(
         "UPDATE public.agent_tasks SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE id = $1",
         [expiryRetryTaskId],
