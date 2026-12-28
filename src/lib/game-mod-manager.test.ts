@@ -41,7 +41,7 @@ describe("mod archive validation", () => {
     ["UNC path", "\\\\server\\share\\evil.dll"],
     ["alternate data stream", "Mods/file.txt:stream"],
     ["reserved device name", "Mods/CON/config.txt"],
-    ["control character", "Mods/bad\\u0001name.txt"],
+    ["control character", `Mods/bad${String.fromCharCode(1)}name.txt`],
   ])("rejects %s", (_label, path) => {
     expect(
       validateModArchiveEntries([{ path, sizeBytes: 1 }], ["Mods"], limits),
