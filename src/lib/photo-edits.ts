@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const EDITED_PHOTO_PREFIX = "edited:";
 export const EDITED_PHOTO_BUCKET = "edited-photos";
+/** Paid image-edit requests stay off until the owner explicitly approves the provider and cost. */
+export const PHOTO_EDITING_ENABLED = false;
 export const editedPhotoSchema = z.object({
   type: z.literal("edited-photo"),
   path: z.string(),

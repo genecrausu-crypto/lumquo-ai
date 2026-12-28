@@ -18,7 +18,7 @@ import {
 import { deriveThreadTitle } from "@/lib/thread-title";
 import { scamVideoProblem, videoLinksIn } from "@/lib/video-links";
 import { videoContentProblem } from "@/lib/video-rules";
-import { canEditSavedPhoto, editedPhotoParts, EDITED_PHOTO_BUCKET, isOwnedPhotoPath, photoEditProblem, type EditedPhotoPart } from "@/lib/photo-edits";
+import { canEditSavedPhoto, editedPhotoParts, EDITED_PHOTO_BUCKET, isOwnedPhotoPath, photoEditProblem, PHOTO_EDITING_ENABLED, type EditedPhotoPart } from "@/lib/photo-edits";
 
 const requestSchema = z
   .object({
@@ -97,12 +97,14 @@ function messageText(parts: Json): string {
     .join("\n");
 }
 
-function safeStreamError(error: unknown) {
+function safeStreamError(error: unknown, photoEdit = false) {
   if (error instanceof OpenRouterError) {
     if (error.code === "rate_limited")
-      return "Lumquo is receiving a lot of requests. Please wait a moment before trying again.";
+      return "The free AI service is at its current request limit. Please wait and try again.";
     if (error.code === "payment_required")
-      return "AI usage is temporarily unavailable. Please try again later.";
+      return photoEdit
+        ? "Photo editing is unavailable because its separate image provider requires credits. Changing the chat model does not change the photo-edit provider."
+        : "The selected AI route was rejected by its provider credit or usage limit. No paid fallback was attempted. Try Free Models or Muso (free).";
     if (error.code === "cancelled") return "Generation stopped.";
     if (error.code === "configuration")
       return "Lumquo’s AI service is not configured yet. Please try again later.";
@@ -127,6 +129,13 @@ export const Route = createFileRoute("/api/chat")({
           input = requestSchema.parse(await request.json());
         } catch {
           return Response.json({ error: "Write a message before sending." }, { status: 400 });
+        }
+
+        if (input.editPhoto && !PHOTO_EDITING_ENABLED) {
+          return Response.json(
+            { error: "Photo editing is paused because its current image provider requires credits and has not been approved. No paid request was sent." },
+            { status: 503 },
+          );
         }
 
         const { data: thread, error: threadError } = await supabase
@@ -390,7 +399,7 @@ export const Route = createFileRoute("/api/chat")({
         }
         const hasVideo = turns.some((turn) => turn.media.some((item) => item.kind === "video"));
         const selectedChatModel = resolveChatModel(input.model);
-        if (selectedChatModel.freeOnly && (input.editPhoto || hasVideo)) {
+        if (selectedChatModel.freeOnly && hasVideo) {
           return Response.json(
             { error: "Free Models supports chat and image understanding only. Choose another model for video analysis or photo editing; Lumquo will not switch to a paid model automatically." },
             { status: 400 },
@@ -511,32 +520,15 @@ export const Route = createFileRoute("/api/chat")({
                     signal: request.signal,
                   })) yield delta;
                 };
-                try {
-                  for await (const delta of streamModel(
-                    model,
-                    input.codeMode && planConfig.id === "standard"
-                      ? Math.min(planConfig.maxOutputTokens, 650)
-                      : planConfig.maxOutputTokens,
-                    planConfig.reasoningEffort,
-                  )) {
-                    fullText += delta;
-                    send({ type: "response.output_text.delta", delta });
-                  }
-                } catch (error) {
-                  // Retry unaffordable requests on Muso and report the model that answered.
-                  if (!(error instanceof OpenRouterError) || error.code !== "payment_required" || selectedModel.id === "muso" || selectedModel.freeOnly || hasVideo) {
-                    throw error;
-                  }
-                  const fallbackModel = resolveChatModel("muso");
-                  responseModelId = fallbackModel.id;
-                  for await (const delta of streamModel(
-                    fallbackModel.model,
-                    planConfig.maxOutputTokens,
-                    "low",
-                  )) {
-                    fullText += delta;
-                    send({ type: "response.output_text.delta", delta });
-                  }
+                for await (const delta of streamModel(
+                  model,
+                  input.codeMode && planConfig.id === "standard"
+                    ? Math.min(planConfig.maxOutputTokens, 650)
+                    : planConfig.maxOutputTokens,
+                  planConfig.reasoningEffort,
+                )) {
+                  fullText += delta;
+                  send({ type: "response.output_text.delta", delta });
                 }
               }
 
@@ -562,7 +554,7 @@ export const Route = createFileRoute("/api/chat")({
               send({ type: "vela.completed", messageId: assistant.id, plan });
             } catch (error) {
               console.error("Lumquo stream failed", error);
-              send({ type: "vela.error", message: safeStreamError(error) });
+              send({ type: "vela.error", message: safeStreamError(error, Boolean(editSource)) });
             } finally {
               controller.close();
             }

@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { AIAvatar } from "@/components/ai-avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CHAT_MODELS, resolveChatModel, type ChatModelId } from "@/lib/chat-models";
+import { PHOTO_EDITING_ENABLED } from "@/lib/photo-edits";
 
 export type SentAttachment = {
   id: string;
@@ -283,7 +284,7 @@ export function ChatComposer({
           <PromptInputButton
             aria-label="Edit photo"
             aria-pressed={editPhoto}
-            disabled={disabled || busy}
+            disabled={disabled || busy || !PHOTO_EDITING_ENABLED}
             onClick={() => { onEditPhotoChange(!editPhoto); onCreateImageChange(false); onCodeModeChange(false); }}
             className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", editPhoto ? "bg-primary/10 text-primary" : "text-muted-foreground")}
           >
@@ -332,7 +333,7 @@ export function ChatComposer({
               </SelectTrigger>
               <SelectContent align="end" className="min-w-60">
                 {CHAT_MODELS.map((model) => (
-                  <SelectItem key={model.id} value={model.id} className="py-2.5">
+                  <SelectItem key={model.id} value={model.id} disabled={!model.enabled} className="py-2.5">
                     <span className="flex items-center gap-2.5">
                       <AIAvatar modelId={model.id} className="size-7" />
                       <span className="flex min-w-0 flex-col items-start">
@@ -363,7 +364,7 @@ export function ChatComposer({
           </div>
         </PromptInputFooter>
       </PromptInput>
-      {editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat. AI edits use credits.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Cloudflare AI. Each generation uses one photo allowance.</p>}{codeMode && <p className="mt-2 px-3 text-xs text-muted-foreground">Code Mode: build game scripts, apps, tools, and other legitimate code. Lumquo will explain where files belong and how to test them.</p>}
+      {!PHOTO_EDITING_ENABLED && <p className="mt-2 px-3 text-xs text-muted-foreground">Photo editing is paused: its current image provider requires credits and is disabled until explicitly approved.</p>}{editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Cloudflare AI. Each generation uses one photo allowance.</p>}{codeMode && <p className="mt-2 px-3 text-xs text-muted-foreground">Code Mode: build game scripts, apps, tools, and other legitimate code. Lumquo will explain where files belong and how to test them.</p>}
     </div>
   );
 }

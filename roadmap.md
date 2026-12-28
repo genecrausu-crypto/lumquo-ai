@@ -1,3 +1,13 @@
+# Chat provider cost and fallback safety — December 28, 2026
+
+- [x] Make Muso use the verified free Muse Glimmer 1.5 API variant (meta/muse-glimmer-1.5:free) and keep the OpenRouter Free Models router as a free-only option.
+- [x] Set Muso as the default selectable chat model; restore only currently enabled models from browser preferences.
+- [x] Disable GPT-6 Astra and GPT-6.3 Astra paid API routes until explicit provider/cost approval; enforce the restriction on the server as well as in the selector.
+- [x] Remove the automatic paid-model-to-Muso retry. A selected model now either answers or returns its own error; no unannounced model substitution occurs.
+- [x] Pause photo editing while its separate image-edit API requires credits and has not been approved; block requests server-side and explain the reason in the composer.
+- [x] Give distinct user-facing errors for chat-provider credit/usage failures and the separately configured paid photo-edit provider.
+- [ ] Verify a real authenticated free-model chat request on the preview deployment. Automated tests cannot verify the OpenRouter account's live free-model quota or runtime access.
+- No credits were purchased, no API key or environment variable was read or changed, and no paid provider request was made during this change.
 # Photo-editing automated verification — December 28, 2026
 
 - Added provider-adapter tests for reference-image request shape, explicit PNG output, missing provider configuration, unsupported source types and provider payment errors.

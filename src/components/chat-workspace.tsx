@@ -31,7 +31,7 @@ import {
 } from "@/lib/chat-history";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlanConfig, type PlanId } from "@/lib/plans";
-import { DEFAULT_CHAT_MODEL, resolveChatModel, type ChatModelId } from "@/lib/chat-models";
+import { DEFAULT_CHAT_MODEL, resolveChatModel, resolveSelectableChatModel, type ChatModelId } from "@/lib/chat-models";
 import { ProfileDialog } from "@/components/profile-dialog";
 import { getProfile, type Profile } from "@/lib/profiles";
 import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
@@ -54,16 +54,17 @@ export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId
     // survives ChatWorkspace remounts when the user opens a different thread.
     if (typeof window === "undefined") return DEFAULT_CHAT_MODEL;
     try {
-      return resolveChatModel(window.localStorage.getItem("lumquo.chatModel") ?? undefined).id;
+      return resolveSelectableChatModel(window.localStorage.getItem("lumquo.chatModel") ?? undefined).id;
     } catch {
       return DEFAULT_CHAT_MODEL;
     }
   });
 
   const changeModel = (next: ChatModelId) => {
-    setModelId(next);
+    const selectable = resolveSelectableChatModel(next).id;
+    setModelId(selectable);
     try {
-      window.localStorage.setItem("lumquo.chatModel", next);
+      window.localStorage.setItem("lumquo.chatModel", selectable);
     } catch {
       // Keep the in-memory selection even when browser storage is unavailable.
     }
