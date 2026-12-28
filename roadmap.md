@@ -1,11 +1,12 @@
 # Latest development verification
 
-- Latest code head `fbf0273d04d1dd4d1496d43927799cec0bac31e1` passed GitHub Actions Quality workflow run `52190811460` (run #955): PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
-- Exact-SHA Vercel Preview is unavailable for this head. Vercel returned `build-rate-limit` on the Hobby plan; no new deployment was available and no rate-limit workaround was attempted. The most recent confirmed READY preview is from an earlier commit and does not contain this latest result-reconciliation work.
-- The latest feature adds a permission-aware tool registry and a read-only task-result preflight. The preflight validates result mode, JSON bounds, code file count/path/content limits, current-file collisions and manifest completeness; it reports new files versus new revisions without exposing source content.
-- Session result submission repeats the preflight, then relies on PostgreSQL to revalidate the session/task lease and result contract. Results still enter owner review; code files are written only after explicit owner acceptance.
-- Tool planning and reconciliation do not dispatch adapters or write files. Paid execution remains disabled, external/unconnected integrations remain blocked, and no production schema, alias, credential, provider key or billing setting was changed.
-- Authenticated browser end-to-end testing and real Roblox Studio/Blender runtime verification remain outstanding.
+- Latest code head `9c3cf74cdf9587e559e2a6303a57a82acd3fec33` passed GitHub Actions Quality workflow run `52298940694` (run #965): PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
+- Exact-SHA Vercel preview is **READY**: [Open Lumquo preview](https://lumquo-lou2jk5n0-genecrausu-3414.vercel.app/). Deployment `dpl_EPD3pVD7NA7zv5ggfqMnNNbCGXdp`, target `null` (preview, not production).
+- Added a DeepSeek V4.1 Flash provider-catalogue entry using the official API alias `deepseek-flash`, latest serving version `DeepSeek-V4.1-Flash-1214`, and endpoint `https://api.deepseek.com`.
+- DeepSeek V4.1 Flash is explicitly marked paid API, disconnected, not selectable in Chat, excluded from free-only routing and prohibited as an automatic fallback. Its verified USD token price snapshot and multimodal/tool-call capabilities are recorded for future evaluation. No provider key, balance or paid usage is configured.
+- The free DeepSeek consumer app is not represented as a free developer API. Lumquo has not added DeepSeek to the active chat dropdown and makes no DeepSeek network calls.
+- Added tests for the provider metadata, published pricing, fail-closed readiness and the strict creative-provider request validator. Full Quality run passed.
+- Authenticated browser end-to-end testing and real Roblox Studio/Blender runtime verification remain outstanding. Paid task worker, provider execution, production aliases, credentials, billing changes and production migrations remain untouched.
 
 # Current owner access request
 
