@@ -1,0 +1,77 @@
+# Lumquo Game Mod Manager
+
+## Goal
+
+Provide a permission-scoped, free-first mod management workflow for games the user owns. The first supported game target is 7 Days to Die, with the architecture designed to add other games only after their installation layouts and compatibility rules are verified.
+
+This is a product design and implementation contract. It does not claim that local Steam access, game launch, or runtime verification is already connected.
+
+## User workflows
+
+1. **Discover and inspect** — search trusted public mod catalogues where permitted, or import a mod archive/folder chosen by the user. Display source, version, supported game versions, dependencies, install instructions and multiplayer notes when known. Unknown metadata stays explicitly unknown.
+2. **Detect game** — the desktop companion enumerates only user-approved Steam/library folders and identifies a game using verified manifests and user confirmation. It never scans the whole device.
+3. **Plan install** — inspect archive contents and propose exact destination paths. Show conflicts, dependencies, game-version mismatches and whether a mod is client-side, server-side, or both. No files change during planning.
+4. **Approve and install** — require an explicit per-install confirmation. Stage files in a temporary directory, validate paths and file types, create a restore point/backup for every overwritten file, then atomically move the validated files into the selected game mod directory.
+5. **Diagnose** — compare installed files with the selected mod manifest and report missing files, nested-folder mistakes, unresolved dependencies, duplicate/conflicting files and known game-version incompatibilities. Never silently modify files to "fix" a problem.
+6. **Undo and update** — retain an install manifest and backups so a user can uninstall only files Lumquo installed, restore overwritten files, or review an update diff before applying it.
+7. **Multiplayer profile** — distinguish local client mods from server-required mods and warn that every player/server may need matching versions. Do not connect to, modify, or administer a remote server without separate explicit authorization.
+
+## Trust and permission model
+
+- The cloud Lumquo app cannot read or modify local Steam folders by itself. A separate signed desktop companion is required for local file operations.
+- Pairing is opt-in. The user selects individual Steam library/game folders; the companion grants least-privilege read access first and asks separately for write access.
+- Every install, update, uninstall, restore, game launch, and remote-server operation is a distinct user-approved action. No persistent blanket write permission.
+- The companion exposes a narrow allowlisted file-operation API, not a general shell, terminal, arbitrary process execution, or unrestricted filesystem browser.
+- Reject absolute paths, traversal, drive/UNC paths, alternate data streams, symlinks/reparse points, device files, path collisions and archive bombs. Enforce file-count, expanded-size and nesting limits.
+- Stage and validate archives before touching the game directory. Verify checksums where supplied; do not claim a mod is authentic when no trusted checksum/signature exists.
+- Keep an append-only local audit record of approved actions, file hashes, destination paths and rollback status. Do not upload mod contents or unrelated local files by default.
+- Never request administrator privileges unless a separately reviewed, unavoidable use case is identified. Initial scope should operate within user-writable game folders.
+- Mod discovery must respect each catalogue's terms, access limits and licensing. If automated download is not permitted, provide a source link and user-selected manual import.
+- Free public endpoints are rate-limited and may change. Paid catalogues, paid APIs and paid AI providers stay disabled; no surprise charges or automatic paid fallback.
+
+## Compatibility and multiplayer rules
+
+Each mod record should support:
+- game identifier and supported game-version range;
+- mod version and source URL/provenance;
+- required and optional dependencies;
+- declared install layout and destination allowlist;
+- client/server/both/unknown execution side;
+- conflicts and load-order hints when documented;
+- checksum/signature metadata when available;
+- evidence source and last-checked timestamp.
+
+Compatibility is three-valued: **confirmed**, **warning/unknown**, or **incompatible**. Do not infer confirmed compatibility from a filename or an old community post. A multiplayer checklist should compare client/server mod IDs and versions where the user supplies both manifests; it should not imply that a server was inspected when it was not.
+
+## Phased delivery
+
+### Phase 1 — safe foundation
+- Add typed game, mod, dependency, install-plan and install-manifest contracts.
+- Add pure archive-path and destination validation, compatibility classification and conflict detection.
+- Add tests for traversal, symlinks, archive bombs, duplicate paths, unsupported game versions and client/server distinctions.
+- Add a truthful capability entry marking desktop pairing and local installation unavailable until the companion is implemented and verified.
+
+### Phase 2 — 7 Days to Die local companion
+- Add explicit pairing and selected-folder permissions.
+- Detect the game install and user data locations using verified metadata and user confirmation.
+- Implement read-only inventory and dry-run install plans.
+- Add staged installation, backups, rollback and safe uninstall with tests.
+
+### Phase 3 — multiplayer and mod catalogues
+- Add trusted catalogue connectors only where terms and APIs allow.
+- Add source provenance, dependency resolution and game-version compatibility.
+- Add user-supplied server manifest comparison and clear client/server warnings.
+
+### Phase 4 — broader game support
+- Add one game adapter at a time with tests and verified folder layouts.
+- Prioritize Minecraft, Skyrim, Fallout and GTA V only after game-specific legal, compatibility and install behavior has been reviewed.
+
+## Acceptance criteria
+
+- No local file access without explicit pairing and selected-folder permission.
+- No file changes before the user reviews and approves a dry-run plan.
+- Installation is staged, bounded, auditable and reversible.
+- Uninstall removes only files recorded in Lumquo's own install manifest and restores prior files where available.
+- Multiplayer advice clearly distinguishes client-side, server-side and unknown requirements.
+- All core management works without a paid AI provider; optional AI assistance must never be required for safe file operations.
+- No claim of working desktop integration until tested on a real non-production game installation.
