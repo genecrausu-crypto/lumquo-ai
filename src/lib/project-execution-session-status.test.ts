@@ -52,7 +52,7 @@ describe("project execution session status", () => {
     expect(result.queued_for_other_executor).toBe(1);
     expect(result.awaiting_owner_review).toBe(1);
     expect(result.owner_intervention_required).toBe(true);
-    expect(result.next_action).toBe("claim_next_chatgpt_task");
+    expect(result.next_action).toBe("owner_intervention_required");
   });
 
   it("counts only ChatGPT claims tied to the same task and session", () => {

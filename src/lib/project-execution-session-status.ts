@@ -167,7 +167,7 @@ export function summarizeProjectExecutionSession(input: {
   let nextAction: ProjectExecutionSessionProgress["next_action"];
   if (input.sessionStatus !== "running") {
     nextAction = "session_not_running";
-  } else if (ownerInterventionTaskIds.length > 0) {
+  } else if (ownerInterventionTaskIds.length > 0 || missingTaskIds.length > 0) {
     nextAction = "owner_intervention_required";
   } else if (queuedForChatGPT > 0) {
     nextAction = "claim_next_chatgpt_task";
@@ -203,9 +203,7 @@ export function summarizeProjectExecutionSession(input: {
     blocked_task_ids: blockedTaskIds,
     expired_lease_task_ids: expiredLeaseTaskIds,
     owner_review_task_ids: ownerReviewTaskIds,
-    next_action: missingTaskIds.length > 0 && nextAction === "inspect_remaining_plan"
-      ? "owner_intervention_required"
-      : nextAction,
+    next_action: nextAction,
     tasks,
   };
 }
