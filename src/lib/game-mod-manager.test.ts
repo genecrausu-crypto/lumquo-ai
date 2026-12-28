@@ -89,6 +89,19 @@ describe("mod archive validation", () => {
     ).toEqual({ valid: false, reason: "archive_too_large" });
   });
 
+  it("rejects an archive file that is also used as a parent directory", () => {
+    expect(
+      validateModArchiveEntries(
+        [
+          { path: "Mods/Example/config", sizeBytes: 1 },
+          { path: "Mods/Example/config/settings.json", sizeBytes: 1 },
+        ],
+        ["Mods"],
+        limits,
+      ),
+    ).toEqual({ valid: false, reason: "path_conflict" });
+  });
+
   it("rejects invalid metadata and invalid destination roots", () => {
     expect(validateModArchiveEntries(null, ["Mods"], limits)).toEqual({
       valid: false,
