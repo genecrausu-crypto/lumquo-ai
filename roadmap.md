@@ -1,11 +1,11 @@
 # Latest development verification
 
-- Latest code head `9c3cf74cdf9587e559e2a6303a57a82acd3fec33` passed GitHub Actions Quality workflow run `52298940694` (run #965): PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint, Vitest, production build and strict application TypeScript.
-- Exact-SHA Vercel preview is **READY**: [Open Lumquo preview](https://lumquo-lou2jk5n0-genecrausu-3414.vercel.app/). Deployment `dpl_EPD3pVD7NA7zv5ggfqMnNNbCGXdp`, target `null` (preview, not production).
-- Added a DeepSeek V4.1 Flash provider-catalogue entry using the official API alias `deepseek-flash`, latest serving version `DeepSeek-V4.1-Flash-1214`, and endpoint `https://api.deepseek.com`.
-- DeepSeek V4.1 Flash is explicitly marked paid API, disconnected, not selectable in Chat, excluded from free-only routing and prohibited as an automatic fallback. Its verified USD token price snapshot and multimodal/tool-call capabilities are recorded for future evaluation. No provider key, balance or paid usage is configured.
-- The free DeepSeek consumer app is not represented as a free developer API. Lumquo has not added DeepSeek to the active chat dropdown and makes no DeepSeek network calls.
-- Added tests for the provider metadata, published pricing, fail-closed readiness and the strict creative-provider request validator. Full Quality run passed.
+- Latest implementation code head: `d7ec07b2861edd5adb5c7bbdc31e07b00a328a8f`.
+- GitHub Actions Quality workflow run `52303677189` (run #975) **passed** on that exact head: PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint workflow step, Vitest, production build and strict application TypeScript.
+- Exact-SHA Vercel preview is **READY**: [Open Lumquo preview](https://lumquo-ov1egzj8z-genecrausu-3414.vercel.app/). Deployment `dpl_FvL1v8ftLu6E4uWrmV4e9egxvDRe`, target `null` (preview only, not production).
+- Added bounded execution-session retries. Claim attempts are counted from append-only task-claim events per task/session; explicit failure reports and expired leases are retried only within a three-claim limit, then the task is blocked for owner intervention.
+- The next-step MCP invocation reconciles expired leases before claiming another task. Failure reports use an allowlist and require a current authenticated lease. No background loop, paid worker, model provider or external adapter is enabled by this change.
+- PostgreSQL tests verify requeue twice then block, reject claims after exhaustion, apply the same bound to expired leases, preserve cancellation lease cleanup, and restrict failure reporting to authenticated users.
 - Authenticated browser end-to-end testing and real Roblox Studio/Blender runtime verification remain outstanding. Paid task worker, provider execution, production aliases, credentials, billing changes and production migrations remain untouched.
 
 # Current owner access request
