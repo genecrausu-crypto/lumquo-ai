@@ -132,6 +132,14 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     boundary: "Studio plugin runtime and end-to-end transfer are not yet verified. It does not run playtests, collect Output errors, repair projects autonomously, import Blender meshes or publish experiences.",
   },
   {
+    id: "game_mod_manager",
+    name: "Game Mod Manager",
+    category: "execution",
+    status: "not_connected",
+    summary: "Pure validation and compatibility rules are implemented for bounded mod archives, destination allowlists, dependency checks, game-version metadata and client/server distinctions.",
+    boundary: "Local Steam/game-folder access, mod discovery, installation, backups and rollback require a separately paired desktop companion and real-device verification. No local files are currently read or changed by Lumquo.",
+  },
+  {
     id: "game_engine_execution",
     name: "Game-engine execution and testing",
     category: "execution",
