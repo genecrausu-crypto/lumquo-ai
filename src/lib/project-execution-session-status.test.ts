@@ -78,6 +78,23 @@ describe("project execution session status", () => {
     expect(result.next_action).toBe("claim_next_chatgpt_task");
   });
 
+  it("does not mistake dependency-blocked tasks for exhausted retries", () => {
+    const result = summarizeProjectExecutionSession({
+      sessionId,
+      sessionStatus: "running",
+      checkpoint: "routine",
+      plannedTaskIds: ["prerequisite-wait"],
+      currentWaveTaskIds: [],
+      tasks: [task("prerequisite-wait", "blocked")],
+      claimEvents: [],
+    });
+
+    expect(result.blocked_task_ids).toEqual(["prerequisite-wait"]);
+    expect(result.owner_intervention_task_ids).toEqual([]);
+    expect(result.owner_intervention_required).toBe(false);
+    expect(result.next_action).toBe("inspect_remaining_plan");
+  });
+
   it("marks an expired third lease as requiring owner intervention", () => {
     const result = summarizeProjectExecutionSession({
       sessionId,

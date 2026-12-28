@@ -57,6 +57,7 @@ export type ProjectExecutionSessionProgress = {
   awaiting_owner_review: number;
   owner_intervention_required: boolean;
   owner_intervention_task_ids: string[];
+  blocked_task_ids: string[];
   expired_lease_task_ids: string[];
   owner_review_task_ids: string[];
   next_action:
@@ -112,7 +113,7 @@ export function summarizeProjectExecutionSession(input: {
     const leaseExpired = task.status === "claimed" && hasLeaseExpiry && leaseExpiry <= now;
     const retryExhausted = claimAttempts >= PROJECT_EXECUTION_SESSION_MAX_ATTEMPTS;
     const ownerInterventionRequired =
-      task.status === "blocked" ||
+      (task.status === "blocked" && retryExhausted) ||
       ((task.status === "queued" || leaseExpired) && retryExhausted);
 
     return [{
@@ -154,6 +155,7 @@ export function summarizeProjectExecutionSession(input: {
   const activeLeases = tasks.filter((task) => task.lease_active || task.status === "in_progress").length;
   const ownerReviewTaskIds = tasks.filter((task) => task.status === "review").map((task) => task.id);
   const ownerInterventionTaskIds = tasks.filter((task) => task.owner_intervention_required).map((task) => task.id);
+  const blockedTaskIds = tasks.filter((task) => task.status === "blocked").map((task) => task.id);
   const expiredLeaseTaskIds = tasks.filter((task) => task.lease_expired).map((task) => task.id);
   const missingTaskIds = planned.filter((id) => !taskById.has(id));
   const remainingTaskCount = Math.max(0, planned.length - resolvedTaskCount);
@@ -194,6 +196,7 @@ export function summarizeProjectExecutionSession(input: {
     awaiting_owner_review: ownerReviewTaskIds.length,
     owner_intervention_required: ownerInterventionTaskIds.length > 0 || missingTaskIds.length > 0,
     owner_intervention_task_ids: ownerInterventionTaskIds,
+    blocked_task_ids: blockedTaskIds,
     expired_lease_task_ids: expiredLeaseTaskIds,
     owner_review_task_ids: ownerReviewTaskIds,
     next_action: missingTaskIds.length > 0 && nextAction === "inspect_remaining_plan"
