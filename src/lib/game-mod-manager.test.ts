@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createModInstallPlan,
   evaluateModCompatibility,
   validateModArchiveEntries,
   type ModDescriptor,
