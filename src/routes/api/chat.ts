@@ -399,6 +399,12 @@ export const Route = createFileRoute("/api/chat")({
         }
         const hasVideo = turns.some((turn) => turn.media.some((item) => item.kind === "video"));
         const selectedChatModel = resolveChatModel(input.model);
+        if (!selectedChatModel.enabled) {
+          return Response.json(
+            { error: "This paid model is disabled until its provider and cost are explicitly approved. Choose Muso or Free Models instead." },
+            { status: 403 },
+          );
+        }
         if (selectedChatModel.freeOnly && hasVideo) {
           return Response.json(
             { error: "Free Models supports chat and image understanding only. Choose another model for video analysis or photo editing; Lumquo will not switch to a paid model automatically." },
