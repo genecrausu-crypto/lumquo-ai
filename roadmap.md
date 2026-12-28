@@ -302,9 +302,9 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 
 The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.md](docs/GAME_MOD_MANAGER_DESIGN.md). The first target is 7 Days to Die, with solo and multiplayer support; other games are added only through verified game-specific adapters.
 
-- [ ] Define typed game/mod/dependency/install-plan/install-manifest contracts and a truthful capability entry.
-- [ ] Add pure validation for archive paths, symlinks/reparse points, traversal, archive bombs, duplicate paths and destination allowlists.
-- [ ] Add deterministic dependency, game-version, conflict and client/server compatibility analysis with confirmed/warning/unknown states.
+- [x] Define typed game/mod/dependency/archive-entry contracts and a truthful capability entry; local installation remains explicitly not connected.
+- [x] Add pure validation for archive paths, symlinks, traversal, reserved device names, expanded-size/file-count limits, duplicate paths and destination allowlists.
+- [x] Add deterministic dependency, game-version, conflict and client/server compatibility analysis with confirmed/warning/incompatible states.
 - [ ] Build an opt-in desktop companion with explicit pairing and selected Steam/game-folder permissions; read-only inventory first.
 - [ ] Add dry-run install previews showing exact files, destinations, conflicts and backups before any write.
 - [ ] Implement staged, bounded installation, backup/restore and safe uninstall limited to Lumquo-owned install manifests.
