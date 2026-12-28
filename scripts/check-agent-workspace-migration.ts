@@ -1419,21 +1419,11 @@ const createdProjectEvents = await tx`
           || failureResult[0]?.lease_owner !== null || failureResult[0]?.lease_expires_at !== null)
         throw new Error(`Session task failure attempt ${attempt} did not follow the bounded retry policy.`);
     }
-    let exhaustedRetryClaimRejected = false;
-    try {
-      await tx.savepoint(async (sp) => sp.unsafe(
-        "SELECT * FROM public.agent_tasks WHERE id = $1 AND status = 'queued'",
-        [failureRetryTaskId],
-      ));
-      const exhausted = await tx.unsafe(
-        "SELECT * FROM public.agent_tasks WHERE id = $1 AND status = 'blocked'",
-        [failureRetryTaskId],
-      );
-      exhaustedRetryClaimRejected = exhausted.length === 1;
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
-    }
-    if (!exhaustedRetryClaimRejected)
+    const exhaustedTaskState = await tx.unsafe(
+      "SELECT status FROM public.agent_tasks WHERE id = $1",
+      [failureRetryTaskId],
+    );
+    if (exhaustedTaskState[0]?.status !== "blocked")
       throw new Error("A task did not remain blocked after its three-attempt session retry budget was exhausted.");
     let exhaustedExplicitClaimRejected = false;
     try {
