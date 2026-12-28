@@ -69,6 +69,8 @@ describe("project execution session status", () => {
         claim("retry", "another-session"),
         claim("retry", sessionId, "human"),
         claim("retry", sessionId, "chatgpt", "note"),
+        { task_id: "retry", actor: "chatgpt", event_type: "claimed", payload: "not-an-object" },
+        { task_id: "retry", actor: "chatgpt", event_type: "claimed", payload: ["not", "an", "object"] },
       ],
     });
 

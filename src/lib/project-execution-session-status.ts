@@ -14,7 +14,7 @@ export type ExecutionSessionClaimEventInput = {
   task_id: string;
   actor: string;
   event_type: string;
-  payload?: Record<string, unknown> | null;
+  payload?: unknown;
 };
 
 export type ExecutionSessionProgressTask = ExecutionSessionProgressTaskInput & {
@@ -91,10 +91,14 @@ export function summarizeProjectExecutionSession(input: {
   const claimCounts = new Map<string, number>();
 
   for (const event of input.claimEvents) {
+    const payload = event.payload;
+    const eventSessionId = payload && typeof payload === "object" && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)["execution_session_id"]
+      : undefined;
     if (
       event.actor !== "chatgpt" ||
       event.event_type !== "claimed" ||
-      event.payload?.["execution_session_id"] !== input.sessionId
+      eventSessionId !== input.sessionId
     ) {
       continue;
     }
