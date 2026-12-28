@@ -109,7 +109,8 @@ export function validateModArchiveEntries(
     if (typeof entry["path"] !== "string") return { valid: false, reason: "invalid_path" };
     const path = normalizeModArchivePath(entry["path"]);
     if (!path || path.length > limits.maxPathLength) return { valid: false, reason: "invalid_path" };
-    if (!roots.some((root) => path === root || path.startsWith(root + "/"))) {
+    const lowerPath = path.toLocaleLowerCase("en-US");
+    if (!roots.some((root) => lowerPath === root.toLocaleLowerCase("en-US") || lowerPath.startsWith(root.toLocaleLowerCase("en-US") + "/"))) {
       return { valid: false, reason: "destination_not_allowed" };
     }
     const kind = entry["kind"] === undefined ? "file" : entry["kind"];
