@@ -32,13 +32,19 @@ Default folder: ~/LumquoBridge
 
 Ctrl+C stops syncing. Polling defaults to 15 seconds and cannot be configured below 5 seconds. The server re-checks credential expiry, revocation, project state and scopes on every request. Signed download URLs expire quickly and are fetched immediately.
 
-## Live Blender connection
+## Local Game Mod Manager and live Blender bridge
 
-After pairing and storing the cloud credential, start the localhost-only broker:
+Install the single Python dependency required for a protected local token store:
+
+    python -m pip install keyring
+
+For local 7 Days to Die mod management, no cloud device pairing is required. Start the companion with the exact Lumquo preview or site origin you are currently using:
 
     python lumquo_desktop_bridge.py --url https://YOUR-LUMQUO-DOMAIN serve
 
-The companion binds only to 127.0.0.1:8765, generates a separate random local token, and prints it once. In Blender, open Edit → Preferences → Add-ons → Lumquo Scene Builder and paste that token into the password field. Keep the companion process running. In the Lumquo sidebar, use **Pull Scene Plans from Lumquo** or **Send Selected to Lumquo**. Pull creates new collections and does not replace existing scene objects; push is limited to selected Lumquo-tagged primitives. The local API requires the token on every request, checks the Host header, rejects non-local origins, and accepts only bounded scene-plan or Roblox source payloads. Stop the companion with Ctrl+C; the local token is discarded.
+The companion binds only to 127.0.0.1:8765, generates a separate random local token, and prints it once. Paste that token into **Integrations → Game Mod Manager**. ZIP mod inspection, installation and uninstall remain local to your PC. Keep the companion process running while using the panel.
+
+For Blender and Roblox cloud-backed operations, first pair a desktop device in Lumquo and store its one-time credential with the `pair` command. The same `serve` command detects that stored credential and enables the paired cloud routes. Without a paired cloud credential, those routes return a clear authorization error, while local Game Mod Manager routes remain available.
 
 ## Current limitations
 

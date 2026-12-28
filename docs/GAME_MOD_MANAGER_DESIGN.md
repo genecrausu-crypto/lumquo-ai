@@ -116,3 +116,8 @@ The authenticated desktop companion's local server now provides bounded 7 Days t
 
 The authenticated Integrations page now contains a Game Mod Manager panel. It talks only to the loopback companion at \`127.0.0.1:8765\`, uses the in-memory local token, lists Steam-discovered game IDs, reads the Mods-folder inventory and active Lumquo install manifests, uploads selected ZIP bytes directly to the local bridge for a dry-run preview, and requires a separate browser confirmation before install/uninstall requests. No browser token persistence, arbitrary URL, game path or remote file upload is allowed. The panel currently supports manual ZIP imports into the root-level \`Mods\` directory; Steam Workshop subscriptions and authenticated real-device testing remain separate work.
 
+
+
+## Local-only companion startup
+
+The \`serve\` CLI path now actually starts the loopback server and accepts an optional paired cloud-device credential. With no paired credential, only local Game Mod Manager routes are available; Blender/Roblox cloud-backed routes refuse requests before contacting Lumquo. A paired credential stored through the existing \`pair\` flow re-enables those cloud routes. The local server token is stored in the OS credential store and printed once. This allows 7 Days to Die ZIP mod management without a cloud pairing prerequisite or external API calls.

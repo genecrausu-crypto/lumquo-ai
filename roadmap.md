@@ -1,5 +1,13 @@
 # Latest development update — December 28, 2026
 
+- Fixed the desktop companion's documented \`serve\` command so it starts the localhost server instead of falling through into the folder-sync code path.
+- Added local-only serve mode: a stored cloud device credential is optional. Game Mod Manager routes work without cloud pairing; Blender/Roblox cloud-backed routes return 403 before any cloud request when unpaired.
+- Added regression coverage for starting the server with and without a stored device credential, local Game Mod Manager access without pairing, and fail-closed cloud routes.
+- Updated the Integrations panel to show the exact current Lumquo origin in its launch command, with a copy action, and explicit one-time \`keyring\` setup instructions.
+- Local ZIP mod management remains on the user's PC; no cloud credentials or paid services are required for that workflow.
+
+# Latest development update — December 28, 2026
+
 - Added the Game Mod Manager panel to the authenticated Lumquo Integrations page.
 - The panel accepts the local companion token in memory only, connects to the fixed 127.0.0.1 endpoint, discovers Steam-installed 7 Days to Die copies, and loads the selected Mods-folder inventory and active Lumquo install manifests.
 - Users can select a local ZIP archive, inspect the destination file list and conflicts, then confirm local installation; managed installs can be safely uninstalled after a second confirmation.

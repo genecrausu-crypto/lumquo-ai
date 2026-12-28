@@ -3,7 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 import mod_manager
-from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum, validate_roblox_script, validate_roblox_playtest_log
+from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum, validate_roblox_script, validate_roblox_playtest_log, main
 
 PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
     {"name": "Platform", "primitive": "CUBE", "location": [0, 0, 0],
@@ -259,7 +259,7 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
         )
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_local_handler(self.origin, "device-secret", self.token),
+            make_local_handler(self.origin, None, self.token),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -281,6 +281,20 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
         response_headers = dict(response.getheaders())
         connection.close()
         return status, result, response_headers
+
+
+    def test_local_mod_manager_routes_work_without_cloud_pairing_credential(self):
+        with patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)):
+            status, body, _ = self.request("GET", "/v1/mod-manager/games")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["games"][0]["installation_id"], self.game.installation_id)
+
+    def test_cloud_backed_routes_remain_disabled_without_device_pairing(self):
+        with patch("lumquo_desktop_bridge.request_json") as cloud:
+            status, body, _ = self.request("GET", "/v1/roblox/scripts")
+        self.assertEqual(status, 403)
+        self.assertIn("paired Lumquo desktop device", body["error"])
+        cloud.assert_not_called()
 
     def test_exact_lumquo_origin_preflight_is_allowed(self):
         status, _, headers = self.request(
@@ -498,6 +512,29 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(response["uninstall"]["status"], "uninstalled")
         uninstall.assert_called_once_with(self.game.path, result.install_id, approved=True)
+
+
+
+class DesktopBridgeServeCommandTests(unittest.TestCase):
+    def test_serve_starts_local_server_without_cloud_device_pairing(self):
+        with (
+            patch("lumquo_desktop_bridge.keyring_module") as keyring,
+            patch("lumquo_desktop_bridge.serve_local") as serve,
+        ):
+            keyring.return_value.get_password.return_value = None
+            result = main(["--url", "https://lumquo.example", "serve", "--port", "8877"])
+        self.assertEqual(result, 0)
+        serve.assert_called_once_with("https://lumquo.example", None, 8877)
+
+    def test_serve_reuses_paired_cloud_device_credential_when_present(self):
+        with (
+            patch("lumquo_desktop_bridge.keyring_module") as keyring,
+            patch("lumquo_desktop_bridge.serve_local") as serve,
+        ):
+            keyring.return_value.get_password.return_value = "device-credential"
+            result = main(["--url", "https://lumquo.example", "serve"])
+        self.assertEqual(result, 0)
+        serve.assert_called_once_with("https://lumquo.example", "device-credential", 8765)
 
 
 if __name__ == "__main__":

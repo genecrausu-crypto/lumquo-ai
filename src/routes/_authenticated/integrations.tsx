@@ -315,6 +315,7 @@ function formatLocalBytes(bytes: number) {
 }
 
 function GameModManagerPanel() {
+  const [appOrigin, setAppOrigin] = useState("");
   const [localToken, setLocalToken] = useState("");
   const [games, setGames] = useState<LocalModGame[]>([]);
   const [selectedInstallation, setSelectedInstallation] = useState("");
@@ -326,6 +327,23 @@ function GameModManagerPanel() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    setAppOrigin(window.location.origin);
+  }, []);
+
+  const serveCommand = appOrigin
+    ? "python integrations/desktop/lumquo_desktop_bridge.py --url " + appOrigin + " serve"
+    : "Waiting for Lumquo address…";
+
+  async function copyServeCommand() {
+    try {
+      await navigator.clipboard.writeText(serveCommand);
+      setNotice("Copied the companion command. Run it from the Lumquo repository folder on this PC.");
+    } catch {
+      setError("Clipboard access is unavailable. Select and copy the command manually.");
+    }
+  }
 
   async function localRequest(
     path: string,
@@ -521,11 +539,24 @@ function GameModManagerPanel() {
       <div className="space-y-2 rounded-lg border border-border p-3">
         <p className="text-xs font-semibold">1. Start the desktop companion</p>
         <p className="text-[11px] leading-5 text-muted-foreground">
-          Run this from your Lumquo repository folder on the PC that has Steam installed. Keep the terminal open while using the mod manager.
+          From your Lumquo repository folder on the PC with Steam, install the small OS credential-store dependency once, then start the companion. Local ZIP mod management does not require cloud device pairing.
         </p>
         <code className="block overflow-x-auto rounded-md bg-muted p-2 text-[10px] leading-5">
-          python integrations/desktop/lumquo_desktop_bridge.py --url https://YOUR-LUMQUO-DOMAIN serve
+          python -m pip install keyring
         </code>
+        <div className="flex items-start gap-2">
+          <code className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted p-2 text-[10px] leading-5">
+            {serveCommand}
+          </code>
+          <button
+            type="button"
+            onClick={() => void copyServeCommand()}
+            disabled={!appOrigin}
+            className="shrink-0 rounded-md border border-border px-2 py-2 text-[10px] font-medium disabled:opacity-50"
+          >
+            Copy
+          </button>
+        </div>
         <label className="block space-y-1 text-xs">
           <span>Local companion token (shown once when it starts)</span>
           <Input

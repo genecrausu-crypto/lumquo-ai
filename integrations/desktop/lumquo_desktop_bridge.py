@@ -264,7 +264,7 @@ def _local_origin_for(base_url: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
-def make_local_handler(base_url: str, credential: str, local_token: str):
+def make_local_handler(base_url: str, credential: str | None, local_token: str):
     endpoint = base_url + "/api/agent/desktop-bridge/device"
     app_origin = _local_origin_for(base_url)
 
@@ -393,6 +393,9 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                         })
                     return
 
+                if not credential:
+                    self._json(403, {"error":"This action requires a paired Lumquo desktop device. Local Game Mod Manager routes remain available."})
+                    return
                 if parsed.query:
                     self.send_error(400)
                     return
@@ -513,6 +516,9 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                     self._json(200, {"uninstall": asdict(result)})
                     return
 
+                if not credential:
+                    self._json(403, {"error":"This action requires a paired Lumquo desktop device. Local Game Mod Manager routes remain available."})
+                    return
                 length = int(self.headers.get("Content-Length", "0"))
                 if route == "/v1/roblox/playtest-logs":
                     if length < 1 or length > MAX_ROBLOX_LOG_BYTES + 8192:
@@ -562,7 +568,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
 
     return Handler
 
-def serve_local(base_url: str, credential: str, port: int = 8765):
+def serve_local(base_url: str, credential: str | None, port: int = 8765):
     if not 1024 <= port <= 65535:
         raise ValueError("Local bridge port must be between 1024 and 65535.")
     token = secrets.token_urlsafe(32)
@@ -570,7 +576,7 @@ def serve_local(base_url: str, credential: str, port: int = 8765):
     server = ThreadingHTTPServer(("127.0.0.1", port), make_local_handler(base_url, credential, token))
     server.daemon_threads = True
     print(f"Lumquo local bridge listening on 127.0.0.1:{port}")
-    print("Paste this local-only token into the Blender add-on preferences (shown once):")
+    print("Paste this local-only token into Lumquo Game Mod Manager or Blender preferences (shown once):")
     print(token)
     print("Keep this process running while Blender uses the live connection. Press Ctrl+C to stop.")
     try:
@@ -582,18 +588,18 @@ def serve_local(base_url: str, credential: str, port: int = 8765):
         server.server_close()
         keyring_module().delete_password(LOCAL_SERVICE, base_url)
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Sync validated Blender scene plans with Lumquo.")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Lumquo desktop companion for local Game Mod Manager and paired app integrations.")
     parser.add_argument("--url", required=True, help="Lumquo HTTPS application URL")
     parser.add_argument("--folder", default=str(Path.home() / "LumquoBridge"))
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("pair", help="Store a one-time credential in the OS credential store")
-    serve = commands.add_parser("serve", help="Start a localhost-only Blender connection")
+    commands.add_parser("pair", help="Store a one-time credential for cloud-backed desktop actions.")
+    serve = commands.add_parser("serve", help="Start the localhost companion for Game Mod Manager and paired desktop actions.")
     serve.add_argument("--port", type=int, default=8765)
-    sync = commands.add_parser("sync", help="Synchronize scene-plan folders")
+    sync = commands.add_parser("sync", help="Synchronize scene-plan folders.")
     sync.add_argument("--watch", action="store_true")
     sync.add_argument("--interval", type=int, default=15)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         base_url = normalize_base_url(args.url)
         if args.command == "pair":
@@ -603,20 +609,27 @@ def main() -> int:
             keyring_module().set_password(SERVICE, base_url, credential)
             print("Credential saved in the OS credential store.")
             return 0
-        if args.interval < 5:
-            raise ValueError("Polling interval must be at least 5 seconds.")
-        credential = keyring_module().get_password(SERVICE, base_url)
-        if not credential:
-            raise RuntimeError("No stored credential. Run the pair command first.")
-        while True:
-            try:
-                received, uploaded = sync_once(base_url, Path(args.folder).expanduser().resolve(), credential)
-                print(f"Sync complete: {received} downloaded, {uploaded} uploaded.")
-            except (OSError, RuntimeError, ValueError) as exc:
-                print(f"Sync error: {exc}", file=sys.stderr)
-            if not args.watch:
-                break
-            time.sleep(args.interval)
+        if args.command == "serve":
+            # Pairing is optional for local 7DTD mod management. Cloud-backed
+            # Blender/Roblox routes remain blocked unless a device is paired.
+            credential = keyring_module().get_password(SERVICE, base_url)
+            serve_local(base_url, credential, args.port)
+            return 0
+        if args.command == "sync":
+            if args.interval < 5:
+                raise ValueError("Polling interval must be at least 5 seconds.")
+            credential = keyring_module().get_password(SERVICE, base_url)
+            if not credential:
+                raise RuntimeError("No stored credential. Run the pair command first.")
+            while True:
+                try:
+                    received, uploaded = sync_once(base_url, Path(args.folder).expanduser().resolve(), credential)
+                    print(f"Sync complete: {received} downloaded, {uploaded} uploaded.")
+                except (OSError, RuntimeError, ValueError) as exc:
+                    print(f"Sync error: {exc}", file=sys.stderr)
+                if not args.watch:
+                    break
+                time.sleep(args.interval)
     except (RuntimeError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
