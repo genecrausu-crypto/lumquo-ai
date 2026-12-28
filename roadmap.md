@@ -1,5 +1,10 @@
 # Latest development update — December 28, 2026
 
+- Clarified the Chrome loopback-network permission prompt in the Game Mod Manager panel and included a specific connection-error hint.
+- The first localhost request remains user-initiated by the Connect button; no local network access is attempted automatically on page load.
+
+# Latest development update — December 28, 2026
+
 - Fixed the desktop companion's documented \`serve\` command so it starts the localhost server instead of falling through into the folder-sync code path.
 - Added local-only serve mode: a stored cloud device credential is optional. Game Mod Manager routes work without cloud pairing; Blender/Roblox cloud-backed routes return 403 before any cloud request when unpaired.
 - Added regression coverage for starting the server with and without a stored device credential, local Game Mod Manager access without pairing, and fail-closed cloud routes.

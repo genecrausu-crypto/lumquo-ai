@@ -378,7 +378,7 @@ function GameModManagerPanel() {
       if (body !== undefined) requestInit.body = body;
       response = await fetch("http://127.0.0.1:8765" + path, requestInit);
     } catch {
-      throw new Error("Could not reach the local companion. Start it on this PC and make sure it is still running.");
+      throw new Error("Could not reach the local companion. Check that it is running and that your browser allows this Lumquo site to access 127.0.0.1.");
     }
     const result = (await response.json().catch(() => ({}))) as LocalModApiResponse;
     if (!response.ok) {
@@ -540,6 +540,9 @@ function GameModManagerPanel() {
         <p className="text-xs font-semibold">1. Start the desktop companion</p>
         <p className="text-[11px] leading-5 text-muted-foreground">
           From your Lumquo repository folder on the PC with Steam, install the small OS credential-store dependency once, then start the companion. Local ZIP mod management does not require cloud device pairing.
+        </p>
+        <p className="text-[11px] leading-5 text-muted-foreground">
+          When you click Connect, Chrome may ask to let this site access the local loopback service at 127.0.0.1. Choose Allow so Lumquo can reach the companion running on this PC.
         </p>
         <code className="block overflow-x-auto rounded-md bg-muted p-2 text-[10px] leading-5">
           python -m pip install keyring

@@ -132,3 +132,6 @@ The first version manages ZIP archives copied into the game's root-level \`Mods\
 
 
 The Game Mod Manager API returns only a Steam installation ID and game metadata; absolute Steam library/game folder paths remain inside the local companion and are not sent to the browser.
+
+
+Modern Chrome requires a secure Lumquo origin and asks for local loopback-network permission before the page can access `127.0.0.1`. Start the connection from the panel's Connect button and allow that request for the Lumquo origin in use. The bridge still applies exact-origin CORS and the local token on every actual request.

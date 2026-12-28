@@ -121,3 +121,6 @@ The authenticated Integrations page now contains a Game Mod Manager panel. It ta
 ## Local-only companion startup
 
 The \`serve\` CLI path now actually starts the loopback server and accepts an optional paired cloud-device credential. With no paired credential, only local Game Mod Manager routes are available; Blender/Roblox cloud-backed routes refuse requests before contacting Lumquo. A paired credential stored through the existing \`pair\` flow re-enables those cloud routes. The local server token is stored in the OS credential store and printed once. This allows 7 Days to Die ZIP mod management without a cloud pairing prerequisite or external API calls.
+
+
+Browser permission note: Chrome's Local Network Access restrictions require a secure top-level origin and a user permission before a public site can access loopback. The panel initiates the connection only when the user clicks Connect and displays an instruction to allow the request. The desktop bridge continues to enforce standard exact-origin CORS and its local random token.
