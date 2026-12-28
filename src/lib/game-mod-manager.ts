@@ -1,0 +1,236 @@
+export type SupportedGameId =
+  | "7-days-to-die"
+  | "minecraft-java"
+  | "skyrim"
+  | "fallout-4"
+  | "gta-v";
+
+export type ModExecutionSide = "client" | "server" | "both" | "unknown";
+export type CompatibilityStatus = "confirmed" | "warning" | "incompatible";
+
+export type ModDependency = {
+  modId: string;
+  optional?: boolean;
+};
+
+export type ModDescriptor = {
+  id: string;
+  gameId: SupportedGameId;
+  version: string;
+  supportedGameVersions?: readonly string[];
+  dependencies: readonly ModDependency[];
+  conflicts?: readonly string[];
+  executionSide: ModExecutionSide;
+};
+
+export type ModArchiveEntry = {
+  path: string;
+  sizeBytes: number;
+  kind?: "file" | "directory";
+  isSymlink?: boolean;
+};
+
+export type ModArchiveLimits = {
+  maxEntries: number;
+  maxExpandedBytes: number;
+  maxEntryBytes: number;
+  maxPathLength: number;
+};
+
+export const DEFAULT_MOD_ARCHIVE_LIMITS: Readonly<ModArchiveLimits> = Object.freeze({
+  maxEntries: 2000,
+  maxExpandedBytes: 2 * 1024 * 1024 * 1024,
+  maxEntryBytes: 512 * 1024 * 1024,
+  maxPathLength: 240,
+});
+
+export type ModArchiveValidation =
+  | { valid: true; entries: readonly { path: string; sizeBytes: number; kind: "file" | "directory" }[]; expandedBytes: number }
+  | {
+      valid: false;
+      reason:
+        | "invalid_archive"
+        | "too_many_entries"
+        | "invalid_path"
+        | "symlink_not_allowed"
+        | "invalid_size"
+        | "entry_too_large"
+        | "archive_too_large"
+        | "duplicate_path"
+        | "destination_not_allowed";
+    };
+
+const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
+
+/**
+ * Validates untrusted archive metadata without extracting or writing files.
+ * Paths are returned in normalized POSIX form for later allowlisted resolution.
+ */
+export function validateModArchiveEntries(
+  input: unknown,
+  allowedDestinationRoots: readonly string[],
+  limits: ModArchiveLimits = DEFAULT_MOD_ARCHIVE_LIMITS,
+): ModArchiveValidation {
+  if (!Array.isArray(input) || !Array.isArray(allowedDestinationRoots) || allowedDestinationRoots.length === 0) {
+    return { valid: false, reason: "invalid_archive" };
+  }
+  if (
+    !Number.isInteger(limits.maxEntries) || limits.maxEntries < 1 ||
+    !Number.isSafeInteger(limits.maxExpandedBytes) || limits.maxExpandedBytes < 0 ||
+    !Number.isSafeInteger(limits.maxEntryBytes) || limits.maxEntryBytes < 0 ||
+    !Number.isInteger(limits.maxPathLength) || limits.maxPathLength < 1
+  ) {
+    return { valid: false, reason: "invalid_archive" };
+  }
+  if (input.length > limits.maxEntries) {
+    return { valid: false, reason: "too_many_entries" };
+  }
+
+  const roots: string[] = [];
+  for (const rawRoot of allowedDestinationRoots) {
+    if (typeof rawRoot !== "string") return { valid: false, reason: "destination_not_allowed" };
+    const root = normalizeModArchivePath(rawRoot);
+    if (!root || root !== rawRoot.replace(/\\/g, "/").replace(/\/$/, "")) {
+      return { valid: false, reason: "destination_not_allowed" };
+    }
+    roots.push(root);
+  }
+
+  const seen = new Set<string>();
+  const entries: { path: string; sizeBytes: number; kind: "file" | "directory" }[] = [];
+  let expandedBytes = 0;
+
+  for (const candidate of input) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+      return { valid: false, reason: "invalid_archive" };
+    }
+    const entry = candidate as Record<string, unknown>;
+    if (entry["isSymlink"] === true) return { valid: false, reason: "symlink_not_allowed" };
+    if (typeof entry["path"] !== "string") return { valid: false, reason: "invalid_path" };
+    const path = normalizeModArchivePath(entry["path"]);
+    if (!path || path.length > limits.maxPathLength) return { valid: false, reason: "invalid_path" };
+    if (!roots.some((root) => path === root || path.startsWith(root + "/"))) {
+      return { valid: false, reason: "destination_not_allowed" };
+    }
+    const kind = entry["kind"] === undefined ? "file" : entry["kind"];
+    if (kind !== "file" && kind !== "directory") return { valid: false, reason: "invalid_archive" };
+    const sizeBytes = entry["sizeBytes"];
+    if (
+      typeof sizeBytes !== "number" ||
+      !Number.isSafeInteger(sizeBytes) ||
+      sizeBytes < 0 ||
+      (kind === "directory" && sizeBytes !== 0)
+    ) {
+      return { valid: false, reason: "invalid_size" };
+    }
+    if (kind === "file" && sizeBytes > limits.maxEntryBytes) {
+      return { valid: false, reason: "entry_too_large" };
+    }
+    expandedBytes += sizeBytes;
+    if (!Number.isSafeInteger(expandedBytes) || expandedBytes > limits.maxExpandedBytes) {
+      return { valid: false, reason: "archive_too_large" };
+    }
+    const key = path.toLocaleLowerCase("en-US");
+    if (seen.has(key)) return { valid: false, reason: "duplicate_path" };
+    seen.add(key);
+    entries.push({ path, sizeBytes, kind });
+  }
+
+  return { valid: true, entries, expandedBytes };
+}
+
+function normalizeModArchivePath(rawPath: string): string | undefined {
+  if (!rawPath || rawPath.includes("\0")) return undefined;
+  const path = rawPath.replace(/\\/g, "/");
+  if (
+    path.startsWith("/") ||
+    path.startsWith("//") ||
+    /^[a-z]:/i.test(path) ||
+    path.includes(":")
+  ) {
+    return undefined;
+  }
+  const withoutTrailingSlash = path.endsWith("/") ? path.slice(0, -1) : path;
+  const segments = withoutTrailingSlash.split("/");
+  if (
+    segments.length === 0 ||
+    segments.some((segment) =>
+      !segment ||
+      segment === "." ||
+      segment === ".." ||
+      WINDOWS_RESERVED_NAME.test(segment) ||
+      /[<>:"|?*\x00-\x1f]/.test(segment),
+    )
+  ) {
+    return undefined;
+  }
+  return segments.join("/");
+}
+
+export type ModCompatibilityInput = {
+  mod: ModDescriptor;
+  gameId: SupportedGameId;
+  gameVersion: string;
+  installedModIds: readonly string[];
+  targetSide: "client" | "server";
+};
+
+export type ModCompatibilityResult = {
+  status: CompatibilityStatus;
+  reasons: readonly string[];
+};
+
+/** Deterministic metadata-only compatibility check; it never contacts a game or server. */
+export function evaluateModCompatibility(
+  input: ModCompatibilityInput,
+): ModCompatibilityResult {
+  const reasons: string[] = [];
+  if (input.mod.gameId !== input.gameId) {
+    return { status: "incompatible", reasons: ["This mod targets a different game."] };
+  }
+
+  const installed = new Set(input.installedModIds.map((id) => id.toLocaleLowerCase("en-US")));
+  for (const dependency of input.mod.dependencies) {
+    const present = installed.has(dependency.modId.toLocaleLowerCase("en-US"));
+    if (!present && !dependency.optional) {
+      reasons.push(`Required dependency missing: ${dependency.modId}.`);
+    } else if (!present && dependency.optional) {
+      reasons.push(`Optional dependency not installed: ${dependency.modId}.`);
+    }
+  }
+
+  for (const conflict of input.mod.conflicts ?? []) {
+    if (installed.has(conflict.toLocaleLowerCase("en-US"))) {
+      reasons.push(`Conflicts with installed mod: ${conflict}.`);
+    }
+  }
+
+  if (
+    input.mod.executionSide !== "unknown" &&
+    input.mod.executionSide !== "both" &&
+    input.mod.executionSide !== input.targetSide
+  ) {
+    reasons.push(`This mod is declared for the ${input.mod.executionSide}, not the ${input.targetSide}.`);
+  } else if (input.mod.executionSide === "unknown") {
+    reasons.push("The mod's client/server requirements are unknown.");
+  }
+
+  const supportedVersions = input.mod.supportedGameVersions;
+  if (!supportedVersions?.length) {
+    reasons.push("No verified supported game-version list is available.");
+  } else if (!supportedVersions.includes(input.gameVersion)) {
+    reasons.push(`Game version ${input.gameVersion} is not listed as supported.`);
+  }
+
+  if (reasons.some((reason) =>
+    reason.startsWith("Required dependency missing:") ||
+    reason.startsWith("Conflicts with installed mod:") ||
+    reason.startsWith("This mod is declared for") ||
+    reason.startsWith("Game version "),
+  )) {
+    return { status: "incompatible", reasons };
+  }
+  return reasons.length
+    ? { status: "warning", reasons }
+    : { status: "confirmed", reasons: ["Declared game version, dependencies and execution side match."] };
+}
