@@ -331,6 +331,27 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
         self.assertEqual(body["inventory"]["files"][0]["path"], "Mods/Example/ModInfo.xml")
         scan.assert_called_once_with(self.game.path)
 
+
+    def test_inventory_returns_empty_list_when_game_has_no_mods_folder(self):
+        game_without_mods = mod_manager.SteamGameInstall(
+            id="7-days-to-die",
+            installation_id="7dtd-0123456789abcdef",
+            name="7 Days to Die",
+            path="/local/steamapps/common/7 Days To Die",
+            mods_directory_exists=False,
+            steam_library="/local/Steam",
+        )
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(game_without_mods,)),
+            patch("lumquo_desktop_bridge.mod_manager.scan_mod_inventory") as scan,
+        ):
+            status, body, _ = self.request(
+                "GET", "/v1/mod-manager/inventory?installation_id=" + game_without_mods.installation_id
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["inventory"], {"schema_version": 1, "files": [], "file_count": 0, "total_bytes": 0})
+        scan.assert_not_called()
+
     def test_rejects_arbitrary_game_paths_and_duplicate_query_parameters(self):
         with patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)):
             status, _, _ = self.request(

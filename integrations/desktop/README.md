@@ -115,3 +115,11 @@ The local bridge exposes these loopback-only routes while \`serve\` is running:
 
 The browser must use the exact HTTPS Lumquo origin used to start the companion. The local server answers CORS preflight only for that origin (plus the existing localhost add-on origins), requires the random local token on every real request, checks the Host header, and binds only to 127.0.0.1. ZIP bytes are streamed to a temporary file on the user's PC, passed to the existing local planner/installer, and deleted afterward; they are not sent to Lumquo's server. Only a Steam-discovered installation ID is accepted—no game-folder path is accepted from the web app. The web UI panel is the next integration step.
 
+
+
+## Lumquo Integrations panel
+
+Open **Integrations → Game Mod Manager** to enter the local-only token printed by the companion and connect to Steam-discovered 7 Days to Die installations. The panel loads a bounded Mods-folder inventory and active Lumquo installs, lets you select a ZIP, requests a dry-run plan, displays target files and conflicts, and sends installation/uninstallation requests only after browser confirmation. It does not persist the local token in browser storage. The UI uses only \`http://127.0.0.1:8765\`; no arbitrary URL or game-folder path can be entered.
+
+The first version manages ZIP archives copied into the game's root-level \`Mods\` folder. It does not yet subscribe to Steam Workshop items, change server files, or test multiplayer compatibility. A local Python companion must be running on the same PC. The web panel and automated tests do not replace a real Windows/Steam/7DTD installation test.
+

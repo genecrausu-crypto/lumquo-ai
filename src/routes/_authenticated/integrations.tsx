@@ -97,6 +97,16 @@ const connectors: Connector[] = [
     detail: "Pair a desktop companion to an active project, synchronize validated scene plans through the Blender add-on, and manage device permissions. Game-ready mesh transfer and full asset workflows are still in development.",
   },
   {
+    id: "game-mod-manager",
+    name: "Game Mod Manager",
+    description: "Install, inspect and safely remove 7 Days to Die mods from your Steam installation.",
+    category: "Desktop apps",
+    status: "In development",
+    icon: Gamepad2,
+    accent: "text-primary",
+    detail: "A local desktop bridge can discover 7 Days to Die through Steam, preview ZIP mods, install them with backups and safely uninstall Lumquo-managed files. The browser never receives arbitrary filesystem access.",
+  },
+  {
     id: "roblox",
     name: "Roblox Studio",
     description: "Build game systems, inspect projects and iterate on Luau scripts.",
@@ -250,6 +260,454 @@ function DesktopBridgePanel() {
   {notice&&<p role="status" className="text-[11px] text-emerald-600">{notice}</p>}{error&&<p role="alert" className="text-[11px] text-destructive">{error}</p>}
  </div>;
 }
+
+
+type LocalModGame = {
+  id: string;
+  installation_id: string;
+  name: string;
+  path: string;
+  mods_directory_exists: boolean;
+  steam_library: string;
+};
+type LocalModInventory = {
+  file_count: number;
+  total_bytes: number;
+  files: Array<{ path: string; size_bytes: number }>;
+};
+type LocalModPreview = {
+  status: "ready" | "blocked";
+  reason: string | null;
+  mod_folders: string[];
+  files: Array<{ path: string; size_bytes: number; operation: string; backup_required: boolean }>;
+  ignored_entries: string[];
+  conflicts: string[];
+  file_count: number;
+  total_bytes: number;
+  overwrite_count: number;
+};
+type LocalManagedModInstall = {
+  install_id: string;
+  created_at: string | null;
+  file_count: number;
+  backup_count: number;
+  mod_folders: string[];
+};
+
+function formatLocalBytes(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return bytes + " B";
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = units[0];
+  for (let index = 1; index < units.length && value >= 1024; index += 1) {
+    value /= 1024;
+    unit = units[index];
+  }
+  return value.toFixed(1) + " " + unit;
+}
+
+function GameModManagerPanel() {
+  const [localToken, setLocalToken] = useState("");
+  const [games, setGames] = useState<LocalModGame[]>([]);
+  const [selectedInstallation, setSelectedInstallation] = useState("");
+  const [inventory, setInventory] = useState<LocalModInventory | null>(null);
+  const [managedInstalls, setManagedInstalls] = useState<LocalManagedModInstall[]>([]);
+  const [modArchive, setModArchive] = useState<File | null>(null);
+  const [overwriteExisting, setOverwriteExisting] = useState(false);
+  const [preview, setPreview] = useState<LocalModPreview | null>(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function localRequest(
+    path: string,
+    options: {
+      method?: "GET" | "POST";
+      body?: BodyInit;
+      json?: unknown;
+      approval?: string;
+      contentType?: string;
+    } = {},
+  ): Promise<Record<string, unknown>> {
+    const token = localToken.trim();
+    if (token.length < 24) throw new Error("Paste the local token printed by the desktop companion.");
+    const headers: Record<string, string> = { "X-Lumquo-Local-Token": token };
+    let body = options.body;
+    if (options.json !== undefined) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(options.json);
+    } else if (options.contentType) {
+      headers["Content-Type"] = options.contentType;
+    }
+    if (options.approval) headers["X-Lumquo-Install-Approval"] = options.approval;
+    let response: Response;
+    try {
+      response = await fetch("http://127.0.0.1:8765" + path, {
+        method: options.method ?? "GET",
+        mode: "cors",
+        credentials: "omit",
+        cache: "no-store",
+        headers,
+        body,
+      });
+    } catch {
+      throw new Error("Could not reach the local companion. Start it on this PC and make sure it is still running.");
+    }
+    const result = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!response.ok) {
+      throw new Error(typeof result.error === "string" ? result.error : "Local companion request failed (" + response.status + ").");
+    }
+    return result;
+  }
+
+  async function loadSelectedGame(installationId: string) {
+    const query = "?installation_id=" + encodeURIComponent(installationId);
+    const [inventoryResult, installsResult] = await Promise.all([
+      localRequest("/v1/mod-manager/inventory" + query),
+      localRequest("/v1/mod-manager/installs" + query),
+    ]);
+    const inventoryData = inventoryResult.inventory as LocalModInventory | undefined;
+    const installData = installsResult.installs as LocalManagedModInstall[] | undefined;
+    setInventory(inventoryData ?? { file_count: 0, total_bytes: 0, files: [] });
+    setManagedInstalls(Array.isArray(installData) ? installData : []);
+  }
+
+  async function connectAndDiscover() {
+    setBusy("connect");
+    setError("");
+    setNotice("");
+    setPreview(null);
+    try {
+      const result = await localRequest("/v1/mod-manager/games");
+      const discovered = Array.isArray(result.games) ? (result.games as LocalModGame[]) : [];
+      setGames(discovered);
+      const selected = discovered.find((game) => game.installation_id === selectedInstallation) ?? discovered[0];
+      setSelectedInstallation(selected?.installation_id ?? "");
+      if (selected) {
+        await loadSelectedGame(selected.installation_id);
+        setNotice("Connected to the local companion and discovered your Steam library.");
+      } else {
+        setInventory(null);
+        setManagedInstalls([]);
+        setNotice("Companion connected, but no Steam installation of 7 Days to Die was found.");
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not connect to the local companion.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function selectGame(installationId: string) {
+    setSelectedInstallation(installationId);
+    setPreview(null);
+    setInventory(null);
+    setError("");
+    if (!installationId) return;
+    setBusy("refresh");
+    try {
+      await loadSelectedGame(installationId);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not load the selected game.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function createPreview() {
+    if (!selectedInstallation || !modArchive) return;
+    setBusy("preview");
+    setError("");
+    setNotice("");
+    setPreview(null);
+    try {
+      const params = new URLSearchParams({
+        installation_id: selectedInstallation,
+        overwrite_existing: overwriteExisting ? "true" : "false",
+      });
+      const result = await localRequest("/v1/mod-manager/plan?" + params.toString(), {
+        method: "POST",
+        body: modArchive,
+        contentType: "application/zip",
+      });
+      const plan = result.preview as LocalModPreview | undefined;
+      if (!plan) throw new Error("The companion did not return an install preview.");
+      setPreview(plan);
+      setNotice(plan.status === "ready" ? "Preview is ready. Review the file list and backup requirements before installing." : "Installation is blocked. Resolve the conflicts shown below first.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not preview this ZIP archive.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function installArchive() {
+    if (!selectedInstallation || !modArchive || preview?.status !== "ready") return;
+    const confirmed = window.confirm(
+      "Install " + preview.file_count + " file(s) into the selected 7 Days to Die Mods folder? " +
+      preview.overwrite_count + " existing file(s) will be backed up outside the game folder."
+    );
+    if (!confirmed) return;
+    setBusy("install");
+    setError("");
+    setNotice("");
+    try {
+      const params = new URLSearchParams({
+        installation_id: selectedInstallation,
+        overwrite_existing: overwriteExisting ? "true" : "false",
+      });
+      const result = await localRequest("/v1/mod-manager/install?" + params.toString(), {
+        method: "POST",
+        body: modArchive,
+        contentType: "application/zip",
+        approval: "INSTALL 7 DAYS TO DIE",
+      });
+      const installation = result.installation as { install_id?: string; installed_files?: string[] } | undefined;
+      setNotice("Installed " + (installation?.installed_files?.length ?? preview.file_count) + " file(s). Install ID: " + (installation?.install_id ?? "saved") + ". Restart the game before testing.");
+      setPreview(null);
+      setModArchive(null);
+      const picker = document.getElementById("lumquo-7dtd-archive") as HTMLInputElement | null;
+      if (picker) picker.value = "";
+      await loadSelectedGame(selectedInstallation);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Mod installation failed.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function uninstallInstall(install: LocalManagedModInstall) {
+    const confirmed = window.confirm(
+      "Uninstall this Lumquo-managed mod install (" + install.file_count + " file(s))? " +
+      "Original files will be restored from verified backups. Files changed since installation will not be removed."
+    );
+    if (!confirmed || !selectedInstallation) return;
+    setBusy("uninstall:" + install.install_id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await localRequest("/v1/mod-manager/uninstall", {
+        method: "POST",
+        json: { installation_id: selectedInstallation, install_id: install.install_id },
+        approval: "UNINSTALL 7 DAYS TO DIE",
+      });
+      const outcome = result.uninstall as { removed_files?: string[]; restored_files?: number } | undefined;
+      setNotice("Uninstalled " + (outcome?.removed_files?.length ?? install.file_count) + " file(s); restored " + (outcome?.restored_files ?? install.backup_count) + " original file(s).");
+      await loadSelectedGame(selectedInstallation);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Mod uninstall failed.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-3 rounded-xl border border-border bg-background/70 p-3">
+      <div>
+        <p className="text-xs font-semibold">7 Days to Die · local Steam manager</p>
+        <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+          Lumquo connects to a companion running on this PC. ZIP files are sent directly to that local process and are not uploaded to Lumquo's servers.
+        </p>
+      </div>
+      <div className="space-y-2 rounded-lg border border-border p-3">
+        <p className="text-xs font-semibold">1. Start the desktop companion</p>
+        <p className="text-[11px] leading-5 text-muted-foreground">
+          Run this from your Lumquo repository folder on the PC that has Steam installed. Keep the terminal open while using the mod manager.
+        </p>
+        <code className="block overflow-x-auto rounded-md bg-muted p-2 text-[10px] leading-5">
+          python integrations/desktop/lumquo_desktop_bridge.py --url https://YOUR-LUMQUO-DOMAIN serve
+        </code>
+        <label className="block space-y-1 text-xs">
+          <span>Local companion token (shown once when it starts)</span>
+          <Input
+            type="password"
+            autoComplete="off"
+            value={localToken}
+            onChange={(event) => setLocalToken(event.target.value)}
+            placeholder="Paste the local-only token"
+            className="text-xs"
+          />
+        </label>
+        <button
+          type="button"
+          disabled={busy !== "" || localToken.trim().length < 24}
+          onClick={() => void connectAndDiscover()}
+          className="w-full rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+        >
+          {busy === "connect" ? "Connecting…" : "Connect and find my Steam games"}
+        </button>
+      </div>
+
+      {games.length > 0 && (
+        <div className="space-y-3">
+          <label className="block space-y-1 text-xs">
+            <span>Detected Steam installation</span>
+            <select
+              value={selectedInstallation}
+              onChange={(event) => void selectGame(event.target.value)}
+              disabled={busy !== ""}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs"
+            >
+              {games.map((game) => (
+                <option key={game.installation_id} value={game.installation_id}>
+                  {game.name} · {game.mods_directory_exists ? "Mods folder exists" : "Mods folder will be created"}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-lg border border-border p-2">
+              <p className="text-lg font-semibold tabular-nums">{inventory?.file_count ?? "—"}</p>
+              <p className="text-[10px] text-muted-foreground">Files in Mods</p>
+            </div>
+            <div className="rounded-lg border border-border p-2">
+              <p className="text-lg font-semibold tabular-nums">{formatLocalBytes(inventory?.total_bytes ?? 0)}</p>
+              <p className="text-[10px] text-muted-foreground">Current mod files</p>
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <div>
+              <p className="text-xs font-semibold">2. Preview a mod ZIP</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Select a ZIP downloaded from a trusted source. Lumquo detects each mod using its ModInfo.xml and places it under the game's Mods folder.
+              </p>
+            </div>
+            <input
+              id="lumquo-7dtd-archive"
+              type="file"
+              accept=".zip,application/zip"
+              onChange={(event) => {
+                setModArchive(event.target.files?.[0] ?? null);
+                setPreview(null);
+                setError("");
+              }}
+              className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:text-xs file:font-medium file:text-foreground"
+            />
+            <label className="flex items-start gap-2 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={overwriteExisting}
+                onChange={(event) => {
+                  setOverwriteExisting(event.target.checked);
+                  setPreview(null);
+                }}
+                className="mt-0.5"
+              />
+              Back up and replace matching existing mod files (only when the preview identifies them).
+            </label>
+            <button
+              type="button"
+              disabled={busy !== "" || !modArchive || !selectedInstallation}
+              onClick={() => void createPreview()}
+              className="w-full rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50"
+            >
+              {busy === "preview" ? "Inspecting ZIP…" : "Preview installation"}
+            </button>
+          </div>
+
+          {preview && (
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold">Installation plan</p>
+                <span className={cn("rounded-full px-2 py-1 text-[10px] font-semibold", preview.status === "ready" ? "bg-emerald-500/10 text-emerald-600" : "bg-destructive/10 text-destructive")}>
+                  {preview.status === "ready" ? "Ready" : "Blocked"}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {preview.file_count} files · {formatLocalBytes(preview.total_bytes)} · {preview.overwrite_count} replacements · {preview.mod_folders.length} mod folder(s)
+              </p>
+              <div className="max-h-44 space-y-1 overflow-y-auto rounded-md bg-muted/50 p-2">
+                {preview.files.slice(0, 60).map((file) => (
+                  <div key={file.path} className="flex items-start justify-between gap-2 text-[10px]">
+                    <span className="min-w-0 break-all">{file.path}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {file.backup_required ? "Backup" : file.operation} · {formatLocalBytes(file.size_bytes)}
+                    </span>
+                  </div>
+                ))}
+                {preview.files.length > 60 && <p className="text-[10px] text-muted-foreground">And {preview.files.length - 60} more file(s).</p>}
+              </div>
+              {preview.conflicts.length > 0 && (
+                <div className="space-y-1 text-[11px] text-destructive">
+                  <p className="font-semibold">Conflicts</p>
+                  {preview.conflicts.slice(0, 10).map((conflict) => <p key={conflict} className="break-all">{conflict}</p>)}
+                </div>
+              )}
+              {preview.ignored_entries.length > 0 && (
+                <details className="text-[11px] text-muted-foreground">
+                  <summary className="cursor-pointer">Excluded archive entries ({preview.ignored_entries.length})</summary>
+                  <div className="mt-1 max-h-24 overflow-y-auto break-all">{preview.ignored_entries.slice(0, 30).join(", ")}</div>
+                </details>
+              )}
+              <button
+                type="button"
+                disabled={busy !== "" || preview.status !== "ready"}
+                onClick={() => void installArchive()}
+                className="w-full rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+              >
+                {busy === "install" ? "Installing and verifying…" : "Approve and install mod"}
+              </button>
+            </div>
+          )}
+
+          <div className="space-y-2 border-t border-border pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold">3. Lumquo-managed installs</p>
+              <button
+                type="button"
+                disabled={busy !== ""}
+                onClick={() => void selectGame(selectedInstallation)}
+                className="text-[11px] text-primary disabled:opacity-50"
+              >
+                Refresh
+              </button>
+            </div>
+            {managedInstalls.length > 0 ? managedInstalls.map((install) => (
+              <div key={install.install_id} className="space-y-2 rounded-lg border border-border p-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium">{install.mod_folders.join(", ") || "Managed mod install"}</p>
+                    <p className="text-[10px] text-muted-foreground">{install.file_count} files · {install.backup_count} backup(s)</p>
+                    <code className="block break-all text-[9px] text-muted-foreground">{install.install_id}</code>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy !== ""}
+                    onClick={() => void uninstallInstall(install)}
+                    className="shrink-0 rounded-md border border-destructive/30 px-2 py-1 text-[10px] font-medium text-destructive disabled:opacity-50"
+                  >
+                    {busy === "uninstall:" + install.install_id ? "Working…" : "Uninstall"}
+                  </button>
+                </div>
+              </div>
+            )) : <p className="text-[11px] text-muted-foreground">No active Lumquo-managed installs for this game.</p>}
+          </div>
+
+          {inventory?.files?.length ? (
+            <details className="text-[11px] text-muted-foreground">
+              <summary className="cursor-pointer">View current Mods folder files ({inventory.file_count})</summary>
+              <div className="mt-2 max-h-36 space-y-1 overflow-y-auto break-all rounded-md bg-muted/50 p-2">
+                {inventory.files.slice(0, 100).map((file) => <p key={file.path}>{file.path}</p>)}
+                {inventory.file_count > 100 && <p>Showing first 100 files.</p>}
+              </div>
+            </details>
+          ) : null}
+        </div>
+      )}
+
+      {busy === "refresh" && <p className="text-[11px] text-muted-foreground">Loading local game details…</p>}
+      {notice && <p role="status" className="text-[11px] text-emerald-600">{notice}</p>}
+      {error && <p role="alert" className="text-[11px] text-destructive">{error}</p>}
+      <p className="text-[10px] leading-5 text-muted-foreground">
+        The cloud app cannot access your PC's files. This local bridge exposes only the Steam-detected 7 Days to Die Mods folder. ZIP installation is for manual mod archives; Steam Workshop subscription management and real multiplayer compatibility checks are separate work.
+      </p>
+    </div>
+  );
+}
+
 
 function IntegrationsPage() {
   const [category, setCategory] = useState<Category>("All");
@@ -545,6 +1003,8 @@ function IntegrationsPage() {
                     </div>
                   ) : item.id === "blender" ? (
                     <DesktopBridgePanel />
+                  ) : item.id === "game-mod-manager" ? (
+                    <GameModManagerPanel />
                   ) : item.id === "youtube" ? (
                     <div className="mt-3 space-y-2">
                       {youtubeConnection ? (

@@ -379,10 +379,13 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                         raise ValueError("A Steam installation ID is required.")
                     game = _local_mod_installation(values["installation_id"])
                     if route == "/v1/mod-manager/inventory":
-                        inventory = mod_manager.scan_mod_inventory(game.path)
+                        if game.mods_directory_exists:
+                            inventory = asdict(mod_manager.scan_mod_inventory(game.path))
+                        else:
+                            inventory = {"schema_version": 1, "files": [], "file_count": 0, "total_bytes": 0}
                         self._json(200, {
                             "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name, "path": game.path},
-                            "inventory": asdict(inventory),
+                            "inventory": inventory,
                         })
                     else:
                         installs = mod_manager.list_managed_mod_installs(game.path)

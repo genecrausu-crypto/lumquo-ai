@@ -110,3 +110,9 @@ The desktop companion identifies 7 Days to Die through Steam App ID \`251570\` a
 
 The authenticated desktop companion's local server now provides bounded 7 Days to Die operations on loopback. It discovers installed games from Steam metadata and accepts only a path-derived opaque installation ID. The browser origin must exactly match the HTTPS Lumquo origin configured when starting the companion; preflight allows only GET/POST and a narrow header allowlist. Every actual request also requires the random local token, exact loopback Host, and bounded request size. ZIP archives are streamed to a temporary file on the user's PC and passed into the local preview/install functions; no ZIP content or local file paths are uploaded to Lumquo cloud APIs. Install and uninstall use separate exact approval headers. The next step is adding the user-facing panel in Lumquo's Integrations page.
 
+
+
+## Game Mod Manager Integrations UI
+
+The authenticated Integrations page now contains a Game Mod Manager panel. It talks only to the loopback companion at \`127.0.0.1:8765\`, uses the in-memory local token, lists Steam-discovered game IDs, reads the Mods-folder inventory and active Lumquo install manifests, uploads selected ZIP bytes directly to the local bridge for a dry-run preview, and requires a separate browser confirmation before install/uninstall requests. No browser token persistence, arbitrary URL, game path or remote file upload is allowed. The panel currently supports manual ZIP imports into the root-level \`Mods\` directory; Steam Workshop subscriptions and authenticated real-device testing remain separate work.
+
