@@ -928,7 +928,7 @@ Deno.serve(
           "lumquo_run_next_session_step",
           {
             title: "Run the next bounded ChatGPT task step",
-            description: "Atomically claim the highest-priority eligible ChatGPT task in the specified running execution session's current wave, then return its lease-checked project work packet and a one-task instruction envelope. Call once per task. If no ChatGPT task is currently claimable, return the wave state and wait for the owner or another assigned executor. This tool does not invoke models, paid providers, project code, browser actions, publishing or background workers. All results remain in owner review.",
+            description: "Recover expired leases under the session's three-claim retry limit, then atomically claim the highest-priority eligible ChatGPT task in the current wave and return its lease-checked work packet. Call once per task. Exhausted tasks become blocked for owner intervention. This tool does not invoke models, paid providers, project code, browser actions, publishing or background workers. All successful results remain in owner review.",
             inputSchema: z.object({
               session_id: z.string().uuid(),
               lease_seconds: z.number().int().min(30).max(3600).default(300),
@@ -954,6 +954,13 @@ Deno.serve(
                 reason: "The execution session is not running. Resolve its testing or approval checkpoint before requesting another task.",
               });
             }
+
+            const { data: recoveredTasks, error: recoveryError } = await supabase.rpc(
+              "recover_expired_agent_execution_tasks",
+              { p_session_id: session_id },
+            );
+            if (recoveryError)
+              throw new Error("Expired task leases could not be reconciled before the next task claim.");
 
             const { data: claimedTasks, error: claimError } = await supabase.rpc(
               "claim_next_agent_execution_task",
@@ -990,7 +997,9 @@ Deno.serve(
                   awaiting_review: currentWave.filter((item) => item.status === "review").length,
                   blocked: currentWave.filter((item) => item.status === "blocked").length,
                 },
-                reason: "No eligible ChatGPT task could be claimed from the current wave. Do not retry in a loop; wait for another executor, owner review, a lease recovery or a session checkpoint change.",
+                recovered_expired_task_count: recoveredTasks?.length ?? 0,
+                max_attempts_per_task: 3,
+                reason: "No eligible ChatGPT task could be claimed from the current wave. Expired leases were recovered once; tasks with three claims are blocked for owner intervention. Do not retry in a loop.",
               });
             }
 
@@ -1074,16 +1083,22 @@ Deno.serve(
               currentFiles: filesResult.data ?? [],
             });
 
-            return jsonResult(buildSessionTaskInvocation({
-              session: {
-                id: session.id,
-                status: session.status,
-                execution_mode: session.execution_mode,
-                checkpoint: session.checkpoint,
+            return jsonResult({
+              ...buildSessionTaskInvocation({
+                session: {
+                  id: session.id,
+                  status: session.status,
+                  execution_mode: session.execution_mode,
+                  checkpoint: session.checkpoint,
+                },
+                task,
+                workPacket,
+              }),
+              retry: {
+                max_attempts_per_task: 3,
+                expired_leases_recovered_before_claim: recoveredTasks?.length ?? 0,
               },
-              task,
-              workPacket,
-            }));
+            });
           },
         );
 
@@ -1130,10 +1145,43 @@ Deno.serve(
         );
 
         server.registerTool(
+          "lumquo_fail_session_task_attempt",
+          {
+            title: "Report a failed session task attempt",
+            description: "Record an allowlisted failure for a task with a current ChatGPT lease. Releases the lease and requeues the task while fewer than three claims have occurred in this session; the third failed attempt blocks it for owner intervention. No worker or provider is invoked.",
+            inputSchema: z.object({
+              session_id: z.string().uuid(),
+              task_id: z.string().uuid(),
+              failure_code: z.enum(["execution_error", "tool_unavailable", "input_invalid", "verification_failed"]).default("execution_error"),
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+          },
+          async ({ session_id, task_id, failure_code }) => {
+            const { data, error } = await supabase.rpc("fail_agent_execution_task_attempt", {
+              p_session_id: session_id,
+              p_task_id: task_id,
+              p_failure_code: failure_code,
+            });
+            if (error || !data?.length)
+              throw new Error("The failure could not be recorded because the task lease is expired, invalid, or no longer active.");
+            const task = data[0];
+            const retryScheduled = task.status === "queued";
+            return jsonResult({
+              task,
+              retry_scheduled: retryScheduled,
+              max_attempts_per_task: 3,
+              message: retryScheduled
+                ? "The failed attempt was audited and the task was requeued for one later invocation."
+                : "The retry limit is exhausted. The task is blocked and requires owner intervention.",
+            });
+          },
+        );
+
+        server.registerTool(
           "lumquo_recover_expired_session_tasks",
           {
             title: "Recover expired tasks from an execution session",
-            description: "Return expired ChatGPT leases in this session's current wave to the queued state and record each recovery. Does not delete work, submit results, invoke workers or call providers.",
+            description: "Recover expired ChatGPT leases in this session and record each recovery. The task is requeued while fewer than three claims have occurred; after the third expired lease it is blocked for owner intervention. Does not delete work, submit results, invoke workers or call providers.",
             inputSchema: z.object({ session_id: z.string().uuid() }),
             annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
           },

@@ -35,6 +35,8 @@ describe("session task invocation envelope", () => {
       tasks_per_invocation: 1,
       task_ids: ["task-1"],
       continue_only_after_submission: true,
+      max_attempts_per_task: 3,
+      failure_must_be_reported: true,
       result_requires_owner_review: true,
     });
     expect(result.permitted_operations).toContain("prepare_bounded_code_proposal");
@@ -42,6 +44,9 @@ describe("session task invocation envelope", () => {
     expect(result.prohibited_operations).toContain("invoke_paid_or_metered_providers");
     expect(result.result_contract).toMatchObject({ mode: "code" });
     expect(result.result_preflight_tool).toBe("lumquo_reconcile_session_task_result");
+    expect(result.failure_tool).toBe("lumquo_fail_session_task_attempt");
+    expect(result.max_attempts_per_task).toBe(3);
+    expect(result.instructions.some((instruction) => instruction.includes("third failed attempt"))).toBe(true);
     expect(result.next_tool).toBe("lumquo_submit_session_task_result");
     expect(result.tool_plan.dispatch_performed).toBe(false);
     expect(result.tool_plan.selected_tools.map((tool) => tool.id)).toContain("lumquo.project.read_current_files");
@@ -114,12 +119,14 @@ describe("permission-aware project tool registry", () => {
     expect(plan.selected_tools.map((tool) => tool.id)).toEqual([
       "lumquo.project.read_current_files",
       "lumquo.project.reconcile_task_result",
+      "lumquo.project.report_task_failure",
       "lumquo.project.submit_task_result",
     ]);
     expect(plan.dispatch_performed).toBe(false);
     expect(plan.permitted_operations).toEqual([
       "read_current_project_files",
       "preview_result_reconciliation",
+      "report_session_task_failure",
       "submit_result_for_owner_review",
     ]);
   });
@@ -146,6 +153,7 @@ describe("permission-aware project tool registry", () => {
 
     expect(plan.selected_tools.map((tool) => tool.id)).toEqual([
       "lumquo.project.reconcile_task_result",
+      "lumquo.project.report_task_failure",
       "lumquo.project.submit_task_result",
     ]);
     expect(plan.permitted_operations).not.toContain("read_current_project_files");

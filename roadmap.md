@@ -250,6 +250,15 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 - [x] Add tests for safe paths, traversal, reserved folders, duplicate names, case collisions, output mode, file count, UTF-8 size, manifest completeness, summaries and bounded JSON.
 
 
+
+
+## Bounded execution-session retries
+
+- [x] Add an append-only, session-scoped three-claim retry budget without a client-editable attempt counter.
+- [x] Requeue an explicitly reported failed attempt only while the budget remains; block exhausted tasks for owner intervention.
+- [x] Apply the same retry limit to expired leases, audit every retry/recovery, and recover expired leases once before the next task claim.
+- [x] Test retry success paths, exhaustion, blocked-task claim rejection and authenticated-only failure reporting in PostgreSQL 17.
+
 ## DeepSeek V4.1 Flash provider mapping
 
 - [x] Verify the official DeepSeek V4.1 Flash release/update and exact API alias (`deepseek-flash` serving `DeepSeek-V4.1-Flash-1214`).

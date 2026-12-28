@@ -74,6 +74,8 @@ export function buildSessionTaskInvocation(input: SessionTaskInvocationInput) {
       tasks_per_invocation: 1,
       task_ids: [input.task.id],
       continue_only_after_submission: true,
+      max_attempts_per_task: 3,
+      failure_must_be_reported: true,
       result_requires_owner_review: true,
     },
     instructions: [
@@ -82,7 +84,9 @@ export function buildSessionTaskInvocation(input: SessionTaskInvocationInput) {
       "Use only information and current project files supplied by the lease-checked work packet.",
       "Call lumquo_reconcile_session_task_result before submission to check the output against the current project-file manifest.",
       "Submit a structurally reconciled result before the lease expires; the result enters owner review and is not automatically accepted.",
-      "Do not claim another task until this task has been submitted and the orchestrator is invoked again.",
+      "If this attempt cannot be completed, call lumquo_fail_session_task_attempt with an allowlisted failure code; the database requeues it only while fewer than three claims have occurred in this session.",
+      "After the third failed attempt or expired lease, the task is blocked for owner intervention; never retry in a loop.",
+      "Do not claim another task until this task has been submitted or its failure has been recorded and the orchestrator is invoked again.",
     ],
     permitted_operations: [
       ...(outputMode === "code" ? ["prepare_bounded_code_proposal"] : ["prepare_text_or_structured_deliverable"]),
@@ -116,6 +120,8 @@ export function buildSessionTaskInvocation(input: SessionTaskInvocationInput) {
       recovery_tool: "lumquo_recover_expired_session_tasks",
     },
     result_preflight_tool: "lumquo_reconcile_session_task_result",
+    failure_tool: "lumquo_fail_session_task_attempt",
+    max_attempts_per_task: 3,
     next_tool: "lumquo_submit_session_task_result",
   };
 }

@@ -26,6 +26,7 @@ const terminalTransitionMigrationPath = "supabase/migrations/20261228150000_agen
 const sessionPlanScopeMigrationPath = "supabase/migrations/20261228160000_agent_execution_plan_scope.sql";
 const executionTaskFileReadMigrationPath = "supabase/migrations/20261228170000_agent_execution_task_file_read.sql";
 const executionTaskResultContractMigrationPath = "supabase/migrations/20261228180000_agent_execution_task_result_contract.sql";
+const executionTaskRetryMigrationPath = "supabase/migrations/20261228190000_agent_execution_bounded_retries.sql";
 
 try {
   await sql.unsafe("CREATE ROLE anon NOLOGIN");
@@ -70,6 +71,7 @@ try {
   await sql.file(sessionPlanScopeMigrationPath);
   await sql.file(executionTaskFileReadMigrationPath);
   await sql.file(executionTaskResultContractMigrationPath);
+  await sql.file(executionTaskRetryMigrationPath);
 
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -1088,6 +1090,32 @@ const createdProjectEvents = await tx`
     if (secondLease.length !== 1 || secondLease[0]?.status !== "claimed")
       throw new Error("A second eligible current-wave task could not be claimed through its session.");
 
+    // Failed attempts are requeued only within the three-claim budget, then blocked.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (attempt > 1) {
+        const retryClaim = await tx.unsafe(
+          "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+          [leaseSessionId, leaseTaskB],
+        );
+        if (retryClaim.length !== 1 || retryClaim[0]?.status !== "claimed")
+          throw new Error(`Session failure retry ${attempt} could not reclaim its requeued task.`);
+      }
+      const failureResult = await tx.unsafe(
+        "SELECT * FROM public.fail_agent_execution_task_attempt($1::uuid, $2::uuid, $3::text)",
+        [leaseSessionId, leaseTaskB, attempt === 1 ? "tool_unavailable" : "verification_failed"],
+      );
+      const expectedStatus = attempt < 3 ? "queued" : "blocked";
+      if (failureResult.length !== 1 || failureResult[0]?.status !== expectedStatus
+          || failureResult[0]?.lease_owner !== null || failureResult[0]?.lease_expires_at !== null)
+        throw new Error(`Session task failure attempt ${attempt} did not follow the bounded retry policy.`);
+    }
+    const exhaustedRetryClaim = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+      [leaseSessionId, leaseTaskB],
+    );
+    if (exhaustedRetryClaim.length !== 0)
+      throw new Error("A task was claimable after its three-attempt session retry budget was exhausted.");
+
     await tx.unsafe(
       "UPDATE public.agent_tasks SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
       [leaseTaskA],
@@ -1380,6 +1408,51 @@ const createdProjectEvents = await tx`
         || taskAfterCancellation[0]?.lease_expires_at !== null)
       throw new Error("Cancelling an execution session did not release its outstanding task lease.");
 
+    // Repeatedly expired leases use the same three-claim budget and then block.
+    const expiryRetryTaskId = randomUUID();
+    await tx.unsafe(
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Expiry retry task', 'chatgpt', 'queued')",
+      [expiryRetryTaskId, projectId, userId],
+    );
+    const expiryRetrySession = await tx.unsafe(
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'routine', $2::jsonb, true)",
+      [projectId, {
+        mode: "autonomous",
+        decision: "continue",
+        nextWave: [{ id: expiryRetryTaskId, title: "Expiry retry task", status: "queued", assigned_to: "chatgpt", priority: 3 }],
+      }],
+    );
+    const expiryRetrySessionId = expiryRetrySession[0]?.id;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const claimed = await tx.unsafe(
+        "SELECT * FROM public.claim_next_agent_execution_task($1::uuid, 60)",
+        [expiryRetrySessionId],
+      );
+      if (claimed.length !== 1 || claimed[0]?.status !== "claimed")
+        throw new Error(`Expired lease attempt ${attempt} could not be claimed.`);
+      await tx.unsafe(
+        "UPDATE public.agent_tasks SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE id = $1",
+        [expiryRetryTaskId],
+      );
+      const recoveredAttempt = await tx.unsafe(
+        "SELECT * FROM public.recover_expired_agent_execution_tasks($1::uuid)",
+        [expiryRetrySessionId],
+      );
+      const expectedStatus = attempt < 3 ? "queued" : "blocked";
+      if (recoveredAttempt.length !== 1 || recoveredAttempt[0]?.status !== expectedStatus)
+        throw new Error(`Expired lease attempt ${attempt} did not obey the bounded retry policy.`);
+    }
+    const expiredTaskClaimAfterLimit = await tx.unsafe(
+      "SELECT * FROM public.claim_next_agent_execution_task($1::uuid, 60)",
+      [expiryRetrySessionId],
+    );
+    if (expiredTaskClaimAfterLimit.length !== 0)
+      throw new Error("A task with three expired leases was claimable again.");
+    await tx.unsafe(
+      "SELECT * FROM public.cancel_agent_execution_session($1::uuid, true)",
+      [expiryRetrySessionId],
+    );
+
     // A fixed project plan advances through dependency waves after owner review.
     await tx.unsafe(
       "UPDATE public.agent_projects SET metadata = jsonb_set(metadata, '{execution_mode}', '\"test_checkpoints\"'::jsonb, true) WHERE id = $1",
@@ -1554,11 +1627,12 @@ const createdProjectEvents = await tx`
       throw new Error("Execution session state changes were not written to the append-only audit trail.");
 
     const writePrivileges = await tx.unsafe(
-      "SELECT has_table_privilege('authenticated','public.agent_execution_sessions','INSERT') AS can_insert_sessions, has_table_privilege('authenticated','public.agent_execution_sessions','UPDATE') AS can_update_sessions, has_table_privilege('authenticated','public.agent_execution_session_events','UPDATE') AS can_rewrite_events, has_function_privilege('authenticated','public.start_agent_execution_session(uuid,text,jsonb,boolean)','EXECUTE') AS can_start_rpc, has_function_privilege('authenticated','public.resume_agent_execution_session(uuid,boolean,boolean,text)','EXECUTE') AS can_resume_rpc, has_function_privilege('authenticated','public.claim_next_agent_execution_task(uuid,integer)','EXECUTE') AS can_claim_next_rpc",
+      "SELECT has_table_privilege('authenticated','public.agent_execution_sessions','INSERT') AS can_insert_sessions, has_table_privilege('authenticated','public.agent_execution_sessions','UPDATE') AS can_update_sessions, has_table_privilege('authenticated','public.agent_execution_session_events','UPDATE') AS can_rewrite_events, has_function_privilege('authenticated','public.start_agent_execution_session(uuid,text,jsonb,boolean)','EXECUTE') AS can_start_rpc, has_function_privilege('authenticated','public.resume_agent_execution_session(uuid,boolean,boolean,text)','EXECUTE') AS can_resume_rpc, has_function_privilege('authenticated','public.claim_next_agent_execution_task(uuid,integer)','EXECUTE') AS can_claim_next_rpc, has_function_privilege('authenticated','public.fail_agent_execution_task_attempt(uuid,uuid,text)','EXECUTE') AS can_fail_task_rpc, has_function_privilege('anon','public.fail_agent_execution_task_attempt(uuid,uuid,text)','EXECUTE') AS anon_can_fail_task_rpc",
     );
     if (writePrivileges[0]?.can_insert_sessions || writePrivileges[0]?.can_update_sessions
         || writePrivileges[0]?.can_rewrite_events || !writePrivileges[0]?.can_start_rpc
-        || !writePrivileges[0]?.can_resume_rpc || !writePrivileges[0]?.can_claim_next_rpc)
+        || !writePrivileges[0]?.can_resume_rpc || !writePrivileges[0]?.can_claim_next_rpc
+        || !writePrivileges[0]?.can_fail_task_rpc || writePrivileges[0]?.anon_can_fail_task_rpc)
       throw new Error("Execution session writes are not restricted to the explicit-confirmation RPCs.");
 
     await tx.unsafe("SELECT set_config('request.jwt.claim.sub', $1, true)", [otherUserId]);
@@ -1566,12 +1640,12 @@ const createdProjectEvents = await tx`
     const foreignEvents = await tx.unsafe("SELECT count(*)::integer AS count FROM public.agent_execution_session_events");
     if (foreignSessions[0]?.count !== 0 || foreignEvents[0]?.count !== 0)
       throw new Error("Execution session RLS exposed another user's sessions or events.");
-    return { sessions: 6, events: history.length };
+    return { sessions: 7, events: history.length };
   });
-  if (sessionTests.sessions !== 6 || sessionTests.events !== 16)
+  if (sessionTests.sessions !== 7 || sessionTests.events !== 16)
     throw new Error("Execution session migration checks returned unexpected counts.");
 
-  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing and execution-session migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit, persistent session modes, explicit checkpoint acknowledgements, cancellation and tenant isolation.");
+  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing and execution-session migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit, persistent session modes, explicit checkpoint acknowledgements, bounded three-attempt failure and lease-expiry retries, owner-intervention blocking, cancellation and tenant isolation.");
 } finally {
   await sql.end();
 }
