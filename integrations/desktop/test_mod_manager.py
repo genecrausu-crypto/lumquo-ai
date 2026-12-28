@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -119,6 +122,63 @@ class ModInventoryTests(unittest.TestCase):
             after = sorted(path.relative_to(game).as_posix() for path in game.rglob("*"))
             self.assertEqual(before, after)
             self.assertEqual(result.file_count, 2)
+
+
+    def test_cli_returns_machine_readable_inventory_json(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            game = self.make_game(Path(temporary))
+            script = Path(__file__).with_name("mod_manager.py")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "inventory",
+                    "--game-root",
+                    str(game),
+                    "--mod-dir",
+                    "Mods",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["schema_version"], 1)
+            self.assertEqual(payload["file_count"], 2)
+            self.assertEqual(payload["total_bytes"], 8)
+            self.assertEqual(
+                [entry["path"] for entry in payload["files"]],
+                [
+                    "Mods/Example/Config/settings.json",
+                    "Mods/Example/ModInfo.xml",
+                ],
+            )
+            self.assertNotIn(str(game), result.stdout)
+
+    def test_cli_returns_structured_error_without_changing_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            game = self.make_game(Path(temporary))
+            script = Path(__file__).with_name("mod_manager.py")
+            before = sorted(path.relative_to(game).as_posix() for path in game.rglob("*"))
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "inventory",
+                    "--game-root",
+                    str(game),
+                    "--mod-dir",
+                    "../outside",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            after = sorted(path.relative_to(game).as_posix() for path in game.rglob("*"))
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(json.loads(result.stderr).keys(), {"error"})
+            self.assertEqual(before, after)
 
 
 if __name__ == "__main__":
