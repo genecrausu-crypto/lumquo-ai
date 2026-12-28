@@ -45,3 +45,16 @@ The companion binds only to 127.0.0.1:8765, generates a separate random local to
 The companion supports folder sync and a localhost-only live scene-plan API for Blender, plus a local Roblox script transfer API used by the Studio plugin. Roblox scripts are limited to 64 KB and a small class/destination allowlist; imports remain disabled for Script and LocalScript instances. No .blend, FBX, GLB, custom mesh, UV, rig, animation, playtest, Output-log repair or publishing workflow is implemented.
 
 Only use it with projects and Blender files you own or are authorized to edit. It does not publish projects or invoke paid services.
+
+
+## Game Mod Manager — read-only local inventory
+
+The first desktop-side mod-management helper is a separate, read-only command. It does not pair with Lumquo, upload a file list, install mods, or change game files. You explicitly select the game installation folder and run it yourself:
+
+    python mod_manager.py inventory --game-root "C:\\Program Files (x86)\\Steam\\steamapps\\common\\7 Days To Die" --mod-dir Mods
+
+Use the actual installation path on your PC. The default mod folder is `Mods`; `--mod-dir` must remain a relative path inside the selected game folder. The command prints only relative file paths and sizes, not the full game-folder path.
+
+The scanner is read-only and bounded (2,000 files, 512 MiB per file, 2 GiB total by default). It rejects traversal, absolute paths, symbolic links/reparse points, special files and unsafe folder layouts. It does not read file contents. The inventory output is local terminal output and is not sent to Lumquo.
+
+This is an initial inventory foundation, not a finished installer. Do not grant the cloud app local filesystem access. Installation, backup, rollback and uninstall still require a separately reviewed, explicitly approved desktop workflow.
