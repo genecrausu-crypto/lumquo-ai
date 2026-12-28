@@ -446,6 +446,7 @@ function SharedWorkspace() {
       return () => { active = false; };
     }
 
+    setExecutionSessionProgress(null);
     setExecutionSessionProgressLoading(true);
     setExecutionSessionProgressError("");
     void callApi("POST", { action: "get_execution_session_status", session_id: sessionId })
@@ -465,7 +466,7 @@ function SharedWorkspace() {
       });
 
     return () => { active = false; };
-  }, [callApi, currentExecutionSession?.id, tasks, events]);
+  }, [callApi, currentExecutionSession?.id, currentExecutionSession?.status, currentExecutionSession?.current_wave, tasks, events, executionSessionEvents]);
 
   const projectDependencies = useMemo(
     () => dependencies.filter((dependency) => dependency.project_id === selectedProjectId),
