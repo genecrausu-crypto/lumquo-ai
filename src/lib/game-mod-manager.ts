@@ -309,7 +309,8 @@ export function createModInstallPlan(input: ModInstallPlanInput): ModInstallPlan
     for (const [existingKey, existingPath] of existing) {
       const existingIsParent = key.startsWith(existingKey + "/");
       const archiveFileIsParent = entry.kind === "file" && existingKey.startsWith(key + "/");
-      if (existingIsParent || archiveFileIsParent) {
+      const directoryMatchesExistingFile = entry.kind === "directory" && existingKey === key;
+      if (existingIsParent || archiveFileIsParent || directoryMatchesExistingFile) {
         pathConflicts.push(existingPath + " ↔ " + entry.path);
       }
     }
