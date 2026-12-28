@@ -1,0 +1,197 @@
+import { describe, expect, it } from "vitest";
+import {
+  evaluateModCompatibility,
+  validateModArchiveEntries,
+  type ModDescriptor,
+} from "@/lib/game-mod-manager";
+
+const limits = {
+  maxEntries: 10,
+  maxExpandedBytes: 100,
+  maxEntryBytes: 80,
+  maxPathLength: 80,
+};
+
+describe("mod archive validation", () => {
+  it("accepts bounded entries beneath an explicit destination root", () => {
+    expect(
+      validateModArchiveEntries(
+        [
+          { path: "Mods/Example/ModInfo.xml", sizeBytes: 20 },
+          { path: "Mods/Example/Config/", sizeBytes: 0, kind: "directory" },
+        ],
+        ["Mods"],
+        limits,
+      ),
+    ).toEqual({
+      valid: true,
+      entries: [
+        { path: "Mods/Example/ModInfo.xml", sizeBytes: 20, kind: "file" },
+        { path: "Mods/Example/Config", sizeBytes: 0, kind: "directory" },
+      ],
+      expandedBytes: 20,
+    });
+  });
+
+  it.each([
+    ["parent traversal", "../Mods/evil.dll"],
+    ["nested traversal", "Mods/../outside.dll"],
+    ["absolute POSIX path", "/Mods/evil.dll"],
+    ["Windows drive path", "C:\\Mods\\evil.dll"],
+    ["UNC path", "\\\\server\\share\\evil.dll"],
+    ["alternate data stream", "Mods/file.txt:stream"],
+    ["reserved device name", "Mods/CON/config.txt"],
+    ["control character", "Mods/bad\\u0001name.txt"],
+  ])("rejects %s", (_label, path) => {
+    expect(
+      validateModArchiveEntries([{ path, sizeBytes: 1 }], ["Mods"], limits),
+    ).toEqual({ valid: false, reason: "invalid_path" });
+  });
+
+  it("rejects symlinks, duplicate case-insensitive paths and destination escapes", () => {
+    expect(
+      validateModArchiveEntries(
+        [{ path: "Mods/link", sizeBytes: 0, isSymlink: true }],
+        ["Mods"],
+        limits,
+      ),
+    ).toEqual({ valid: false, reason: "symlink_not_allowed" });
+    expect(
+      validateModArchiveEntries(
+        [{ path: "Mods/A.txt", sizeBytes: 1 }, { path: "mods/a.TXT", sizeBytes: 1 }],
+        ["Mods"],
+        limits,
+      ),
+    ).toEqual({ valid: false, reason: "duplicate_path" });
+    expect(
+      validateModArchiveEntries([{ path: "Other/file.dll", sizeBytes: 1 }], ["Mods"], limits),
+    ).toEqual({ valid: false, reason: "destination_not_allowed" });
+  });
+
+  it("rejects entry-count, per-file and total expanded-size overflows", () => {
+    expect(
+      validateModArchiveEntries(
+        Array.from({ length: 11 }, (_, i) => ({ path: `Mods/${i}.txt`, sizeBytes: 1 })),
+        ["Mods"],
+        limits,
+      ),
+    ).toEqual({ valid: false, reason: "too_many_entries" });
+    expect(
+      validateModArchiveEntries([{ path: "Mods/large.bin", sizeBytes: 81 }], ["Mods"], limits),
+    ).toEqual({ valid: false, reason: "entry_too_large" });
+    expect(
+      validateModArchiveEntries(
+        [{ path: "Mods/a.bin", sizeBytes: 60 }, { path: "Mods/b.bin", sizeBytes: 41 }],
+        ["Mods"],
+        limits,
+      ),
+    ).toEqual({ valid: false, reason: "archive_too_large" });
+  });
+
+  it("rejects invalid metadata and invalid destination roots", () => {
+    expect(validateModArchiveEntries(null, ["Mods"], limits)).toEqual({
+      valid: false,
+      reason: "invalid_archive",
+    });
+    expect(
+      validateModArchiveEntries([{ path: "Mods/a", sizeBytes: -1 }], ["Mods"], limits),
+    ).toEqual({ valid: false, reason: "invalid_size" });
+    expect(
+      validateModArchiveEntries([{ path: "Mods/a", sizeBytes: 1 }], ["../Mods"], limits),
+    ).toEqual({ valid: false, reason: "destination_not_allowed" });
+  });
+});
+
+describe("mod compatibility evaluation", () => {
+  const baseMod: ModDescriptor = {
+    id: "example",
+    gameId: "7-days-to-die",
+    version: "1.0.0",
+    supportedGameVersions: ["2.0"],
+    dependencies: [{ modId: "core" }],
+    conflicts: ["conflicting-mod"],
+    executionSide: "both",
+  };
+
+  it("confirms a matching game version, dependency set and side", () => {
+    expect(
+      evaluateModCompatibility({
+        mod: baseMod,
+        gameId: "7-days-to-die",
+        gameVersion: "2.0",
+        installedModIds: ["core"],
+        targetSide: "client",
+      }).status,
+    ).toBe("confirmed");
+  });
+
+  it("marks missing required dependencies, conflicts and version mismatches incompatible", () => {
+    expect(
+      evaluateModCompatibility({
+        mod: baseMod,
+        gameId: "7-days-to-die",
+        gameVersion: "2.0",
+        installedModIds: [],
+        targetSide: "client",
+      }).status,
+    ).toBe("incompatible");
+    expect(
+      evaluateModCompatibility({
+        mod: baseMod,
+        gameId: "7-days-to-die",
+        gameVersion: "2.0",
+        installedModIds: ["core", "conflicting-mod"],
+        targetSide: "client",
+      }).status,
+    ).toBe("incompatible");
+    expect(
+      evaluateModCompatibility({
+        mod: baseMod,
+        gameId: "7-days-to-die",
+        gameVersion: "1.0",
+        installedModIds: ["core"],
+        targetSide: "client",
+      }).status,
+    ).toBe("incompatible");
+  });
+
+  it("warns rather than guessing when optional or client/server metadata is missing", () => {
+    const uncertain: ModDescriptor = {
+      ...baseMod,
+      dependencies: [{ modId: "optional-pack", optional: true }],
+      supportedGameVersions: undefined,
+      executionSide: "unknown",
+    };
+    const result = evaluateModCompatibility({
+      mod: uncertain,
+      gameId: "7-days-to-die",
+      gameVersion: "2.0",
+      installedModIds: [],
+      targetSide: "server",
+    });
+    expect(result.status).toBe("warning");
+    expect(result.reasons).toContain("The mod's client/server requirements are unknown.");
+  });
+
+  it("rejects a mod for a different game or execution side", () => {
+    expect(
+      evaluateModCompatibility({
+        mod: baseMod,
+        gameId: "minecraft-java",
+        gameVersion: "2.0",
+        installedModIds: ["core"],
+        targetSide: "client",
+      }).status,
+    ).toBe("incompatible");
+
+    expect(
+      evaluateModCompatibility({
+        mod: { ...baseMod, executionSide: "server" },
+        gameId: "7-days-to-die",
+        gameVersion: "2.0",
+        installedModIds: ["core"],
+        targetSide: "client",
+      }).status,
+    ).toBe("incompatible");
+  });
+});
