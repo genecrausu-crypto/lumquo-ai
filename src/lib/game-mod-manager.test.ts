@@ -195,3 +195,83 @@ describe("mod compatibility evaluation", () => {
     ).toBe("incompatible");
   });
 });
+
+
+describe("mod install dry-run planning", () => {
+  const archiveEntries = [
+    { path: "Mods/Example/ModInfo.xml", sizeBytes: 20 },
+    { path: "Mods/Example/Config/settings.json", sizeBytes: 10 },
+    { path: "Mods/Example/Config", sizeBytes: 0, kind: "directory" as const },
+  ];
+
+  it("plans new files without performing filesystem operations", () => {
+    expect(createModInstallPlan({
+      archiveEntries,
+      allowedDestinationRoots: ["Mods"],
+      existingFiles: [],
+    })).toEqual({
+      status: "ready",
+      entries: [
+        { path: "Mods/Example/ModInfo.xml", sizeBytes: 20, operation: "create", backupRequired: false },
+        { path: "Mods/Example/Config/settings.json", sizeBytes: 10, operation: "create", backupRequired: false },
+      ],
+      totalBytes: 30,
+      overwriteCount: 0,
+    });
+  });
+
+  it("blocks overwrites unless replacement was explicitly selected", () => {
+    const input = {
+      archiveEntries: [{ path: "Mods/Example/ModInfo.xml", sizeBytes: 20 }],
+      allowedDestinationRoots: ["Mods"],
+      existingFiles: ["Mods/Example/ModInfo.xml"],
+    };
+    expect(createModInstallPlan(input)).toEqual({
+      status: "blocked",
+      reason: "existing_file_conflict",
+      conflicts: ["Mods/Example/ModInfo.xml"],
+    });
+    expect(createModInstallPlan({ ...input, overwriteExisting: true })).toEqual({
+      status: "ready",
+      entries: [
+        { path: "Mods/Example/ModInfo.xml", sizeBytes: 20, operation: "replace", backupRequired: true },
+      ],
+      totalBytes: 20,
+      overwriteCount: 1,
+    });
+  });
+
+  it("rejects unvalidated archives and unsafe existing-file inventories", () => {
+    expect(createModInstallPlan({
+      archiveEntries: [{ path: "../outside.dll", sizeBytes: 1 }],
+      allowedDestinationRoots: ["Mods"],
+      existingFiles: [],
+    })).toMatchObject({ status: "blocked", reason: "invalid_archive" });
+    expect(createModInstallPlan({
+      archiveEntries: [{ path: "Mods/Example/file.dll", sizeBytes: 1 }],
+      allowedDestinationRoots: ["Mods"],
+      existingFiles: ["../outside.dll"],
+    })).toMatchObject({ status: "blocked", reason: "invalid_inventory" });
+  });
+
+  it("blocks file-versus-directory path collisions", () => {
+    expect(createModInstallPlan({
+      archiveEntries: [{ path: "Mods/Example/config/settings.json", sizeBytes: 1 }],
+      allowedDestinationRoots: ["Mods"],
+      existingFiles: ["Mods/Example/config"],
+    })).toMatchObject({ status: "blocked", reason: "path_conflict" });
+    expect(createModInstallPlan({
+      archiveEntries: [{ path: "Mods/Example/config", sizeBytes: 1 }],
+      allowedDestinationRoots: ["Mods"],
+      existingFiles: ["Mods/Example/config/settings.json"],
+    })).toMatchObject({ status: "blocked", reason: "path_conflict" });
+  });
+
+  it("rejects case-insensitive duplicate entries in the existing inventory", () => {
+    expect(createModInstallPlan({
+      archiveEntries: [{ path: "Mods/Example/file.dll", sizeBytes: 1 }],
+      allowedDestinationRoots: ["Mods"],
+      existingFiles: ["Mods/Example/file.dll", "mods/example/FILE.DLL"],
+    })).toMatchObject({ status: "blocked", reason: "invalid_inventory" });
+  });
+});
