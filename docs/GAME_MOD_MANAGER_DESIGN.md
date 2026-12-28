@@ -104,3 +104,9 @@ The local companion can now uninstall one Lumquo-managed install by its generate
 
 The desktop companion identifies 7 Days to Die through Steam App ID \`251570\` and the registered \`appmanifest_251570.acf\`, reading at most 20 libraries from the Steam \`libraryfolders.vdf\` file. It validates each resolved game directory and rejects symlinks/reparse points. It does not search arbitrary folders or accept a cloud-supplied destination path. Managed install listings are reconstructed only from valid Lumquo manifests for the detected game root.
 
+
+
+## Localhost bridge API for Game Mod Manager
+
+The authenticated desktop companion's local server now provides bounded 7 Days to Die operations on loopback. It discovers installed games from Steam metadata and accepts only a path-derived opaque installation ID. The browser origin must exactly match the HTTPS Lumquo origin configured when starting the companion; preflight allows only GET/POST and a narrow header allowlist. Every actual request also requires the random local token, exact loopback Host, and bounded request size. ZIP archives are streamed to a temporary file on the user's PC and passed into the local preview/install functions; no ZIP content or local file paths are uploaded to Lumquo cloud APIs. Install and uninstall use separate exact approval headers. The next step is adding the user-facing panel in Lumquo's Integrations page.
+

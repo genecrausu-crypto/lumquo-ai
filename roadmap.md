@@ -1,5 +1,14 @@
 # Latest development update — December 28, 2026
 
+- Added an opaque, stable, path-derived ID to every Steam-discovered 7 Days to Die installation so browser clients never send a local filesystem path.
+- Added loopback Game Mod Manager routes for Steam game discovery, read-only inventory, active Lumquo-managed installs, ZIP dry-run preview, approved ZIP installation and manifest-scoped uninstall.
+- Added exact-origin CORS for the configured HTTPS Lumquo app, restricted preflight methods/headers, Host validation and the existing per-session random local token requirement.
+- ZIP uploads use bounded \`Content-Length\`, \`application/zip\` only, stream to a temporary file on the user's PC, and are deleted after the local preview/install operation. No archive bytes are sent to the cloud server.
+- Install and uninstall require exact local approval headers; all destinations are derived from fresh Steam discovery and are never supplied by the browser.
+- Added bridge tests for exact/foreign origins, game discovery, inventory scoping, arbitrary path/query rejection, ZIP preview/install, approval and manifest-scoped uninstall.
+
+# Latest development update — December 28, 2026
+
 - Added bounded Steam discovery for 7 Days to Die using Steam App ID \`251570\`, the installed game's app manifest and up to 20 library locations from \`libraryfolders.vdf\`.
 - Game discovery validates regular directories and rejects symlink/reparse paths; no arbitrary disk scan or cloud-supplied game path is accepted.
 - Added local inventory and active Lumquo install summaries for use by the desktop bridge. Uninstalled manifests are excluded from active install listings.
@@ -365,7 +374,9 @@ The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.m
 - [x] Add pure validation for archive paths, symlinks, traversal, reserved device names, expanded-size/file-count limits, duplicate paths and destination allowlists.
 - [x] Add deterministic dependency, game-version, conflict and client/server compatibility analysis with confirmed/warning/incompatible states.
 - [x] Add bounded Steam library discovery for 7 Days to Die via App ID 251570 and Steam's app manifest/libraryfolders metadata; do not accept arbitrary cloud-supplied game paths.
-- [ ] Build an opt-in desktop companion with explicit pairing and selected Steam/game-folder permissions; read-only inventory first.
+- [x] Add a loopback-only Game Mod Manager API to the paired desktop companion with exact-origin CORS, local token, Steam installation IDs and bounded ZIP streaming for preview/install/uninstall.
+- [ ] Add the Lumquo Integrations UI for game discovery, preview, install, managed installs and uninstall approval.
+- [ ] Complete authenticated local-browser and real 7 Days to Die tests before marking installation as available.
 - [x] Add dry-run install previews showing exact files, destinations, conflicts and backup requirements before any write (ZIP inspection only; no extraction or installation).
 - [x] Implement staged, bounded ZIP installation for 7 Days to Die with an explicit interactive approval phrase, external backups, checksummed file staging, an install manifest and rollback on failure.
 - [x] Add safe uninstall limited to Lumquo-owned install manifests, verifying installed and backup hashes before restoring/removing, with per-install confirmation and rollback.

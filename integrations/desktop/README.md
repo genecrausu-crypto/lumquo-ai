@@ -100,3 +100,18 @@ This removes only files recorded in Lumquo's own install manifest. It never remo
 
 The desktop bridge now discovers 7 Days to Die only from Steam's registered library metadata (App ID \`251570\`) and its matching \`appmanifest_251570.acf\`. It checks the primary Steam installation and bounded secondary paths from \`steamapps/libraryfolders.vdf\`. It does not recursively search disks or accept an arbitrary path from the cloud app. The bridge returns the detected local game path so you can confirm which copy will be managed.
 
+
+
+## Lumquo web UI connection for the 7 Days to Die mod manager
+
+The local bridge exposes these loopback-only routes while \`serve\` is running:
+
+- \`GET /v1/mod-manager/games\` — list Steam-registered 7 Days to Die installations by opaque installation ID.
+- \`GET /v1/mod-manager/inventory?installation_id=...\` — list bounded relative Mods-folder metadata.
+- \`GET /v1/mod-manager/installs?installation_id=...\` — list active Lumquo-managed install manifests.
+- \`POST /v1/mod-manager/plan?installation_id=...&overwrite_existing=false\` — send one ZIP as a bounded raw \`application/zip\` body and receive a dry-run plan.
+- \`POST /v1/mod-manager/install?installation_id=...&overwrite_existing=false\` — requires the local approval header \`X-Lumquo-Install-Approval: INSTALL 7 DAYS TO DIE\`.
+- \`POST /v1/mod-manager/uninstall\` — JSON body with \`installation_id\` and \`install_id\`; requires \`X-Lumquo-Install-Approval: UNINSTALL 7 DAYS TO DIE\`.
+
+The browser must use the exact HTTPS Lumquo origin used to start the companion. The local server answers CORS preflight only for that origin (plus the existing localhost add-on origins), requires the random local token on every real request, checks the Host header, and binds only to 127.0.0.1. ZIP bytes are streamed to a temporary file on the user's PC, passed to the existing local planner/installer, and deleted afterward; they are not sent to Lumquo's server. Only a Steam-discovered installation ID is accepted—no game-folder path is accepted from the web app. The web UI panel is the next integration step.
+

@@ -2,6 +2,7 @@ import http.client, json, tempfile, threading, unittest
 from pathlib import Path
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
+import mod_manager
 from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum, validate_roblox_script, validate_roblox_playtest_log
 
 PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
@@ -241,6 +242,240 @@ class CompanionContractTests(unittest.TestCase):
                 connection.close()
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=2)
+
+
+
+class GameModManagerLocalBridgeTests(unittest.TestCase):
+    def setUp(self):
+        self.token = "local-secret-token-value-that-is-long-enough"
+        self.origin = "https://lumquo.example"
+        self.game = mod_manager.SteamGameInstall(
+            id="7-days-to-die",
+            installation_id="7dtd-0123456789abcdef",
+            name="7 Days to Die",
+            path="/local/steamapps/common/7 Days To Die",
+            mods_directory_exists=True,
+            steam_library="/local/Steam",
+        )
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_local_handler(self.origin, "device-secret", self.token),
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    def request(self, method, path, body=None, headers=None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        request_headers = {"X-Lumquo-Local-Token": self.token, "Origin": self.origin}
+        request_headers.update(headers or {})
+        connection.request(method, path, body=body, headers=request_headers)
+        response = connection.getresponse()
+        payload = response.read()
+        result = json.loads(payload) if payload and response.getheader("Content-Type", "").startswith("application/json") else None
+        status = response.status
+        response_headers = dict(response.getheaders())
+        connection.close()
+        return status, result, response_headers
+
+    def test_exact_lumquo_origin_preflight_is_allowed(self):
+        status, _, headers = self.request(
+            "OPTIONS",
+            "/v1/mod-manager/games",
+            headers={
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "x-lumquo-local-token",
+            },
+        )
+        self.assertEqual(status, 204)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), self.origin)
+        self.assertIn("X-Lumquo-Local-Token", headers.get("Access-Control-Allow-Headers", ""))
+
+    def test_untrusted_web_origin_is_rejected(self):
+        status, _, _ = self.request(
+            "OPTIONS",
+            "/v1/mod-manager/games",
+            headers={
+                "Origin": "https://attacker.example",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "x-lumquo-local-token",
+            },
+        )
+        self.assertEqual(status, 403)
+
+    def test_game_list_returns_only_steam_registered_7dtd_paths(self):
+        with patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)):
+            status, body, headers = self.request("GET", "/v1/mod-manager/games")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["games"][0]["installation_id"], self.game.installation_id)
+        self.assertEqual(body["games"][0]["path"], self.game.path)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"), self.origin)
+
+    def test_inventory_uses_only_discovered_installation_id(self):
+        inventory = mod_manager.ModInventory(
+            schema_version=1,
+            files=(mod_manager.InventoryEntry(path="Mods/Example/ModInfo.xml", size_bytes=7),),
+            file_count=1,
+            total_bytes=7,
+        )
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)),
+            patch("lumquo_desktop_bridge.mod_manager.scan_mod_inventory", return_value=inventory) as scan,
+        ):
+            status, body, _ = self.request("GET", "/v1/mod-manager/inventory?installation_id=" + self.game.installation_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["inventory"]["files"][0]["path"], "Mods/Example/ModInfo.xml")
+        scan.assert_called_once_with(self.game.path)
+
+    def test_rejects_arbitrary_game_paths_and_duplicate_query_parameters(self):
+        with patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)):
+            status, _, _ = self.request(
+                "GET",
+                "/v1/mod-manager/inventory?installation_id=" + self.game.installation_id + "&path=C%3A%5C",
+            )
+            self.assertEqual(status, 400)
+            status, _, _ = self.request(
+                "GET",
+                "/v1/mod-manager/inventory?installation_id=" + self.game.installation_id
+                + "&installation_id=" + self.game.installation_id,
+            )
+            self.assertEqual(status, 400)
+
+    def test_zip_preview_receives_bounded_temp_archive_and_detected_game_only(self):
+        preview = mod_manager.ModInstallPreview(
+            schema_version=1,
+            game_id="7-days-to-die",
+            status="ready",
+            reason=None,
+            mod_folders=("Mods/Example",),
+            files=(mod_manager.PlannedInstallFile(
+                path="Mods/Example/ModInfo.xml",
+                archive_path="Example/ModInfo.xml",
+                size_bytes=7,
+                operation="create",
+                backup_required=False,
+            ),),
+            ignored_entries=(),
+            conflicts=(),
+            file_count=1,
+            total_bytes=7,
+            overwrite_count=0,
+            approval_required=True,
+        )
+        observed = {}
+
+        def preview_archive(archive, game_root, overwrite_existing=False):
+            archive = Path(archive)
+            observed.update({
+                "archive_exists": archive.is_file(),
+                "archive_bytes": archive.read_bytes(),
+                "game_root": game_root,
+                "overwrite_existing": overwrite_existing,
+            })
+            return preview
+
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)),
+            patch("lumquo_desktop_bridge.mod_manager.create_mod_archive_preview", side_effect=preview_archive),
+        ):
+            status, body, _ = self.request(
+                "POST",
+                "/v1/mod-manager/plan?installation_id=" + self.game.installation_id + "&overwrite_existing=false",
+                body=b"PK\x03\x04fake-zip",
+                headers={"Content-Type": "application/zip"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["preview"]["status"], "ready")
+        self.assertTrue(observed["archive_exists"])
+        self.assertEqual(observed["archive_bytes"], b"PK\x03\x04fake-zip")
+        self.assertEqual(observed["game_root"], self.game.path)
+        self.assertFalse(observed["overwrite_existing"])
+
+    def test_install_requires_exact_approval_and_never_uses_cloud_or_arbitrary_paths(self):
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)),
+            patch("lumquo_desktop_bridge.mod_manager.install_mod_archive") as install,
+        ):
+            status, _, _ = self.request(
+                "POST",
+                "/v1/mod-manager/install?installation_id=" + self.game.installation_id,
+                body=b"PK\x03\x04fake-zip",
+                headers={"Content-Type": "application/zip"},
+            )
+            self.assertEqual(status, 403)
+            install.assert_not_called()
+
+    def test_approved_install_calls_local_installer_and_cleans_temp_archive(self):
+        result = mod_manager.ModInstallResult(
+            status="installed", install_id="0123456789abcdef0123456789abcdef",
+            game_id="7-days-to-die", installed_files=("Mods/Example/ModInfo.xml",),
+            installed_bytes=7, backup_count=0, restart_required=True,
+        )
+        observed = {}
+
+        def install_archive(archive, game_root, overwrite_existing=False, approved=False):
+            archive = Path(archive)
+            observed.update({
+                "path": str(archive),
+                "exists": archive.is_file(),
+                "bytes": archive.read_bytes(),
+                "game_root": game_root,
+                "overwrite": overwrite_existing,
+                "approved": approved,
+            })
+            return result
+
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)),
+            patch("lumquo_desktop_bridge.mod_manager.install_mod_archive", side_effect=install_archive),
+        ):
+            status, body, _ = self.request(
+                "POST",
+                "/v1/mod-manager/install?installation_id=" + self.game.installation_id + "&overwrite_existing=true",
+                body=b"PK\x03\x04fake-zip",
+                headers={
+                    "Content-Type": "application/zip",
+                    "X-Lumquo-Install-Approval": "INSTALL 7 DAYS TO DIE",
+                },
+            )
+        self.assertEqual(status, 201)
+        self.assertEqual(body["installation"]["install_id"], result.install_id)
+        self.assertTrue(observed["exists"])
+        self.assertEqual(observed["bytes"], b"PK\x03\x04fake-zip")
+        self.assertEqual(observed["game_root"], self.game.path)
+        self.assertTrue(observed["overwrite"])
+        self.assertTrue(observed["approved"])
+        self.assertFalse(Path(observed["path"]).exists())
+
+    def test_approved_uninstall_calls_manifest_scoped_local_uninstaller(self):
+        result = mod_manager.ModUninstallResult(
+            status="uninstalled", install_id="0123456789abcdef0123456789abcdef",
+            game_id="7-days-to-die", removed_files=("Mods/Example/ModInfo.xml",),
+            restored_files=0, retained_backups=0,
+        )
+        body = json.dumps({
+            "installation_id": self.game.installation_id,
+            "install_id": result.install_id,
+        })
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)),
+            patch("lumquo_desktop_bridge.mod_manager.uninstall_mod_install", return_value=result) as uninstall,
+        ):
+            status, response, _ = self.request(
+                "POST", "/v1/mod-manager/uninstall", body=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Lumquo-Install-Approval": "UNINSTALL 7 DAYS TO DIE",
+                },
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(response["uninstall"]["status"], "uninstalled")
+        uninstall.assert_called_once_with(self.game.path, result.install_id, approved=True)
+
 
 if __name__ == "__main__":
     unittest.main()

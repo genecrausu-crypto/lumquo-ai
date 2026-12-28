@@ -660,6 +660,7 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             found = discover_7dtd_installations([steam])
             self.assertEqual(len(found), 1)
             self.assertEqual(found[0].id, "7-days-to-die")
+            self.assertRegex(found[0].installation_id, r"^7dtd-[a-f0-9]{16}$")
             self.assertEqual(found[0].name, "7 Days to Die")
             self.assertEqual(Path(found[0].path), steam / "steamapps" / "common" / "7 Days To Die")
             self.assertFalse(found[0].mods_directory_exists)

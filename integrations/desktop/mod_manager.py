@@ -75,6 +75,7 @@ STEAM_APP_ID_7DTD = "251570"
 @dataclass(frozen=True)
 class SteamGameInstall:
     id: str
+    installation_id: str
     name: str
     path: str
     mods_directory_exists: bool
@@ -198,6 +199,7 @@ def discover_7dtd_installations(
         key = os.path.normcase(str(selected_resolved))
         found[key] = SteamGameInstall(
             id="7-days-to-die",
+            installation_id="7dtd-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:16],
             name="7 Days to Die",
             path=str(selected_resolved),
             mods_directory_exists=mods_exists,

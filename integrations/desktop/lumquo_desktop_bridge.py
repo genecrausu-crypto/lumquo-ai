@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Lumquo Desktop Bridge: bounded scene-plan folder sync for Blender."""
 from __future__ import annotations
-import argparse, getpass, hashlib, json, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request, hmac, secrets, threading
+import argparse, getpass, hashlib, json, os, re, shutil, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, hmac, secrets, threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+
+import mod_manager
 
 MAX_PLAN_BYTES = 256 * 1024
 MAX_ROBLOX_SCRIPT_BYTES = 64 * 1024
@@ -187,39 +189,212 @@ def sync_once(base_url: str, root: Path, credential: str) -> tuple[int, int]:
 
 LOCAL_SERVICE = "Lumquo Desktop Bridge Local"
 MAX_LOCAL_RESPONSE_BYTES = 512 * 1024
+MAX_MOD_ARCHIVE_UPLOAD_BYTES = mod_manager.MAX_ARCHIVE_BYTES
+LOCAL_ALLOWED_ORIGINS = {"http://127.0.0.1", "http://localhost"}
+
+
+def _local_mod_installation(installation_id: Any) -> mod_manager.SteamGameInstall:
+    if not isinstance(installation_id, str) or not re.fullmatch(r"7dtd-[a-f0-9]{16}", installation_id):
+        raise ValueError("Invalid Steam installation ID.")
+    for item in mod_manager.discover_7dtd_installations():
+        if hmac.compare_digest(item.installation_id, installation_id):
+            return item
+    raise LookupError("7 Days to Die is not currently registered as installed in Steam.")
+
+
+def _local_mod_query(path: str, *, allowed: set[str]) -> dict[str, str]:
+    parsed = urllib.parse.urlsplit(path)
+    if parsed.fragment:
+        raise ValueError("URL fragments are not supported.")
+    values = urllib.parse.parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True)
+    if set(values) - allowed or any(len(items) != 1 or not items[0] for items in values.values()):
+        raise ValueError("Invalid or repeated query parameters.")
+    return {key: items[0] for key, items in values.items()}
+
+
+def _local_mod_overwrite(values: dict[str, str]) -> bool:
+    selected = values.get("overwrite_existing", "false")
+    if selected not in ("true", "false"):
+        raise ValueError("overwrite_existing must be true or false.")
+    return selected == "true"
+
+
+def _receive_mod_zip(handler: BaseHTTPRequestHandler) -> Path:
+    transfer_encoding = handler.headers.get("Transfer-Encoding")
+    if transfer_encoding:
+        raise ValueError("Chunked archive uploads are not supported.")
+    content_type = handler.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/zip":
+        raise ValueError("Upload must use application/zip.")
+    raw_length = handler.headers.get("Content-Length", "")
+    if not re.fullmatch(r"[0-9]{1,10}", raw_length):
+        raise ValueError("A valid Content-Length header is required.")
+    length = int(raw_length)
+    if length < 1 or length > MAX_MOD_ARCHIVE_UPLOAD_BYTES:
+        raise ValueError("ZIP archive upload is empty or exceeds the 1 GiB limit.")
+
+    descriptor, name = tempfile.mkstemp(prefix="lumquo-7dtd-", suffix=".zip")
+    archive = Path(name)
+    written = 0
+    try:
+        with os.fdopen(descriptor, "wb") as target:
+            while written < length:
+                chunk = handler.rfile.read(min(1024 * 1024, length - written))
+                if not chunk:
+                    raise ValueError("ZIP archive upload ended before Content-Length bytes were received.")
+                written += len(chunk)
+                target.write(chunk)
+            target.flush()
+            os.fsync(target.fileno())
+        return archive
+    except Exception:
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
+        archive.unlink(missing_ok=True)
+        raise
+
+
+def _local_origin_for(base_url: str) -> str:
+    parsed = urllib.parse.urlsplit(base_url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError("The desktop bridge requires the configured HTTPS Lumquo origin.")
+    return f"{parsed.scheme}://{parsed.netloc}"
+
 
 def make_local_handler(base_url: str, credential: str, local_token: str):
     endpoint = base_url + "/api/agent/desktop-bridge/device"
+    app_origin = _local_origin_for(base_url)
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "LumquoBridge/1"
+
         def log_message(self, fmt, *args):
             return
-        def _authorized(self):
+
+        def _loopback_host(self):
             host = self.headers.get("Host", "")
             if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
-                self.send_error(403); return False
+                self.send_error(403)
+                return False
+            return True
+
+        def _origin_allowed(self):
             origin = self.headers.get("Origin")
-            if origin and origin not in ("http://127.0.0.1", "http://localhost"):
-                self.send_error(403); return False
+            return origin is None or origin in LOCAL_ALLOWED_ORIGINS or origin == app_origin
+
+        def _authorized(self):
+            if not self._loopback_host():
+                return False
+            if not self._origin_allowed():
+                self.send_error(403)
+                return False
             supplied = self.headers.get("X-Lumquo-Local-Token", "")
             if not hmac.compare_digest(supplied, local_token):
-                self.send_error(401); return False
+                self.send_error(401)
+                return False
             return True
+
         def _json(self, status, value):
             payload = json.dumps(value, separators=(",", ":"), allow_nan=False).encode()
+            if len(payload) > MAX_LOCAL_RESPONSE_BYTES:
+                status = 413
+                payload = b'{"error":"Local response exceeds the allowed size."}'
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            origin = self.headers.get("Origin")
+            if origin == app_origin or origin in LOCAL_ALLOWED_ORIGINS:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
             self.end_headers()
             self.wfile.write(payload)
+
+        def do_OPTIONS(self):
+            if not self._loopback_host():
+                return
+            origin = self.headers.get("Origin")
+            requested_method = self.headers.get("Access-Control-Request-Method", "")
+            requested_headers = {
+                item.strip().lower()
+                for item in self.headers.get("Access-Control-Request-Headers", "").split(",")
+                if item.strip()
+            }
+            allowed_headers = {"content-type", "x-lumquo-local-token", "x-lumquo-install-approval"}
+            if (
+                origin not in (LOCAL_ALLOWED_ORIGINS | {app_origin})
+                or requested_method not in ("GET", "POST")
+                or not requested_headers.issubset(allowed_headers)
+            ):
+                self.send_error(403)
+                return
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Lumquo-Local-Token, X-Lumquo-Install-Approval")
+            self.send_header("Access-Control-Max-Age", "300")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def do_GET(self):
-            if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts"):
-                self.send_error(404); return
-            if not self._authorized(): return
+            parsed = urllib.parse.urlsplit(self.path)
+            route = parsed.path
+            legacy_routes = {"/v1/scene-plans", "/v1/roblox/scripts"}
+            mod_routes = {
+                "/v1/mod-manager/games",
+                "/v1/mod-manager/inventory",
+                "/v1/mod-manager/installs",
+            }
+            if route not in legacy_routes | mod_routes:
+                self.send_error(404)
+                return
+            if not self._authorized():
+                return
             try:
-                if self.path == "/v1/roblox/scripts":
+                if route in mod_routes:
+                    if route == "/v1/mod-manager/games":
+                        if parsed.query:
+                            raise ValueError("The game list does not accept query parameters.")
+                        games = [
+                            {
+                                "id": item.id,
+                                "installation_id": item.installation_id,
+                                "name": item.name,
+                                "path": item.path,
+                                "mods_directory_exists": item.mods_directory_exists,
+                                "steam_library": item.steam_library,
+                            }
+                            for item in mod_manager.discover_7dtd_installations()
+                        ]
+                        self._json(200, {"games": games})
+                        return
+
+                    values = _local_mod_query(self.path, allowed={"installation_id"})
+                    if set(values) != {"installation_id"}:
+                        raise ValueError("A Steam installation ID is required.")
+                    game = _local_mod_installation(values["installation_id"])
+                    if route == "/v1/mod-manager/inventory":
+                        inventory = mod_manager.scan_mod_inventory(game.path)
+                        self._json(200, {
+                            "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name, "path": game.path},
+                            "inventory": inventory,
+                        })
+                    else:
+                        installs = mod_manager.list_managed_mod_installs(game.path)
+                        self._json(200, {
+                            "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name, "path": game.path},
+                            "installs": installs,
+                        })
+                    return
+
+                if parsed.query:
+                    self.send_error(400)
+                    return
+                if route == "/v1/roblox/scripts":
                     listing = request_json(endpoint, credential, {"action":"list_roblox_scripts"})
                     response = {"scripts": []}
                     for item in listing.get("scripts", []):
@@ -228,8 +403,8 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                         if isinstance(item.get("source"), str):
                             raw = item["source"].encode("utf-8")
                         elif isinstance(item.get("download_url"), str):
-                            parsed = urllib.parse.urlparse(item["download_url"])
-                            if parsed.scheme != "https" or not parsed.netloc:
+                            parsed_url = urllib.parse.urlparse(item["download_url"])
+                            if parsed_url.scheme != "https" or not parsed_url.netloc:
                                 continue
                             with urllib.request.urlopen(urllib.request.Request(item["download_url"], headers={"Accept":"text/plain"}), timeout=30) as remote:
                                 raw = remote.read(MAX_ROBLOX_SCRIPT_BYTES + 1)
@@ -248,72 +423,141 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                     self._json(200, response)
                     return
                 listing = request_json(endpoint, credential, {"action":"list_scene_plans"})
-                plans = []
+                response = {"scene_plans": []}
                 for item in listing.get("scene_plans", []):
                     if not isinstance(item, dict) or not isinstance(item.get("download_url"), str):
                         continue
-                    parsed = urllib.parse.urlparse(item["download_url"])
-                    if parsed.scheme != "https" or not parsed.netloc:
+                    parsed_url = urllib.parse.urlparse(item["download_url"])
+                    if parsed_url.scheme != "https" or not parsed_url.netloc:
                         continue
-                    with urllib.request.urlopen(urllib.request.Request(item["download_url"], headers={"Accept":"application/json"}), timeout=30) as response:
-                        raw = response.read(MAX_PLAN_BYTES + 1)
-                    if len(raw) > MAX_PLAN_BYTES: continue
+                    with urllib.request.urlopen(urllib.request.Request(item["download_url"], headers={"Accept":"application/json"}), timeout=30) as remote:
+                        raw = remote.read(MAX_PLAN_BYTES + 1)
+                    if len(raw) > MAX_PLAN_BYTES:
+                        continue
                     verify_plan_checksum(raw, item.get("checksum"))
                     plan = validate_scene_plan(json.loads(raw.decode("utf-8")))
-                    plans.append({"id":item.get("id"),"name":item.get("name"),"version":item.get("version"),"plan":plan})
-                response = {"scene_plans": []}
-                for plan_item in plans:
+                    plan_item = {"id":item.get("id"),"name":item.get("name"),"version":item.get("version"),"plan":plan}
                     candidate = {"scene_plans": response["scene_plans"] + [plan_item]}
                     if len(json.dumps(candidate, separators=(",", ":")).encode()) > MAX_LOCAL_RESPONSE_BYTES:
                         break
                     response["scene_plans"].append(plan_item)
                 self._json(200, response)
+            except (ValueError, LookupError, OSError, RuntimeError):
+                self._json(400, {"error":"The requested local game or artifact is unavailable or invalid."})
             except Exception:
                 self._json(503, {"error":"Lumquo desktop artifacts could not be retrieved."})
+
         def do_POST(self):
-            if self.path not in ("/v1/scene-plans", "/v1/roblox/scripts", "/v1/roblox/playtest-logs"):
-                self.send_error(404); return
-            if not self._authorized(): return
+            parsed = urllib.parse.urlsplit(self.path)
+            route = parsed.path
+            legacy_routes = {"/v1/scene-plans", "/v1/roblox/scripts", "/v1/roblox/playtest-logs"}
+            mod_routes = {
+                "/v1/mod-manager/plan",
+                "/v1/mod-manager/install",
+                "/v1/mod-manager/uninstall",
+            }
+            if route not in legacy_routes | mod_routes:
+                self.send_error(404)
+                return
+            if not self._authorized():
+                return
             try:
+                if route in ("/v1/mod-manager/plan", "/v1/mod-manager/install"):
+                    values = _local_mod_query(self.path, allowed={"installation_id", "overwrite_existing"})
+                    if set(values) - {"installation_id", "overwrite_existing"} or "installation_id" not in values:
+                        raise ValueError("A Steam installation ID is required.")
+                    overwrite = _local_mod_overwrite(values)
+                    if route == "/v1/mod-manager/install":
+                        approval = self.headers.get("X-Lumquo-Install-Approval", "")
+                        if not hmac.compare_digest(approval, "INSTALL 7 DAYS TO DIE"):
+                            self._json(403, {"error":"Explicit local installation approval is required."})
+                            return
+                    game = _local_mod_installation(values["installation_id"])
+                    archive = _receive_mod_zip(self)
+                    try:
+                        if route == "/v1/mod-manager/plan":
+                            result = mod_manager.create_mod_archive_preview(
+                                archive, game.path, overwrite_existing=overwrite
+                            )
+                            self._json(200, {"preview": result})
+                        else:
+                            result = mod_manager.install_mod_archive(
+                                archive, game.path, overwrite_existing=overwrite, approved=True
+                            )
+                            self._json(201, {"installation": result})
+                    finally:
+                        archive.unlink(missing_ok=True)
+                    return
+
+                if route == "/v1/mod-manager/uninstall":
+                    if parsed.query:
+                        raise ValueError("Uninstall does not accept query parameters.")
+                    approval = self.headers.get("X-Lumquo-Install-Approval", "")
+                    if not hmac.compare_digest(approval, "UNINSTALL 7 DAYS TO DIE"):
+                        self._json(403, {"error":"Explicit local uninstall approval is required."})
+                        return
+                    length = self.headers.get("Content-Length", "")
+                    if not re.fullmatch(r"[0-9]{1,6}", length) or not 1 <= int(length) <= 4096:
+                        self._json(413, {"error":"Uninstall request is empty or exceeds the allowed limit."})
+                        return
+                    body = json.loads(self.rfile.read(int(length)).decode("utf-8"))
+                    if not isinstance(body, dict) or set(body) != {"installation_id", "install_id"}:
+                        self._json(400, {"error":"Expected installation_id and install_id."})
+                        return
+                    game = _local_mod_installation(body["installation_id"])
+                    result = mod_manager.uninstall_mod_install(
+                        game.path, body["install_id"], approved=True
+                    )
+                    self._json(200, {"uninstall": result})
+                    return
+
                 length = int(self.headers.get("Content-Length", "0"))
-                if self.path == "/v1/roblox/playtest-logs":
+                if route == "/v1/roblox/playtest-logs":
                     if length < 1 or length > MAX_ROBLOX_LOG_BYTES + 8192:
-                        self._json(413, {"error":"Playtest log exceeds the allowed limit."}); return
+                        self._json(413, {"error":"Playtest log exceeds the allowed limit."})
+                        return
                     raw = self.rfile.read(length)
                     body = json.loads(raw.decode("utf-8"))
                     if not isinstance(body, dict) or set(body) != {"name", "entries"}:
-                        self._json(400, {"error":"Expected name and entries."}); return
+                        self._json(400, {"error":"Expected name and entries."})
+                        return
                     log_data = validate_roblox_playtest_log(body["name"], body["entries"])
                     result = request_json(endpoint, credential, {"action":"upload_roblox_playtest_log", **log_data})
                     self._json(201, result)
                     return
-                if self.path == "/v1/roblox/scripts":
+                if route == "/v1/roblox/scripts":
                     if length < 1 or length > MAX_ROBLOX_SCRIPT_BYTES + 8192:
-                        self._json(413, {"error":"Request size is outside the allowed limit."}); return
+                        self._json(413, {"error":"Request size is outside the allowed limit."})
+                        return
                     raw = self.rfile.read(length)
                     body = json.loads(raw.decode("utf-8"))
                     if not isinstance(body, dict) or set(body) != {"name","script_class","target_service","source"}:
-                        self._json(400, {"error":"Expected name, script_class, target_service and source."}); return
+                        self._json(400, {"error":"Expected name, script_class, target_service and source."})
+                        return
                     script = validate_roblox_script(body["name"], body["script_class"], body["target_service"], body["source"])
                     result = request_json(endpoint, credential, {"action":"upload_roblox_script", **script})
                     self._json(201, result)
                     return
                 if length < 1 or length > MAX_PLAN_BYTES + 8192:
-                    self._json(413, {"error":"Request size is outside the allowed limit."}); return
+                    self._json(413, {"error":"Request size is outside the allowed limit."})
+                    return
                 raw = self.rfile.read(length)
                 body = json.loads(raw.decode("utf-8"))
                 if not isinstance(body, dict) or set(body) != {"name","plan"}:
-                    self._json(400, {"error":"Expected name and plan."}); return
+                    self._json(400, {"error":"Expected name and plan."})
+                    return
                 name = body["name"]
                 if not isinstance(name, str) or not SAFE_NAME.fullmatch(name):
-                    self._json(400, {"error":"Invalid artifact name."}); return
+                    self._json(400, {"error":"Invalid artifact name."})
+                    return
                 plan = validate_scene_plan(body["plan"])
                 request_result = request_json(endpoint, credential, {"action":"upload_scene_plan","name":name,"plan":plan})
                 self._json(201, request_result)
             except (ValueError, UnicodeError, json.JSONDecodeError):
-                self._json(400, {"error":"Invalid scene-plan JSON."})
+                self._json(400, {"error":"Invalid request payload."})
             except Exception:
-                self._json(503, {"error":"Lumquo scene plan upload failed."})
+                self._json(503, {"error":"Lumquo desktop action failed."})
+
     return Handler
 
 def serve_local(base_url: str, credential: str, port: int = 8765):
