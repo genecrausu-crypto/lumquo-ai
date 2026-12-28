@@ -1,15 +1,16 @@
 # Latest development verification
 
-- Latest implementation code head: `758fa14f50cfbefdd2c8b619b3ae33832809778e`.
-- GitHub Actions Quality workflow run `52306841973` (run #993, push) and `52306850309` (run #994, pull request) both **passed** on that exact head.
+- Latest implementation code head: `d7ed1d5b43d60dd85d8cad05b0b2ec1d5d3ac6e4`.
+- GitHub Actions Quality workflow run `52307975913` (run #997, push) and `52307985029` (run #998, pull request) both **passed** on that exact head.
 - Verified gates: PostgreSQL 17 migration validation, desktop/Blender contract tests, Supabase MCP Deno type-check, Prettier, lint workflow step, Vitest, production build and strict application TypeScript.
-- Exact-SHA Vercel preview is **READY**: [Open Lumquo preview](https://lumquo-5dpulh2jk-genecrausu-3414.vercel.app/). Deployment `dpl_DQ9wScEHZ68nfakgMgEwrzuUw3LS`, target `null` (preview only, not production).
-- Added bounded execution-session retries. Claim attempts are counted from append-only task-claim events per task/session; explicit failure reports and expired leases are retried only within a three-claim limit, then the task is blocked for owner intervention. The next-step MCP invocation reconciles expired leases before claiming another task.
+- Exact-SHA Vercel preview is **READY**: [Open Lumquo preview](https://lumquo-rlfphacd6-genecrausu-3414.vercel.app/). Deployment `dpl_8McNR1nrrGFRHftmS4tRhYCu2Zqw`, target `null` (preview only, not production).
+- Added bounded execution-session retries. Claim attempts are counted from append-only claim-event history per task/session; explicit failure reports and expired leases are retried only within a three-claim limit, then the task is blocked for owner intervention. The next-step MCP invocation reconciles expired leases before claiming another task.
 - Added read-only whole-plan session progress to `lumquo_get_execution_session`: planned-task completion/progress, current-wave size, task status counts, per-task claim attempts and attempts remaining, active/expired leases, owner-review items, dependency-blocked task IDs and a suggested next action.
-- Added the same retry-aware progress to the Studio workspace through an authenticated, read-only status endpoint. The UI displays resolved progress, ChatGPT-ready work, active tasks, owner review, blocked tasks, next action, and per-current-wave retry budget.
-- The status action is scoped to the authenticated project owner and does not claim tasks, recover leases, advance waves, write state, call providers or start a worker. JSON claim-event payloads are shape-checked before session identifiers are read.
-- Tests cover whole-plan progress, session-scoped claims, malformed JSON payloads, expired third attempts, ordinary dependency blocks vs retry exhaustion, owner-review waits, and paused/empty sessions. PostgreSQL tests verify retry limits, lease recovery, exhausted-claim rejection, cancellation lease cleanup, and authenticated-only failure reporting.
-- Authenticated browser end-to-end testing and real Roblox Studio/Blender runtime verification remain outstanding. Paid task worker, provider execution, production aliases, credentials, billing changes and production migrations remain untouched.
+- Added the same retry-aware progress to the Studio workspace through an authenticated, read-only status endpoint. The UI displays resolved progress, ChatGPT-ready work, active tasks, owner review, blocked tasks, next action and each current-wave task's retry budget.
+- Added PostgreSQL regression coverage for owner review: rework returns a reviewed task to queued without consuming a claim attempt or advancing the current wave; resubmission still enters review; explicit owner acceptance completes the prerequisite and advances to the dependent task. The append-only session history records the wave change.
+- Tests also cover whole-plan progress, session-scoped claims, malformed JSON payloads, expired third attempts, ordinary dependency blocks versus retry exhaustion, owner-review waits and paused/empty sessions. PostgreSQL tests verify retry limits, lease recovery, exhausted-claim rejection, cancellation lease cleanup and authenticated-only failure reporting.
+- This remains a guarded, one-task-per-invocation orchestration flow—not an autonomous background worker. Paid model/provider execution, browser actions, publishing, Blender runtime and Roblox Studio runtime are not enabled or verified.
+- Authenticated browser end-to-end testing and real Roblox Studio/Blender runtime verification remain outstanding. Paid task worker, sandbox, production aliases, credentials, billing changes and production migrations remain untouched.
 
 # Current owner access request
 
@@ -254,6 +255,13 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 
 
 
+
+## Owner review and dependency-wave lifecycle
+
+- [x] Verify that submitting a task result transitions it to owner review without advancing the current wave.
+- [x] Verify that owner rework requeues the reviewed task without adding a ChatGPT claim event or spending a retry attempt.
+- [x] Verify that a reworked task's next submission still requires owner review.
+- [x] Verify that only explicit owner acceptance completes the prerequisite and advances the session to its dependent task, with append-only wave history.
 
 ## Workspace retry-aware session status panel
 
