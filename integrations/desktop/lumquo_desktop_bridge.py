@@ -5,6 +5,7 @@ import argparse, getpass, hashlib, json, os, re, shutil, sys, tempfile, time, ur
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from dataclasses import asdict
 
 import mod_manager
 
@@ -381,7 +382,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                         inventory = mod_manager.scan_mod_inventory(game.path)
                         self._json(200, {
                             "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name, "path": game.path},
-                            "inventory": inventory,
+                            "inventory": asdict(inventory),
                         })
                     else:
                         installs = mod_manager.list_managed_mod_installs(game.path)
@@ -479,12 +480,12 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                             result = mod_manager.create_mod_archive_preview(
                                 archive, game.path, overwrite_existing=overwrite
                             )
-                            self._json(200, {"preview": result})
+                            self._json(200, {"preview": asdict(result)})
                         else:
                             result = mod_manager.install_mod_archive(
                                 archive, game.path, overwrite_existing=overwrite, approved=True
                             )
-                            self._json(201, {"installation": result})
+                            self._json(201, {"installation": asdict(result)})
                     finally:
                         archive.unlink(missing_ok=True)
                     return
@@ -508,7 +509,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                     result = mod_manager.uninstall_mod_install(
                         game.path, body["install_id"], approved=True
                     )
-                    self._json(200, {"uninstall": result})
+                    self._json(200, {"uninstall": asdict(result)})
                     return
 
                 length = int(self.headers.get("Content-Length", "0"))
