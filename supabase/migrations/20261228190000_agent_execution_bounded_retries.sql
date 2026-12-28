@@ -318,7 +318,7 @@ BEGIN
     RAISE EXCEPTION 'EXECUTION_SESSION_AUTH_REQUIRED';
   END IF;
 
-  IF p_failure_code NOT IN ('execution_error', 'tool_unavailable', 'input_invalid', 'verification_failed') THEN
+  IF p_failure_code IS NULL OR p_failure_code NOT IN ('execution_error', 'tool_unavailable', 'input_invalid', 'verification_failed') THEN
     RAISE EXCEPTION 'EXECUTION_SESSION_INVALID_FAILURE_CODE';
   END IF;
 

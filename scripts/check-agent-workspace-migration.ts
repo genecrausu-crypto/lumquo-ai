@@ -1109,12 +1109,19 @@ const createdProjectEvents = await tx`
           || failureResult[0]?.lease_owner !== null || failureResult[0]?.lease_expires_at !== null)
         throw new Error(`Session task failure attempt ${attempt} did not follow the bounded retry policy.`);
     }
-    const exhaustedRetryClaim = await tx.unsafe(
-      "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
-      [leaseSessionId, leaseTaskB],
-    );
-    if (exhaustedRetryClaim.length !== 0)
-      throw new Error("A task was claimable after its three-attempt session retry budget was exhausted.");
+    let exhaustedRetryClaimRejected = false;
+    try {
+      await tx.savepoint(async (sp) => sp.unsafe(
+        "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 60)",
+        [leaseSessionId, leaseTaskB],
+      ));
+    } catch (error) {
+      exhaustedRetryClaimRejected = error instanceof Error
+        && error.message.includes("EXECUTION_SESSION_TASK_NOT_CLAIMABLE_OR_RETRY_LIMIT_REACHED");
+      if (!exhaustedRetryClaimRejected) throw error;
+    }
+    if (!exhaustedRetryClaimRejected)
+      throw new Error("A task remained claimable after its three-attempt session retry budget was exhausted.");
 
     await tx.unsafe(
       "UPDATE public.agent_tasks SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
