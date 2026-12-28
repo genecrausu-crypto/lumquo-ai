@@ -296,3 +296,21 @@ The full product direction and acceptance criteria are documented in [docs/AUTON
 - [x] Add a text-model provider catalogue entry for future evaluation, marked paid API, disconnected, not selectable in Chat and not allowed as an automatic fallback.
 - [x] Add tests proving the DeepSeek candidate cannot enter Lumquo's active or free-only model routes.
 - [x] Keep provider credentials, account balance, paid API use and model activation untouched; free consumer-app access is not represented as a free developer API.
+
+
+# Game Mod Manager — free-first desktop workflow
+
+The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.md](docs/GAME_MOD_MANAGER_DESIGN.md). The first target is 7 Days to Die, with solo and multiplayer support; other games are added only through verified game-specific adapters.
+
+- [ ] Define typed game/mod/dependency/install-plan/install-manifest contracts and a truthful capability entry.
+- [ ] Add pure validation for archive paths, symlinks/reparse points, traversal, archive bombs, duplicate paths and destination allowlists.
+- [ ] Add deterministic dependency, game-version, conflict and client/server compatibility analysis with confirmed/warning/unknown states.
+- [ ] Build an opt-in desktop companion with explicit pairing and selected Steam/game-folder permissions; read-only inventory first.
+- [ ] Add dry-run install previews showing exact files, destinations, conflicts and backups before any write.
+- [ ] Implement staged, bounded installation, backup/restore and safe uninstall limited to Lumquo-owned install manifests.
+- [ ] Add user-supplied server manifest comparison and multiplayer compatibility reports; no remote server changes without separate approval.
+- [ ] Add trusted mod catalogue connectors only where terms permit; otherwise use user-selected manual imports.
+- [ ] Add authenticated and real-device tests before marking local installation as available.
+- [ ] Expand to other games one verified adapter at a time; no arbitrary shell or unrestricted filesystem access.
+
+Cost policy: core file management and diagnostics must work without paid AI providers. Paid catalogues/APIs remain disabled; no surprise charges or automatic paid fallback. The cloud app alone cannot access local Steam files; desktop companion implementation and real-device verification are required.
