@@ -291,9 +291,11 @@ export function createModInstallPlan(input: ModInstallPlanInput): ModInstallPlan
       return { status: "blocked", reason: "invalid_inventory", conflicts: ["Existing-file inventory contains a non-string path."] };
     }
     const normalized = normalizeModArchivePath(rawPath);
-    const key = normalized?.toLocaleLowerCase("en-US");
-    if (!normalized || normalized.length > (input.limits ?? DEFAULT_MOD_ARCHIVE_LIMITS).maxPathLength ||
-      !roots.some((root) => root && (key === root || key?.startsWith(root + "/")))) {
+    if (!normalized || normalized.length > (input.limits ?? DEFAULT_MOD_ARCHIVE_LIMITS).maxPathLength) {
+      return { status: "blocked", reason: "invalid_inventory", conflicts: [rawPath] };
+    }
+    const key = normalized.toLocaleLowerCase("en-US");
+    if (!roots.some((root) => root && (key === root || key.startsWith(root + "/")))) {
       return { status: "blocked", reason: "invalid_inventory", conflicts: [rawPath] };
     }
     if (existing.has(key)) {
