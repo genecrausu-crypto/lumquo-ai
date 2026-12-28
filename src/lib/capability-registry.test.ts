@@ -17,9 +17,16 @@ describe("Lumquo capability registry", () => {
   });
 
   it("marks unavailable execution integrations explicitly", () => {
-    for (const id of ["browser_operator", "game_engine_execution", "background_orchestration", "true_video_generation", "voice_audio"]) {
+    for (const id of ["browser_operator", "game_engine_execution", "game_mod_manager", "background_orchestration", "true_video_generation", "voice_audio"]) {
       expect(LUMQUO_CAPABILITIES.find((capability) => capability.id === id)?.status).toBe("not_connected");
     }
+  });
+
+  it("keeps the Game Mod Manager unavailable until the desktop companion is verified", () => {
+    const capability = LUMQUO_CAPABILITIES.find((item) => item.id === "game_mod_manager");
+    expect(capability?.status).toBe("not_connected");
+    expect(capability?.boundary).toContain("desktop companion");
+    expect(capability?.boundary).toContain("No local files are currently read or changed");
   });
 
   it("marks the initial Roblox source-transfer layer as limited, not full engine execution", () => {
