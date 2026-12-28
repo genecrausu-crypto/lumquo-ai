@@ -27,6 +27,17 @@ export type ExecutionSessionProgressTask = ExecutionSessionProgressTaskInput & {
   owner_intervention_required: boolean;
 };
 
+export type ProjectExecutionTaskStatusCounts = {
+  queued: number;
+  blocked: number;
+  claimed: number;
+  in_progress: number;
+  review: number;
+  completed: number;
+  cancelled: number;
+  other: number;
+};
+
 export type ProjectExecutionSessionProgress = {
   session_id: string;
   session_status: string;
@@ -39,7 +50,7 @@ export type ProjectExecutionSessionProgress = {
   completed_task_count: number;
   resolved_task_count: number;
   remaining_task_count: number;
-  status_counts: Record<string, number>;
+  status_counts: ProjectExecutionTaskStatusCounts;
   queued_for_chatgpt: number;
   queued_for_other_executor: number;
   active_leases: number;
@@ -82,7 +93,7 @@ export function summarizeProjectExecutionSession(input: {
     if (
       event.actor !== "chatgpt" ||
       event.event_type !== "claimed" ||
-      event.payload?.execution_session_id !== input.sessionId
+      event.payload?.["execution_session_id"] !== input.sessionId
     ) {
       continue;
     }
@@ -116,7 +127,7 @@ export function summarizeProjectExecutionSession(input: {
     }];
   });
 
-  const statusCounts: Record<string, number> = {
+  const statusCounts: ProjectExecutionTaskStatusCounts = {
     queued: 0,
     blocked: 0,
     claimed: 0,
@@ -129,7 +140,8 @@ export function summarizeProjectExecutionSession(input: {
 
   for (const task of tasks) {
     if (Object.prototype.hasOwnProperty.call(statusCounts, task.status)) {
-      statusCounts[task.status] += 1;
+      const status = task.status as keyof ProjectExecutionTaskStatusCounts;
+      statusCounts[status] = (statusCounts[status] ?? 0) + 1;
     } else {
       statusCounts.other += 1;
     }

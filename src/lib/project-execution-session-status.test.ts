@@ -46,8 +46,8 @@ describe("project execution session status", () => {
     expect(result.current_wave_task_count).toBe(2);
     expect(result.completed_task_count).toBe(1);
     expect(result.progress_percent).toBe(20);
-    expect(result.status_counts.completed).toBe(1);
-    expect(result.status_counts.review).toBe(1);
+    expect(result.status_counts["completed"]).toBe(1);
+    expect(result.status_counts["review"]).toBe(1);
     expect(result.queued_for_chatgpt).toBe(1);
     expect(result.queued_for_other_executor).toBe(1);
     expect(result.awaiting_owner_review).toBe(1);
