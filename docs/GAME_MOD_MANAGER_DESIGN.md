@@ -75,3 +75,8 @@ Compatibility is three-valued: **confirmed**, **warning/unknown**, or **incompat
 - Multiplayer advice clearly distinguishes client-side, server-side and unknown requirements.
 - All core management works without a paid AI provider; optional AI assistance must never be required for safe file operations.
 - No claim of working desktop integration until tested on a real non-production game installation.
+
+
+## Current implementation note
+
+The development branch now includes a standalone desktop-side, read-only inventory scanner for a user-selected game folder. It lists bounded relative file paths and sizes under a selected relative mod directory, without reading file contents or uploading the inventory. It rejects traversal, symlinks/reparse points, special files and excessive file/byte counts. This scanner is not yet wired to Lumquo's cloud UI or the paired device API, and it cannot install, update, back up, restore or uninstall mods. Those operations remain blocked pending a separately reviewed desktop permission and transaction design.
