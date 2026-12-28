@@ -64,9 +64,9 @@ function PollinationsClassicGenerator() {
         </button>
       </form>
       <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-        One image every 45 seconds per IP. Maximum 768×768, with a visible Pollinations watermark.
-        This public service can be slow or unavailable. Your prompt is sent directly to Pollinations;
-        do not include private information.
+        One image every 45 seconds per IP. Output is scaled to fit within a 768×768 area; provider
+        branding and watermark behavior may vary. This public service can be slow or unavailable.
+        Your prompt is sent directly to Pollinations; do not include private information.
       </p>
       {imageUrl && (
         <div className="mt-4 space-y-2">
@@ -79,6 +79,7 @@ function PollinationsClassicGenerator() {
           <img
             src={imageUrl}
             alt="Image generated with Pollinations Classic"
+            referrerPolicy="no-referrer"
             onLoad={() => setStatus("ready")}
             onError={() => setStatus("error")}
             className="max-h-[520px] w-full rounded-lg border border-border object-contain"
@@ -225,9 +226,10 @@ export function CreativeProviderSelector() {
       <div className="mt-4 flex items-start gap-3 rounded-xl border border-border/70 bg-muted/30 p-3">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
         <p className="text-xs leading-5 text-muted-foreground">
-          No provider API is called here and no credentials are stored in the browser. Paid APIs
-          remain disconnected and disabled. Free or included consumer-app usage is separate from
-          developer API access.
+          Only the free Pollinations Classic image option calls an external provider, and only
+          after you press Generate. It uses a public no-key endpoint; your prompt is sent directly
+          to Pollinations. Paid APIs remain disconnected and disabled, and no credentials are
+          stored in the browser. Free consumer-app allowances are separate from developer API access.
         </p>
       </div>
 
