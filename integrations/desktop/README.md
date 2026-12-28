@@ -94,3 +94,9 @@ The command previews only the files in that Lumquo install manifest. Type exactl
 
 This removes only files recorded in Lumquo's own install manifest. It never removes unrelated files or guesses which folders belong to a mod.
 
+
+
+## Steam game detection for Lumquo's desktop bridge
+
+The desktop bridge now discovers 7 Days to Die only from Steam's registered library metadata (App ID \`251570\`) and its matching \`appmanifest_251570.acf\`. It checks the primary Steam installation and bounded secondary paths from \`steamapps/libraryfolders.vdf\`. It does not recursively search disks or accept an arbitrary path from the cloud app. The bridge returns the detected local game path so you can confirm which copy will be managed.
+

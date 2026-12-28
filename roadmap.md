@@ -1,5 +1,12 @@
 # Latest development update — December 28, 2026
 
+- Added bounded Steam discovery for 7 Days to Die using Steam App ID \`251570\`, the installed game's app manifest and up to 20 library locations from \`libraryfolders.vdf\`.
+- Game discovery validates regular directories and rejects symlink/reparse paths; no arbitrary disk scan or cloud-supplied game path is accepted.
+- Added local inventory and active Lumquo install summaries for use by the desktop bridge. Uninstalled manifests are excluded from active install listings.
+- Added tests for primary and secondary Steam libraries, invalid/missing app manifests and active install summaries.
+
+# Latest development update — December 28, 2026
+
 - Added safe, manifest-scoped uninstall for 7 Days to Die installs performed by Lumquo. The command requires the generated install ID and exact confirmation phrase \`UNINSTALL 7 DAYS TO DIE\`.
 - Preflight checks every manifest destination under \`Mods\`, verifies installed-file hashes, checks backup paths and original-file hashes, and stops without changes when any file has been modified or a backup is missing/tampered.
 - Created files are removed and overwritten files restored from verified backups. The install manifest is retained and marked uninstalled. A failed restore rolls back prior uninstall steps using verified snapshots; incomplete rollback records recovery state.
@@ -357,6 +364,7 @@ The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.m
 - [x] Define typed game/mod/dependency/archive-entry contracts and a truthful capability entry; local installation remains explicitly not connected.
 - [x] Add pure validation for archive paths, symlinks, traversal, reserved device names, expanded-size/file-count limits, duplicate paths and destination allowlists.
 - [x] Add deterministic dependency, game-version, conflict and client/server compatibility analysis with confirmed/warning/incompatible states.
+- [x] Add bounded Steam library discovery for 7 Days to Die via App ID 251570 and Steam's app manifest/libraryfolders metadata; do not accept arbitrary cloud-supplied game paths.
 - [ ] Build an opt-in desktop companion with explicit pairing and selected Steam/game-folder permissions; read-only inventory first.
 - [x] Add dry-run install previews showing exact files, destinations, conflicts and backup requirements before any write (ZIP inspection only; no extraction or installation).
 - [x] Implement staged, bounded ZIP installation for 7 Days to Die with an explicit interactive approval phrase, external backups, checksummed file staging, an install manifest and rollback on failure.

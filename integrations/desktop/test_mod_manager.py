@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from mod_manager import ModInventoryError, create_mod_archive_preview, install_mod_archive, scan_mod_inventory, uninstall_mod_install
+from mod_manager import ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, list_managed_mod_installs, scan_mod_inventory, uninstall_mod_install
 
 
 class ModInventoryTests(unittest.TestCase):
@@ -638,6 +638,80 @@ class ModArchiveUninstallTests(unittest.TestCase):
             self.assertEqual(result.returncode, 4)
             self.assertIn('"files_changed": false', result.stdout)
             self.assertTrue((game / "Mods" / "Example" / "ModInfo.xml").exists())
+
+
+
+
+class SteamGameDiscoveryTests(unittest.TestCase):
+    def make_steam_library(self, root: Path, folder_name: str = "7 Days To Die") -> Path:
+        steam_root = root / "Steam"
+        apps = steam_root / "steamapps"
+        (apps / "common" / folder_name).mkdir(parents=True)
+        (apps / "appmanifest_251570.acf").write_text(
+            '"AppState" { "appid" "251570" "installdir" "' + folder_name + '" }',
+            encoding="utf-8",
+        )
+        return steam_root
+
+    def test_discovers_only_registered_7dtd_game_using_app_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            found = discover_7dtd_installations([steam])
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0].id, "7-days-to-die")
+            self.assertEqual(found[0].name, "7 Days to Die")
+            self.assertEqual(Path(found[0].path), steam / "steamapps" / "common" / "7 Days To Die")
+            self.assertFalse(found[0].mods_directory_exists)
+
+    def test_reads_secondary_steam_library_from_libraryfolders_vdf(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root, "SteamMainGame")
+            secondary = root / "Steam Library Two"
+            (secondary / "steamapps" / "common" / "7 Days To Die").mkdir(parents=True)
+            (secondary / "steamapps" / "appmanifest_251570.acf").write_text(
+                '"AppState" { "appid" "251570" "installdir" "7 Days To Die" }',
+                encoding="utf-8",
+            )
+            (steam / "steamapps" / "libraryfolders.vdf").write_text(
+                '"libraryfolders" { "0" { "path" "' + str(steam).replace("\\", "\\\\") +
+                '" } "1" { "path" "' + str(secondary).replace("\\", "\\\\") + '" } }',
+                encoding="utf-8",
+            )
+            found = discover_7dtd_installations([steam])
+            self.assertEqual(len(found), 2)
+            self.assertIn(str(secondary / "steamapps" / "common" / "7 Days To Die"), [item.path for item in found])
+
+    def test_ignores_wrong_appid_missing_game_and_symlinked_install(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            manifest = steam / "steamapps" / "appmanifest_251570.acf"
+            manifest.write_text('"AppState" { "appid" "999" "installdir" "7 Days To Die" }', encoding="utf-8")
+            self.assertEqual(discover_7dtd_installations([steam]), ())
+            manifest.write_text('"AppState" { "appid" "251570" "installdir" "../outside" }', encoding="utf-8")
+            self.assertEqual(discover_7dtd_installations([steam]), ())
+
+    def test_lists_only_active_valid_lumquo_install_manifests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            game = steam / "steamapps" / "common" / "7 Days To Die"
+            (game / "Mods").mkdir()
+            archive = root / "mod.zip"
+            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+                bundle.writestr("Example/ModInfo.xml", "<xml/>")
+            from mod_manager import install_mod_archive
+            installed = install_mod_archive(archive, game, approved=True, state_directory=root / "state")
+            rows = list_managed_mod_installs(game, root / "state")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["install_id"], installed.install_id)
+            self.assertEqual(rows[0]["file_count"], 1)
+            self.assertEqual(rows[0]["mod_folders"], ["Mods/Example"])
+            result = uninstall_mod_install(game, installed.install_id, approved=True, state_directory=root / "state")
+            self.assertEqual(result.status, "uninstalled")
+            self.assertEqual(list_managed_mod_installs(game, root / "state"), ())
 
 
 

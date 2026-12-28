@@ -98,3 +98,9 @@ The local desktop helper now has an interactive ZIP installation command for the
 
 The local companion can now uninstall one Lumquo-managed install by its generated install ID. It preflights every manifest path, installed-file hash, backup path and original-file hash before changing any file. Only unchanged regular files beneath the game-root \`Mods\` folder are eligible. Files Lumquo created are removed; files it replaced are restored from their verified external backups. The manifest is retained and marked uninstalled. A failure during restoration rolls back completed steps using snapshots of the installed versions; incomplete rollback leaves an uninstall recovery record. User confirmation is separately required by the CLI. Modified files or tampered/missing backups cause a complete preflight refusal with no game changes.
 
+
+
+## Steam install discovery
+
+The desktop companion identifies 7 Days to Die through Steam App ID \`251570\` and the registered \`appmanifest_251570.acf\`, reading at most 20 libraries from the Steam \`libraryfolders.vdf\` file. It validates each resolved game directory and rejects symlinks/reparse points. It does not search arbitrary folders or accept a cloud-supplied destination path. Managed install listings are reconstructed only from valid Lumquo manifests for the detected game root.
+

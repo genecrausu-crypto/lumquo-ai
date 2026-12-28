@@ -68,6 +68,145 @@ def _is_reparse_point(info: os.stat_result) -> bool:
     return bool(attributes & _REPARSE_POINT)
 
 
+
+STEAM_APP_ID_7DTD = "251570"
+
+
+@dataclass(frozen=True)
+class SteamGameInstall:
+    id: str
+    name: str
+    path: str
+    mods_directory_exists: bool
+    steam_library: str
+
+
+def _steam_root_candidates() -> list[Path]:
+    candidates: list[Path] = []
+    for variable in ("PROGRAMFILES(X86)", "PROGRAMFILES"):
+        value = os.environ.get(variable)
+        if value:
+            candidates.append(Path(value) / "Steam")
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        candidates.append(Path(local_app_data) / "Steam")
+    candidates.extend([
+        Path("C:/Program Files (x86)/Steam"),
+        Path("C:/Program Files/Steam"),
+        Path.home() / "AppData/Local/Steam",
+        Path.home() / ".steam/steam",
+        Path.home() / ".local/share/Steam",
+        Path("/Applications/Steam.app/Contents/MacOS"),
+    ])
+    unique: dict[str, Path] = {}
+    for candidate in candidates:
+        try:
+            key = os.path.normcase(str(candidate.expanduser().absolute()))
+        except OSError:
+            continue
+        unique.setdefault(key, candidate.expanduser())
+    return list(unique.values())
+
+
+def _steam_library_paths(steam_root: Path) -> list[Path]:
+    libraries = [steam_root]
+    vdf = steam_root / "steamapps" / "libraryfolders.vdf"
+    try:
+        info = vdf.lstat()
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
+            return libraries
+        source = vdf.read_text(encoding="utf-8", errors="strict")
+    except (OSError, UnicodeError):
+        return libraries
+    for raw_path in re.findall(r'"path"\s+"((?:[^"\\]|\\.)*)"', source, flags=re.IGNORECASE):
+        value = raw_path.replace("\\\\", "\\").replace('\\"', '"')
+        if not value or "\x00" in value:
+            continue
+        candidate = Path(value).expanduser()
+        if len(libraries) >= 20:
+            break
+        if not any(os.path.normcase(str(candidate)) == os.path.normcase(str(existing)) for existing in libraries):
+            libraries.append(candidate)
+    return libraries
+
+
+def discover_7dtd_installations(
+    steam_roots: list[str | os.PathLike[str]] | None = None,
+) -> tuple[SteamGameInstall, ...]:
+    """Find only Steam-registered 7 Days to Die installs; never search arbitrary disks."""
+    roots = [Path(item).expanduser() for item in steam_roots] if steam_roots is not None else _steam_root_candidates()
+    libraries: dict[str, Path] = {}
+    for steam_root in roots[:20]:
+        try:
+            info = steam_root.lstat()
+            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+                continue
+            resolved_root = steam_root.resolve(strict=True)
+        except OSError:
+            continue
+        for library in _steam_library_paths(resolved_root):
+            try:
+                library_resolved = library.resolve(strict=True)
+                library_info = library_resolved.stat()
+            except OSError:
+                continue
+            if not stat.S_ISDIR(library_info.st_mode) or _is_reparse_point(library_info):
+                continue
+            libraries.setdefault(os.path.normcase(str(library_resolved)), library_resolved)
+
+    found: dict[str, SteamGameInstall] = {}
+    for library in libraries.values():
+        manifest = library / "steamapps" / f"appmanifest_{STEAM_APP_ID_7DTD}.acf"
+        try:
+            manifest_info = manifest.lstat()
+            if (
+                stat.S_ISLNK(manifest_info.st_mode) or _is_reparse_point(manifest_info)
+                or not stat.S_ISREG(manifest_info.st_mode) or manifest_info.st_size > 256 * 1024
+            ):
+                continue
+            contents = manifest.read_text(encoding="utf-8", errors="strict")
+        except (OSError, UnicodeError):
+            continue
+        app_id = re.search(r'"appid"\s+"([0-9]+)"', contents, flags=re.IGNORECASE)
+        install_dir = re.search(r'"installdir"\s+"([^"\\]+)"', contents, flags=re.IGNORECASE)
+        if not app_id or app_id.group(1) != STEAM_APP_ID_7DTD or not install_dir:
+            continue
+        folder_name = install_dir.group(1)
+        if folder_name in (".", "..") or "/" in folder_name or "\\" in folder_name or ":" in folder_name:
+            continue
+        common = library / "steamapps" / "common"
+        selected = common / folder_name
+        try:
+            common_resolved = common.resolve(strict=True)
+            selected_resolved = selected.resolve(strict=True)
+            info = selected_resolved.stat()
+            if (
+                common_resolved not in selected_resolved.parents
+                or selected.is_symlink()
+                or not stat.S_ISDIR(info.st_mode)
+                or _is_reparse_point(info)
+            ):
+                continue
+        except OSError:
+            continue
+        mods = selected_resolved / "Mods"
+        try:
+            mods_info = mods.lstat()
+            mods_exists = stat.S_ISDIR(mods_info.st_mode) and not stat.S_ISLNK(mods_info.st_mode) and not _is_reparse_point(mods_info)
+        except OSError:
+            mods_exists = False
+        key = os.path.normcase(str(selected_resolved))
+        found[key] = SteamGameInstall(
+            id="7-days-to-die",
+            name="7 Days to Die",
+            path=str(selected_resolved),
+            mods_directory_exists=mods_exists,
+            steam_library=str(library),
+        )
+    return tuple(sorted(found.values(), key=lambda item: os.path.normcase(item.path)))
+
+
+
 def _selected_game_root(value: str) -> Path:
     selected = Path(value).expanduser()
     try:
@@ -846,6 +985,52 @@ def _rollback_uninstall_files(applied: list[tuple[Path, Path, str]]) -> list[str
         finally:
             temporary.unlink(missing_ok=True)
     return failures
+
+
+
+def list_managed_mod_installs(
+    game_root: str | os.PathLike[str],
+    state_directory: str | os.PathLike[str] | None = None,
+) -> tuple[dict[str, Any], ...]:
+    """Return bounded summaries of active installs owned by this local mod manager."""
+    root = _selected_game_root(os.fspath(game_root))
+    state_root = _game_state_folder(root, state_directory)
+    installs_root = state_root / "installs"
+    try:
+        info = installs_root.lstat()
+    except FileNotFoundError:
+        return ()
+    except OSError as exc:
+        raise ModInventoryError("Managed mod installs could not be listed.") from exc
+    if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+        raise ModInventoryError("Managed mod install history contains an unsafe folder.")
+    summaries: list[dict[str, Any]] = []
+    try:
+        entries = sorted(installs_root.iterdir(), key=lambda item: item.name)
+    except OSError as exc:
+        raise ModInventoryError("Managed mod installs could not be listed.") from exc
+    for entry in entries[:200]:
+        if not re.fullmatch(r"[a-f0-9]{32}", entry.name):
+            continue
+        try:
+            _, manifest = _load_mod_install_manifest(root, entry.name, state_directory)
+        except ModInventoryError:
+            continue
+        paths = manifest["files"]
+        summaries.append({
+            "install_id": entry.name,
+            "game_id": manifest["game_id"],
+            "created_at": manifest.get("created_at"),
+            "file_count": len(paths),
+            "backup_count": sum(item.get("backup_file") is not None for item in paths if isinstance(item, dict)),
+            "mod_folders": sorted({
+                "/".join(item["path"].split("/")[:2])
+                for item in paths
+                if isinstance(item, dict) and isinstance(item.get("path"), str)
+            }),
+        })
+    return tuple(summaries)
+
 
 
 def uninstall_mod_install(
