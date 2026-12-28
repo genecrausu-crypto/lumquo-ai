@@ -2,16 +2,14 @@ import json
 import os
 import subprocess
 import sys
-import zipfile
-import stat
-import stat
-import zipfile
 import tempfile
+import stat
+import zipfile
 import unittest
 from unittest import mock
 from pathlib import Path
 
-from mod_manager import ModInventoryError, create_mod_archive_preview, install_mod_archive, scan_mod_inventory
+from mod_manager import ModInventoryError, create_mod_archive_preview, install_mod_archive, scan_mod_inventory, uninstall_mod_install
 
 
 class ModInventoryTests(unittest.TestCase):
@@ -489,6 +487,157 @@ class ModArchiveInstallTests(unittest.TestCase):
             self.assertEqual(result.returncode, 4)
             self.assertIn('"files_changed": false', result.stdout)
             self.assertFalse((game / "Mods").exists())
+
+
+
+
+class ModArchiveUninstallTests(unittest.TestCase):
+    def make_archive(self, path: Path, entries: dict[str, str]) -> Path:
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            for name, value in entries.items():
+                bundle.writestr(name, value)
+        return path
+
+    def install_simple_mod(self, root: Path) -> tuple[Path, Path, Path, str]:
+        game = root / "Game"
+        game.mkdir()
+        archive = self.make_archive(root / "mod.zip", {
+            "Example/ModInfo.xml": "<new/>",
+            "Example/Config/items.xml": "<new-items/>",
+        })
+        state = root / "state"
+        result = install_mod_archive(archive, game, approved=True, state_directory=state)
+        return game, archive, state, result.install_id
+
+    def test_uninstalls_only_files_recorded_by_lumquo_and_marks_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game, _, state, install_id = self.install_simple_mod(root)
+            result = uninstall_mod_install(game, install_id, approved=True, state_directory=state)
+            self.assertEqual(result.status, "uninstalled")
+            self.assertEqual(result.game_id, "7-days-to-die")
+            self.assertEqual(len(result.removed_files), 2)
+            self.assertFalse((game / "Mods" / "Example" / "ModInfo.xml").exists())
+            self.assertFalse((game / "Mods" / "Example" / "Config" / "items.xml").exists())
+            manifest = list(state.rglob("manifest.json"))
+            self.assertEqual(len(manifest), 1)
+            payload = json.loads(manifest[0].read_text(encoding="utf-8"))
+            self.assertEqual(payload["status"], "uninstalled")
+            self.assertEqual(len(payload["uninstalled_files"]), 2)
+            self.assertFalse(any(path.name.startswith(".lumquo-mod-uninstall-") for path in game.iterdir()))
+
+    def test_restores_original_files_from_verified_backups(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            (game / "Mods" / "Example" / "Config").mkdir(parents=True)
+            (game / "Mods" / "Example" / "ModInfo.xml").write_text("<original/>", encoding="utf-8")
+            (game / "Mods" / "Example" / "Config" / "items.xml").write_text("<original-items/>", encoding="utf-8")
+            archive = self.make_archive(root / "replacement.zip", {
+                "Example/ModInfo.xml": "<new/>",
+                "Example/Config/items.xml": "<new-items/>",
+            })
+            state = root / "state"
+            installed = install_mod_archive(
+                archive, game, overwrite_existing=True, approved=True, state_directory=state
+            )
+            result = uninstall_mod_install(game, installed.install_id, approved=True, state_directory=state)
+            self.assertEqual(result.restored_files, 2)
+            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<original/>")
+            self.assertEqual((game / "Mods" / "Example" / "Config" / "items.xml").read_text(encoding="utf-8"), "<original-items/>")
+
+    def test_refuses_to_remove_files_changed_after_install(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game, _, state, install_id = self.install_simple_mod(root)
+            changed = game / "Mods" / "Example" / "Config" / "items.xml"
+            changed.write_text("<user-edit/>", encoding="utf-8")
+            with self.assertRaises(ModInventoryError):
+                uninstall_mod_install(game, install_id, approved=True, state_directory=state)
+            self.assertEqual(changed.read_text(encoding="utf-8"), "<user-edit/>")
+            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<new/>")
+
+    def test_requires_explicit_uninstall_approval(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game, _, state, install_id = self.install_simple_mod(root)
+            with self.assertRaises(ModInventoryError):
+                uninstall_mod_install(game, install_id, state_directory=state)
+            self.assertTrue((game / "Mods" / "Example" / "ModInfo.xml").exists())
+
+    def test_rejects_a_modified_or_invalid_backup_before_changing_any_game_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            (game / "Mods" / "Example").mkdir(parents=True)
+            (game / "Mods" / "Example" / "ModInfo.xml").write_text("<original/>", encoding="utf-8")
+            archive = self.make_archive(root / "replacement.zip", {"Example/ModInfo.xml": "<new/>"})
+            state = root / "state"
+            installed = install_mod_archive(
+                archive, game, overwrite_existing=True, approved=True, state_directory=state
+            )
+            backup = next(state.rglob("*.bak"))
+            backup.write_text("<tampered-backup/>", encoding="utf-8")
+            with self.assertRaises(ModInventoryError):
+                uninstall_mod_install(game, installed.install_id, approved=True, state_directory=state)
+            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<new/>")
+
+    def test_rolls_back_partial_uninstall_when_a_restore_step_fails(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            (game / "Mods" / "Example" / "Config").mkdir(parents=True)
+            (game / "Mods" / "Example" / "ModInfo.xml").write_text("<original/>", encoding="utf-8")
+            (game / "Mods" / "Example" / "Config" / "items.xml").write_text("<original-items/>", encoding="utf-8")
+            archive = self.make_archive(root / "replacement.zip", {
+                "Example/ModInfo.xml": "<new/>",
+                "Example/Config/items.xml": "<new-items/>",
+            })
+            state = root / "state"
+            installed = install_mod_archive(
+                archive, game, overwrite_existing=True, approved=True, state_directory=state
+            )
+            original_replace = os.replace
+            restore_attempts = 0
+
+            def fail_second_restore(source, destination):
+                nonlocal restore_attempts
+                if ".lumquo-uninstall-restore-" in str(source):
+                    restore_attempts += 1
+                    if restore_attempts == 2:
+                        raise OSError("simulated restore failure")
+                return original_replace(source, destination)
+
+            with mock.patch("mod_manager.os.replace", side_effect=fail_second_restore):
+                with self.assertRaises(ModInventoryError):
+                    uninstall_mod_install(game, installed.install_id, approved=True, state_directory=state)
+            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<new/>")
+            self.assertEqual((game / "Mods" / "Example" / "Config" / "items.xml").read_text(encoding="utf-8"), "<new-items/>")
+            manifest = list(state.rglob("manifest.json"))
+            self.assertEqual(json.loads(manifest[0].read_text(encoding="utf-8"))["status"], "installed")
+
+    def test_cli_uninstall_requires_exact_confirmation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            archive = self.make_archive(root / "mod.zip", {
+                "Example/ModInfo.xml": "<new/>",
+            })
+            installed = install_mod_archive(archive, game, approved=True)
+            install_id = installed.install_id
+            script = Path(__file__).with_name("mod_manager.py")
+            result = subprocess.run(
+                [
+                    sys.executable, str(script), "uninstall",
+                    "--game-root", str(game),
+                    "--install-id", install_id,
+                ],
+                input="no\n", capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 4)
+            self.assertIn('"files_changed": false', result.stdout)
+            self.assertTrue((game / "Mods" / "Example" / "ModInfo.xml").exists())
 
 
 

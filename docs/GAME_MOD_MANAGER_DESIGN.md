@@ -92,3 +92,9 @@ The desktop helper now inspects user-selected ZIP archives without extraction. F
 
 The local desktop helper now has an interactive ZIP installation command for the 7 Days to Die game-root \`Mods\` folder. It repeats archive and destination validation, stages only detected mod-folder files on the game volume, streams each entry through bounded extraction and checksum verification, then atomically replaces individual destination files. Existing files are backed up to a local application-state directory outside the game folder, and an install manifest records file hashes and backup references. If any later step fails, already-applied files are rolled back; incomplete rollback preserves a recovery record and backups. The CLI requires the exact approval phrase after printing the preview. It does not launch the game or configure EAC. Lumquo cloud UI/desktop pairing and safe uninstall are still outstanding, and no real game installation has been modified or runtime-tested by CI.
 
+
+
+## Manifest-scoped uninstall update
+
+The local companion can now uninstall one Lumquo-managed install by its generated install ID. It preflights every manifest path, installed-file hash, backup path and original-file hash before changing any file. Only unchanged regular files beneath the game-root \`Mods\` folder are eligible. Files Lumquo created are removed; files it replaced are restored from their verified external backups. The manifest is retained and marked uninstalled. A failure during restoration rolls back completed steps using snapshots of the installed versions; incomplete rollback leaves an uninstall recovery record. User confirmation is separately required by the CLI. Modified files or tampered/missing backups cause a complete preflight refusal with no game changes.
+

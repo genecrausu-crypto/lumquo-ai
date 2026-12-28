@@ -82,3 +82,15 @@ The command prints the dry-run plan first. It installs only files inside detecte
 
 This command does not launch the game, change Easy Anti-Cheat settings, modify servers or install arbitrary executables outside the mod folders. It does not yet expose installation through the Lumquo cloud UI or paired desktop bridge, and a separate safe-uninstall workflow remains to be implemented.
 
+
+
+## Safe uninstall of a Lumquo-managed mod install
+
+After a successful installation, copy its \`install_id\` from the result and run:
+
+    python mod_manager.py uninstall --game-root "C:\\Program Files (x86)\\Steam\\steamapps\\common\\7 Days To Die" --install-id YOUR_INSTALL_ID
+
+The command previews only the files in that Lumquo install manifest. Type exactly \`UNINSTALL 7 DAYS TO DIE\` to approve. Before changing files, Lumquo verifies every installed file still matches its recorded SHA-256 and every saved original backup still matches its checksum. Changed files, missing backups, unsafe paths and unrecognized manifests block the whole operation. Files created by the install are removed; replaced files are restored from backups. The manifest is retained and marked uninstalled. Empty folders may remain. If a restore fails partway through, Lumquo rolls back the completed uninstall steps and records recovery information if rollback is incomplete.
+
+This removes only files recorded in Lumquo's own install manifest. It never removes unrelated files or guesses which folders belong to a mod.
+

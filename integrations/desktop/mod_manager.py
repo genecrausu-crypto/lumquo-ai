@@ -728,6 +728,241 @@ def install_mod_archive(
         if stage_root is not None:
             shutil.rmtree(stage_root, ignore_errors=True)
 
+
+@dataclass(frozen=True)
+class ModUninstallResult:
+    status: str
+    install_id: str
+    game_id: str
+    removed_files: tuple[str, ...]
+    restored_files: int
+    retained_backups: int
+
+
+def _safe_install_folder(game_root: Path, install_id: str, state_directory: str | os.PathLike[str] | None) -> Path:
+    if not isinstance(install_id, str) or not re.fullmatch(r"[a-f0-9]{32}", install_id):
+        raise ModInventoryError("Install ID is invalid.")
+    state_root = _game_state_folder(game_root, state_directory)
+    installs_root = state_root / "installs"
+    install_folder = installs_root / install_id
+    for folder in (state_root, installs_root, install_folder):
+        try:
+            info = folder.lstat()
+        except OSError as exc:
+            raise ModInventoryError("The selected Lumquo install record does not exist.") from exc
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise ModInventoryError("The selected Lumquo install record contains an unsafe folder.")
+    return install_folder
+
+
+def _load_mod_install_manifest(
+    game_root: Path,
+    install_id: str,
+    state_directory: str | os.PathLike[str] | None = None,
+) -> tuple[Path, dict[str, Any]]:
+    install_folder = _safe_install_folder(game_root, install_id, state_directory)
+    manifest_path = install_folder / "manifest.json"
+    try:
+        info = manifest_path.lstat()
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
+            raise ModInventoryError("The install manifest is not a regular file.")
+        if info.st_size <= 0 or info.st_size > 1024 * 1024:
+            raise ModInventoryError("The install manifest is empty or exceeds its size limit.")
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except ModInventoryError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ModInventoryError("The install manifest could not be read safely.") from exc
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise ModInventoryError("The install manifest schema is unsupported.")
+    if payload.get("install_id") != install_id or payload.get("game_id") != "7-days-to-die":
+        raise ModInventoryError("The install manifest does not match this 7 Days to Die install.")
+    if os.path.normcase(str(payload.get("game_root", ""))) != os.path.normcase(str(game_root)):
+        raise ModInventoryError("The install manifest belongs to a different game folder.")
+    if payload.get("status") != "installed":
+        raise ModInventoryError("This mod install is not currently marked as installed.")
+    files = payload.get("files")
+    if not isinstance(files, list) or not files or len(files) > MAX_FILES:
+        raise ModInventoryError("The install manifest has an invalid file list.")
+    return install_folder, payload
+
+
+def _checked_installed_file(game_root: Path, relative_path: str) -> Path:
+    parts = _safe_relative_parts(relative_path)
+    if len(parts) < 3 or parts[0].casefold() != "mods":
+        raise ModInventoryError("The install manifest contains a destination outside the game Mods folder.")
+    current = game_root
+    for part in parts[:-1]:
+        current = current / part
+        try:
+            info = current.lstat()
+        except OSError as exc:
+            raise ModInventoryError("An installed mod folder is missing or inaccessible.") from exc
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise ModInventoryError("An installed mod path contains a link or non-directory component.")
+    destination = current / parts[-1]
+    try:
+        info = destination.lstat()
+    except OSError as exc:
+        raise ModInventoryError("An installed mod file is missing or inaccessible.") from exc
+    if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
+        raise ModInventoryError("An installed mod destination is not a normal file.")
+    return destination
+
+
+def _checked_backup_file(install_folder: Path, relative_path: str) -> Path:
+    if not isinstance(relative_path, str) or not re.fullmatch(r"backups/[0-9]{4}\.bak", relative_path):
+        raise ModInventoryError("The install manifest contains an invalid backup reference.")
+    backup_folder = install_folder / "backups"
+    try:
+        folder_info = backup_folder.lstat()
+        backup = install_folder / relative_path
+        backup_info = backup.lstat()
+    except OSError as exc:
+        raise ModInventoryError("A required original-file backup is missing.") from exc
+    if (
+        stat.S_ISLNK(folder_info.st_mode) or _is_reparse_point(folder_info)
+        or not stat.S_ISDIR(folder_info.st_mode)
+        or stat.S_ISLNK(backup_info.st_mode) or _is_reparse_point(backup_info)
+        or not stat.S_ISREG(backup_info.st_mode)
+    ):
+        raise ModInventoryError("A required original-file backup is unsafe.")
+    return backup
+
+
+def _rollback_uninstall_files(applied: list[tuple[Path, Path, str]]) -> list[str]:
+    failures: list[str] = []
+    for destination, snapshot, expected_hash in reversed(applied):
+        temporary = destination.with_name("." + destination.name + ".lumquo-uninstall-rollback-" + uuid.uuid4().hex)
+        try:
+            shutil.copy2(snapshot, temporary)
+            if _sha256_file(temporary) != expected_hash:
+                raise OSError("Uninstall rollback snapshot checksum mismatch.")
+            os.replace(temporary, destination)
+            if _sha256_file(destination) != expected_hash:
+                raise OSError("Uninstall rollback verification failed.")
+        except OSError:
+            failures.append(destination.name)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return failures
+
+
+def uninstall_mod_install(
+    game_root: str | os.PathLike[str],
+    install_id: str,
+    *,
+    approved: bool = False,
+    state_directory: str | os.PathLike[str] | None = None,
+) -> ModUninstallResult:
+    """Remove only unchanged files owned by one Lumquo install manifest, restoring its saved originals."""
+    if approved is not True:
+        raise ModInventoryError("A separate explicit uninstall approval is required.")
+    root = _selected_game_root(os.fspath(game_root))
+    install_folder, manifest = _load_mod_install_manifest(root, install_id, state_directory)
+    seen: set[str] = set()
+    checked: list[tuple[Path, str, Path | None, str, str | None]] = []
+    retained_backups = 0
+
+    # Verify the complete manifest before changing any game file.
+    for item in manifest["files"]:
+        if not isinstance(item, dict):
+            raise ModInventoryError("The install manifest contains an invalid file record.")
+        relative = item.get("path")
+        installed_hash = item.get("installed_sha256")
+        if (
+            not isinstance(relative, str)
+            or not isinstance(installed_hash, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", installed_hash)
+        ):
+            raise ModInventoryError("The install manifest contains an invalid file path or checksum.")
+        key = relative.casefold()
+        if key in seen:
+            raise ModInventoryError("The install manifest contains duplicate file paths.")
+        seen.add(key)
+        destination = _checked_installed_file(root, relative)
+        if _sha256_file(destination) != installed_hash:
+            raise ModInventoryError(
+                "An installed file has changed since Lumquo installed it; uninstall was stopped to protect your newer changes."
+            )
+
+        backup_reference = item.get("backup_file")
+        backup: Path | None = None
+        original_hash = item.get("original_sha256")
+        if backup_reference is None:
+            if original_hash is not None:
+                raise ModInventoryError("The install manifest has an inconsistent backup checksum.")
+        else:
+            if not isinstance(original_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", original_hash):
+                raise ModInventoryError("The install manifest contains an invalid original-file checksum.")
+            backup = _checked_backup_file(install_folder, backup_reference)
+            if _sha256_file(backup) != original_hash:
+                raise ModInventoryError("An original-file backup failed checksum verification.")
+            retained_backups += 1
+        checked.append((destination, installed_hash, backup, relative, original_hash))
+
+    stage_root: Path | None = None
+    applied: list[tuple[Path, Path, str]] = []
+    try:
+        stage_root = Path(tempfile.mkdtemp(prefix=".lumquo-mod-uninstall-", dir=root))
+        snapshots: list[Path] = []
+        for index, (destination, installed_hash, _, _, _) in enumerate(checked):
+            snapshot = stage_root / f"{index:04d}.current"
+            shutil.copy2(destination, snapshot)
+            if _sha256_file(snapshot) != installed_hash:
+                raise ModInventoryError("An installed file changed while the uninstall was being prepared.")
+            snapshots.append(snapshot)
+
+        for (destination, installed_hash, backup, _, original_hash), snapshot in zip(checked, snapshots, strict=True):
+            if backup is None:
+                destination.unlink()
+            else:
+                temporary = destination.with_name("." + destination.name + ".lumquo-uninstall-restore-" + uuid.uuid4().hex)
+                try:
+                    shutil.copy2(backup, temporary)
+                    if _sha256_file(temporary) != original_hash:
+                        raise ModInventoryError("A restored original file failed checksum verification.")
+                    os.replace(temporary, destination)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            applied.append((destination, snapshot, installed_hash))
+
+        updated_manifest = dict(manifest)
+        updated_manifest["status"] = "uninstalled"
+        updated_manifest["uninstalled_at"] = datetime.now(timezone.utc).isoformat()
+        updated_manifest["uninstalled_files"] = [relative for _, _, _, relative, _ in checked]
+        _write_json_atomically(install_folder / "manifest.json", updated_manifest)
+        return ModUninstallResult(
+            status="uninstalled",
+            install_id=install_id,
+            game_id="7-days-to-die",
+            removed_files=tuple(relative for _, _, _, relative, _ in checked),
+            restored_files=retained_backups,
+            retained_backups=retained_backups,
+        )
+    except Exception as exc:
+        rollback_failures = _rollback_uninstall_files(applied)
+        if rollback_failures:
+            recovery = {
+                "schema_version": 1,
+                "status": "uninstall_rollback_required",
+                "install_id": install_id,
+                "game_id": "7-days-to-die",
+                "rollback_failures": rollback_failures,
+            }
+            try:
+                _write_json_atomically(install_folder / "uninstall-recovery.json", recovery)
+            except Exception:
+                pass
+            raise ModInventoryError("Uninstall failed and automatic recovery was incomplete. Keep the saved backups for manual recovery.") from exc
+        if isinstance(exc, ModInventoryError):
+            raise
+        raise ModInventoryError("Uninstall failed; completed file changes were rolled back.") from exc
+    finally:
+        if stage_root is not None:
+            shutil.rmtree(stage_root, ignore_errors=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Safe, user-approved Game Mod Manager tools for a selected game folder.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -744,6 +979,9 @@ def main(argv: list[str] | None = None) -> int:
     install.add_argument("--archive", required=True, help="ZIP archive selected by you.")
     install.add_argument("--mod-dir", default="Mods", help="Must be the game-root Mods folder.")
     install.add_argument("--overwrite-existing", action="store_true", help="Back up and replace matching existing files after approval.")
+    uninstall = commands.add_parser("uninstall", help="Preview and explicitly approve uninstall of one Lumquo-managed mod install.")
+    uninstall.add_argument("--game-root", required=True, help="Exact game installation folder selected by you.")
+    uninstall.add_argument("--install-id", required=True, help="Install ID printed after a successful Lumquo installation.")
     args = parser.parse_args(argv)
     try:
         if args.command == "inventory":
@@ -757,6 +995,28 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(json.dumps(asdict(result), indent=2))
             return 3 if result.status == "blocked" else 0
+        if args.command == "uninstall":
+            root = _selected_game_root(os.fspath(args.game_root))
+            install_folder, manifest = _load_mod_install_manifest(root, args.install_id)
+            print("Uninstall preview:")
+            print(json.dumps({
+                "install_id": args.install_id,
+                "game_id": manifest["game_id"],
+                "files": [item.get("path") for item in manifest["files"]],
+                "files_to_restore": sum(item.get("backup_file") is not None for item in manifest["files"]),
+                "files_to_remove": sum(item.get("backup_file") is None for item in manifest["files"]),
+            }, indent=2))
+            print("Only unchanged Lumquo-managed files will be removed; original files will be restored from verified backups.")
+            try:
+                confirmation = input('Type "UNINSTALL 7 DAYS TO DIE" to approve: ')
+            except EOFError:
+                confirmation = ""
+            if confirmation.strip() != "UNINSTALL 7 DAYS TO DIE":
+                print(json.dumps({"status": "cancelled", "files_changed": False}, indent=2))
+                return 4
+            result = uninstall_mod_install(args.game_root, args.install_id, approved=True)
+            print(json.dumps(asdict(result), indent=2))
+            return 0
 
         preview_result = create_mod_archive_preview(
             args.archive, args.game_root, args.mod_dir,

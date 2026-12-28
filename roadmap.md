@@ -1,5 +1,12 @@
 # Latest development update — December 28, 2026
 
+- Added safe, manifest-scoped uninstall for 7 Days to Die installs performed by Lumquo. The command requires the generated install ID and exact confirmation phrase \`UNINSTALL 7 DAYS TO DIE\`.
+- Preflight checks every manifest destination under \`Mods\`, verifies installed-file hashes, checks backup paths and original-file hashes, and stops without changes when any file has been modified or a backup is missing/tampered.
+- Created files are removed and overwritten files restored from verified backups. The install manifest is retained and marked uninstalled. A failed restore rolls back prior uninstall steps using verified snapshots; incomplete rollback records recovery state.
+- Added tests for normal uninstall, restoring prior versions, refusing modified installed files and corrupted backups, explicit approval, simulated mid-uninstall failure/rollback and CLI cancellation.
+
+# Latest development update — December 28, 2026
+
 - Added an opt-in local ZIP installation transaction for 7 Days to Die. The CLI shows the validated plan and requires the exact phrase \`INSTALL 7 DAYS TO DIE\` before writing any game files.
 - Files are streamed into a temporary staging folder on the game volume, size-checked and checksummed before replacement. Existing files are backed up under Lumquo's local application state outside the game folder, with a manifest that records installed and original hashes.
 - The transaction rechecks the archive and destination plan before commit, rejects unsafe destination components and rolls back already-applied files on failure. Incomplete rollback leaves a recovery record and keeps backups.
@@ -353,7 +360,7 @@ The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.m
 - [ ] Build an opt-in desktop companion with explicit pairing and selected Steam/game-folder permissions; read-only inventory first.
 - [x] Add dry-run install previews showing exact files, destinations, conflicts and backup requirements before any write (ZIP inspection only; no extraction or installation).
 - [x] Implement staged, bounded ZIP installation for 7 Days to Die with an explicit interactive approval phrase, external backups, checksummed file staging, an install manifest and rollback on failure.
-- [ ] Add safe uninstall limited to Lumquo-owned install manifests.
+- [x] Add safe uninstall limited to Lumquo-owned install manifests, verifying installed and backup hashes before restoring/removing, with per-install confirmation and rollback.
 - [ ] Add user-supplied server manifest comparison and multiplayer compatibility reports; no remote server changes without separate approval.
 - [ ] Add trusted mod catalogue connectors only where terms permit; otherwise use user-selected manual imports.
 - [ ] Add authenticated and real-device tests before marking local installation as available.
