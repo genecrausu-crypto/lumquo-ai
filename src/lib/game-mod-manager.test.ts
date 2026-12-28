@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  compareModManifests,
   createModInstallPlan,
   evaluateModCompatibility,
   validateModArchiveEntries,
@@ -292,5 +293,35 @@ describe("mod install dry-run planning", () => {
       allowedDestinationRoots: ["Mods"],
       existingFiles: ["Mods/Example/file.dll", "mods/example/FILE.DLL"],
     })).toMatchObject({ status: "blocked", reason: "invalid_inventory" });
+  });
+});
+
+
+describe("multiplayer mod manifest comparison", () => {
+  it("reports required mods missing from the opposite manifest", () => {
+    expect(compareModManifests(
+      [{ modId: "client-only", version: "1.0", executionSide: "client" }],
+      [{ modId: "server-only", version: "2.0", executionSide: "server" }],
+    )).toMatchObject({ status: "differences", missingOnClient: ["server-only"], missingOnServer: ["client-only"] });
+  });
+  it("reports version mismatches and confirms matching shared mods", () => {
+    expect(compareModManifests(
+      [{ modId: "shared", version: "1.0", executionSide: "both" }],
+      [{ modId: "SHARED", version: "1.1", executionSide: "both" }],
+    )).toMatchObject({ status: "differences", versionMismatches: [{ modId: "SHARED", clientVersion: "1.0", serverVersion: "1.1" }] });
+    expect(compareModManifests(
+      [{ modId: "shared", version: "1.0", executionSide: "both" }],
+      [{ modId: "shared", version: "1.0", executionSide: "both" }],
+    ).status).toBe("matched");
+  });
+  it("warns about unknown sides and rejects malformed or duplicate manifests", () => {
+    expect(compareModManifests(
+      [{ modId: "mystery", version: "1.0", executionSide: "unknown" }],
+      [{ modId: "mystery", version: "1.0", executionSide: "unknown" }],
+    ).unknownSide).toEqual(["mystery"]);
+    expect(compareModManifests(
+      [{ modId: "same", version: "1.0", executionSide: "both" }, { modId: "SAME", version: "1.0", executionSide: "both" }], [],
+    ).status).toBe("invalid");
+    expect(compareModManifests([{ modId: "../bad", version: "1", executionSide: "both" }], []).status).toBe("invalid");
   });
 });
