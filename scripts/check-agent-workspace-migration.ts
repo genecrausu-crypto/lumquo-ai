@@ -1634,12 +1634,120 @@ const createdProjectEvents = await tx`
     if (pickerLeaseCleanup[0]?.count !== 0)
       throw new Error("Cancelling the task-picker session did not release its outstanding claims.");
 
+    // Owner rework does not consume a claim attempt or advance the dependency wave.
+    // Only a second accepted result completes the prerequisite and advances to task B.
+    const reviewReworkTaskA = randomUUID();
+    const reviewReworkTaskB = randomUUID();
+    await tx.unsafe(
+      "INSERT INTO public.agent_tasks (id, project_id, user_id, title, assigned_to, status) VALUES ($1, $2, $3, 'Review lifecycle A', 'chatgpt', 'queued'), ($4, $2, $3, 'Review lifecycle B', 'chatgpt', 'queued')",
+      [reviewReworkTaskA, projectId, userId, reviewReworkTaskB],
+    );
+    await tx.unsafe(
+      "INSERT INTO public.agent_task_dependencies (project_id, user_id, task_id, depends_on_task_id) VALUES ($1, $2, $3, $4)",
+      [projectId, userId, reviewReworkTaskB, reviewReworkTaskA],
+    );
+    const reviewLifecycleStart = await tx.unsafe(
+      "SELECT * FROM public.start_agent_execution_session($1::uuid, 'routine', $2::jsonb, true)",
+      [projectId, {
+        mode: "autonomous",
+        decision: "continue",
+        nextWave: [{ id: reviewReworkTaskA, title: "Review lifecycle A", status: "queued", assigned_to: "chatgpt", priority: 3 }],
+        plannedTaskIds: [reviewReworkTaskA, reviewReworkTaskB],
+      }],
+    );
+    const reviewLifecycleSessionId = reviewLifecycleStart[0]?.id;
+    if (reviewLifecycleStart[0]?.status !== "running"
+        || reviewLifecycleStart[0]?.current_wave?.[0] !== reviewReworkTaskA
+        || reviewLifecycleStart[0]?.planned_task_ids?.length !== 2)
+      throw new Error("The owner-review lifecycle session did not persist its full dependency plan.");
+
+    const reviewFirstClaim = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 90)",
+      [reviewLifecycleSessionId, reviewReworkTaskA],
+    );
+    if (reviewFirstClaim.length !== 1 || reviewFirstClaim[0]?.status !== "claimed")
+      throw new Error("The owner-review lifecycle task could not be claimed.");
+    const firstReviewSubmission = await tx.unsafe(
+      "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'First attempt for owner review.', $3::jsonb)",
+      [reviewLifecycleSessionId, reviewReworkTaskA, { deliverable: "first-attempt" }],
+    );
+    if (firstReviewSubmission[0]?.status !== "review")
+      throw new Error("The first execution result did not wait for owner review.");
+
+    const reworkedTask = await tx.unsafe(
+      "UPDATE public.agent_tasks SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL, updated_at = clock_timestamp() WHERE id = $1 AND status = 'review' RETURNING status",
+      [reviewReworkTaskA],
+    );
+    if (reworkedTask[0]?.status !== "queued")
+      throw new Error("Owner rework did not requeue the reviewed task.");
+    await tx.unsafe(
+      "INSERT INTO public.agent_task_events (project_id, task_id, user_id, actor, event_type, payload) VALUES ($1, $2, $3, 'human', 'reviewed', '{\"decision\":\"rework\"}'::jsonb)",
+      [projectId, reviewReworkTaskA, userId],
+    );
+    const afterRework = await tx.unsafe(
+      "SELECT session.status AS session_status, session.current_wave, task.status AS task_status, prerequisite.status AS prerequisite_status FROM public.agent_execution_sessions AS session JOIN public.agent_tasks AS task ON task.id = $2 JOIN public.agent_tasks AS prerequisite ON prerequisite.id = $3 WHERE session.id = $1",
+      [reviewLifecycleSessionId, reviewReworkTaskA, reviewReworkTaskB],
+    );
+    const attemptsAfterRework = await tx.unsafe(
+      "SELECT count(*)::integer AS count FROM public.agent_task_events WHERE task_id = $1 AND actor = 'chatgpt' AND event_type = 'claimed'",
+      [reviewReworkTaskA],
+    );
+    if (afterRework[0]?.session_status !== "running"
+        || afterRework[0]?.current_wave?.[0] !== reviewReworkTaskA
+        || afterRework[0]?.task_status !== "queued"
+        || afterRework[0]?.prerequisite_status !== "queued"
+        || attemptsAfterRework[0]?.count !== 1)
+      throw new Error("Owner rework advanced the wave or consumed a claim attempt.");
+
+    const reviewSecondClaim = await tx.unsafe(
+      "SELECT * FROM public.claim_agent_execution_task($1::uuid, $2::uuid, 90)",
+      [reviewLifecycleSessionId, reviewReworkTaskA],
+    );
+    if (reviewSecondClaim.length !== 1 || reviewSecondClaim[0]?.status !== "claimed")
+      throw new Error("The reworked task could not be claimed for its next attempt.");
+    const secondReviewSubmission = await tx.unsafe(
+      "SELECT * FROM public.submit_agent_execution_task_result($1::uuid, $2::uuid, 'Reworked result ready for owner review.', $3::jsonb)",
+      [reviewLifecycleSessionId, reviewReworkTaskA, { deliverable: "reworked-result" }],
+    );
+    if (secondReviewSubmission[0]?.status !== "review")
+      throw new Error("The reworked result skipped owner review.");
+
+    await tx.unsafe(
+      "UPDATE public.agent_tasks SET status = 'completed', lease_owner = NULL, lease_expires_at = NULL, updated_at = clock_timestamp() WHERE id = $1 AND status = 'review'",
+      [reviewReworkTaskA],
+    );
+    await tx.unsafe(
+      "INSERT INTO public.agent_task_events (project_id, task_id, user_id, actor, event_type, payload) VALUES ($1, $2, $3, 'human', 'reviewed', '{\"decision\":\"accept\"}'::jsonb)",
+      [projectId, reviewReworkTaskA, userId],
+    );
+    const afterAcceptance = await tx.unsafe(
+      "SELECT session.status AS session_status, session.current_wave, completed.status AS completed_status, next_task.status AS next_task_status FROM public.agent_execution_sessions AS session JOIN public.agent_tasks AS completed ON completed.id = $2 JOIN public.agent_tasks AS next_task ON next_task.id = $3 WHERE session.id = $1",
+      [reviewLifecycleSessionId, reviewReworkTaskA, reviewReworkTaskB],
+    );
+    const attemptsAfterAcceptance = await tx.unsafe(
+      "SELECT count(*)::integer AS count FROM public.agent_task_events WHERE task_id = $1 AND actor = 'chatgpt' AND event_type = 'claimed'",
+      [reviewReworkTaskA],
+    );
+    if (afterAcceptance[0]?.session_status !== "running"
+        || afterAcceptance[0]?.current_wave?.[0] !== reviewReworkTaskB
+        || afterAcceptance[0]?.completed_status !== "completed"
+        || afterAcceptance[0]?.next_task_status !== "queued"
+        || attemptsAfterAcceptance[0]?.count !== 2)
+      throw new Error("Only explicit owner acceptance should complete the prerequisite and advance to its dependent task.");
+
+    const cancelledReviewLifecycle = await tx.unsafe(
+      "SELECT * FROM public.cancel_agent_execution_session($1::uuid, true)",
+      [reviewLifecycleSessionId],
+    );
+    if (cancelledReviewLifecycle[0]?.status !== "cancelled")
+      throw new Error("The owner-review lifecycle test session could not be cancelled.");
+
     const history = await tx.unsafe(
       "SELECT event_type FROM public.agent_execution_session_events WHERE session_id = ANY($1::uuid[]) ORDER BY created_at",
-      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id, leaseSessionId, progressionSessionId, nextTaskSessionId]],
+      [[approvalStart[0].id, testingStart[0].id, autonomousStart[0].id, leaseSessionId, progressionSessionId, nextTaskSessionId, reviewLifecycleSessionId]],
     );
     if (history.map((event) => event.event_type).join(",") !==
-        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled,started,paused_for_testing,resumed_after_testing,completed,started,cancelled")
+        "paused_for_approval,resumed_after_approval,cancelled,paused_for_testing,resumed_after_testing,cancelled,started,cancelled,started,cancelled,started,paused_for_testing,resumed_after_testing,completed,started,cancelled,started,wave_advanced,cancelled")
       throw new Error("Execution session state changes were not written to the append-only audit trail.");
 
     const writePrivileges = await tx.unsafe(
@@ -1656,12 +1764,12 @@ const createdProjectEvents = await tx`
     const foreignEvents = await tx.unsafe("SELECT count(*)::integer AS count FROM public.agent_execution_session_events");
     if (foreignSessions[0]?.count !== 0 || foreignEvents[0]?.count !== 0)
       throw new Error("Execution session RLS exposed another user's sessions or events.");
-    return { sessions: 7, events: history.length };
+    return { sessions: 8, events: history.length };
   });
-  if (sessionTests.sessions !== 7 || sessionTests.events !== 16)
+  if (sessionTests.sessions !== 8 || sessionTests.events !== 19)
     throw new Error("Execution session migration checks returned unexpected counts.");
 
-  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing and execution-session migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit, persistent session modes, explicit checkpoint acknowledgements, bounded three-attempt failure and lease-expiry retries, owner-intervention blocking, cancellation and tenant isolation.");
+  console.log("Shared workspace, project-history, file restore, archive guards, structured requirements/decisions, usage-budget and desktop bridge pairing and execution-session migrations passed: tenant isolation, project history, immutable decision supersession, requirement updates, dependency ordering, safe code paths, archived-project read-only triggers, blocked claims/reviews/restores, disabled budgets, reservations, release and settlement, server-only bridge credentials and append-only device audit, persistent session modes, explicit checkpoint acknowledgements, bounded three-attempt failure and lease-expiry retries, owner-intervention blocking, owner rework without retry consumption, owner-acceptance-only dependency progression, cancellation and tenant isolation.");
 } finally {
   await sql.end();
 }
