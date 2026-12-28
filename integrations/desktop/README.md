@@ -55,6 +55,6 @@ The first desktop-side mod-management helper is a separate, read-only command. I
 
 Use the actual installation path on your PC. The default mod folder is `Mods`; `--mod-dir` must remain a relative path inside the selected game folder. The command prints only relative file paths and sizes, not the full game-folder path.
 
-The scanner is read-only and bounded (2,000 files, 512 MiB per file, 2 GiB total by default). It rejects traversal, absolute paths, symbolic links/reparse points, special files and unsafe folder layouts. It does not read file contents. The inventory output is local terminal output and is not sent to Lumquo.
+The scanner is read-only and bounded (2,000 files, 10,000 total files/directories, 32 directory levels, 512 MiB per file, 2 GiB total by default). It rejects traversal, absolute paths, symbolic links/reparse points, special files and unsafe folder layouts. It does not read file contents. The inventory output is local terminal output and is not sent to Lumquo.
 
 This is an initial inventory foundation, not a finished installer. Do not grant the cloud app local filesystem access. Installation, backup, rollback and uninstall still require a separately reviewed, explicitly approved desktop workflow.

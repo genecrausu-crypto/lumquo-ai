@@ -1,5 +1,11 @@
 # Latest development update — December 28, 2026
 
+- Hardened the read-only Game Mod Manager scanner with independent limits for total filesystem entries (10,000) and directory depth (32), preventing inventories with huge numbers of empty folders or pathological nesting from consuming unbounded traversal work.
+- Added regression coverage for entry-count and nesting limits. Corrected the scanner test name so it no longer claims to execute the CLI when it calls the scanner function directly.
+- This remains a local, user-invoked inventory helper. No desktop/cloud inventory endpoint or file-writing operation was enabled.
+
+# Latest development update — December 28, 2026
+
 - Added `integrations/desktop/mod_manager.py`: a standalone, explicitly user-invoked read-only inventory scanner for a selected game folder and relative mod directory.
 - The scanner returns bounded relative file paths and sizes only. It rejects traversal, absolute paths, symlinks/reparse points, special files, excessive file counts and oversized files/inventories. It does not read file contents, upload inventory data, install, update, delete or launch games.
 - Added Python regression tests for path safety, selected-folder boundaries, symlink rejection, file-count/size limits and read-only behavior.

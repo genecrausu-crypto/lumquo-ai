@@ -17,6 +17,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 MAX_FILES = 2_000
+MAX_ENTRIES = 10_000
+MAX_DIRECTORY_DEPTH = 32
 MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
 MAX_FILE_BYTES = 512 * 1024 * 1024
 MAX_RELATIVE_PATH = 240
@@ -81,12 +83,16 @@ def scan_mod_inventory(
     mod_directory: str = "Mods",
     *,
     max_files: int = MAX_FILES,
+    max_entries: int = MAX_ENTRIES,
+    max_directory_depth: int = MAX_DIRECTORY_DEPTH,
     max_total_bytes: int = MAX_TOTAL_BYTES,
     max_file_bytes: int = MAX_FILE_BYTES,
 ) -> ModInventory:
     """Return a bounded list of regular files under one explicitly selected mod folder."""
     if (
         not isinstance(max_files, int) or isinstance(max_files, bool) or max_files < 1
+        or not isinstance(max_entries, int) or isinstance(max_entries, bool) or max_entries < 1
+        or not isinstance(max_directory_depth, int) or isinstance(max_directory_depth, bool) or max_directory_depth < 0
         or not isinstance(max_total_bytes, int) or isinstance(max_total_bytes, bool) or max_total_bytes < 0
         or not isinstance(max_file_bytes, int) or isinstance(max_file_bytes, bool) or max_file_bytes < 0
     ):
@@ -106,9 +112,10 @@ def scan_mod_inventory(
 
     files: list[InventoryEntry] = []
     total_bytes = 0
+    visited_entries = 0
 
-    def walk(directory: Path) -> None:
-        nonlocal total_bytes
+    def walk(directory: Path, depth: int) -> None:
+        nonlocal total_bytes, visited_entries
         try:
             with os.scandir(directory) as iterator:
                 entries = sorted(iterator, key=lambda item: item.name.casefold())
@@ -116,6 +123,9 @@ def scan_mod_inventory(
             raise ModInventoryError("A mod folder could not be read.") from exc
 
         for item in entries:
+            visited_entries += 1
+            if visited_entries > max_entries:
+                raise ModInventoryError("Mod folder contains too many files and directories.")
             if not item.name or item.name in (".", "..") or any(ord(char) < 32 for char in item.name):
                 raise ModInventoryError("A mod entry has an unsafe name.")
             try:
@@ -126,7 +136,9 @@ def scan_mod_inventory(
                 raise ModInventoryError("Symbolic links and reparse points are not allowed in mod folders.")
             child = Path(item.path)
             if stat.S_ISDIR(info.st_mode):
-                walk(child)
+                if depth >= max_directory_depth:
+                    raise ModInventoryError("Mod folder nesting exceeds the supported depth.")
+                walk(child, depth + 1)
                 continue
             if not stat.S_ISREG(info.st_mode):
                 raise ModInventoryError("Non-regular files are not allowed in mod folders.")
@@ -142,7 +154,7 @@ def scan_mod_inventory(
                 raise ModInventoryError("Mod folder exceeds the total inventory size limit.")
             files.append(InventoryEntry(path=relative, size_bytes=info.st_size))
 
-    walk(mod_root)
+    walk(mod_root, 0)
     files.sort(key=lambda entry: entry.path.casefold())
     return ModInventory(
         schema_version=1,

@@ -1,4 +1,3 @@
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -85,7 +84,15 @@ class ModInventoryTests(unittest.TestCase):
             with self.assertRaises(ModInventoryError):
                 scan_mod_inventory(game, max_files=1)
             with self.assertRaises(ModInventoryError):
+                scan_mod_inventory(game, max_entries=1)
+            with self.assertRaises(ModInventoryError):
                 scan_mod_inventory(game, max_file_bytes=1)
+
+    def test_enforces_directory_nesting_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            game = self.make_game(Path(temporary))
+            with self.assertRaises(ModInventoryError):
+                scan_mod_inventory(game, max_directory_depth=1)
 
     def test_enforces_total_inventory_size_limit(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -103,7 +110,7 @@ class ModInventoryTests(unittest.TestCase):
             with self.assertRaises(ModInventoryError):
                 scan_mod_inventory(game, max_file_bytes=-1)
 
-    def test_cli_is_read_only_and_returns_machine_readable_json(self):
+    def test_scanner_is_read_only(self):
         with tempfile.TemporaryDirectory() as temporary:
             game = self.make_game(Path(temporary))
             before = sorted(path.relative_to(game).as_posix() for path in game.rglob("*"))
