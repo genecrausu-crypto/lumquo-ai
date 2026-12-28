@@ -254,9 +254,21 @@ export async function editImageWithOpenRouter(input: {
   ) {
     throw new OpenRouterError("OpenRouter returned no edited image bytes.", "provider_error");
   }
-  const bytes = Buffer.from(image.b64_json, "base64");
-  if (!bytes.length || bytes.length > 20 * 1024 * 1024) {
+  const maxOutputBytes = 20 * 1024 * 1024;
+  // Bound the encoded response before decoding so an unexpected provider payload
+  // cannot cause an unbounded allocation.
+  if (image.b64_json.length > Math.ceil(maxOutputBytes / 3) * 4) {
     throw new OpenRouterError("The edited photo is empty or too large to save.", "provider_error");
+  }
+  const bytes = Buffer.from(image.b64_json, "base64");
+  if (!bytes.length || bytes.length > maxOutputBytes) {
+    throw new OpenRouterError("The edited photo is empty or too large to save.", "provider_error");
+  }
+  // The storage path and UI identify edited results as PNG, so fail closed if
+  // the provider does not actually return the requested PNG format.
+  const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (!pngSignature.every((byte, index) => bytes[index] === byte)) {
+    throw new OpenRouterError("The edited photo was not returned as a valid PNG image.", "provider_error");
   }
   return new Uint8Array(bytes);
 }

@@ -1,3 +1,10 @@
+# Photo-editing automated verification — December 28, 2026
+
+- Added provider-adapter tests for reference-image request shape, explicit PNG output, missing provider configuration, unsupported source types and provider payment errors.
+- Validate the PNG signature before saving the output under a .png path; reject oversized encoded responses before decoding to keep allocation bounded.
+- These tests use mocked provider responses only. They make no paid API calls and do not read or modify user photos.
+- Authenticated chat/reload/download browser testing and exact date-edit accuracy on a real user photo remain open; they require an authenticated browser session and a real test image.
+
 # Latest development update — December 28, 2026
 
 - Hardened the read-only Game Mod Manager scanner with independent limits for total filesystem entries (10,000) and directory depth (32), preventing inventories with huge numbers of empty folders or pathological nesting from consuming unbounded traversal work.
