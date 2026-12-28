@@ -80,3 +80,9 @@ Compatibility is three-valued: **confirmed**, **warning/unknown**, or **incompat
 ## Current implementation note
 
 The development branch now includes a standalone desktop-side, read-only inventory scanner for a user-selected game folder. It lists bounded relative file paths and sizes under a selected relative mod directory, without reading file contents or uploading the inventory. It rejects traversal, symlinks/reparse points, special files, excessive file/byte counts, more than 10,000 filesystem entries, and nesting deeper than 32 directory levels. This scanner is not yet wired to Lumquo's cloud UI or the paired device API, and it cannot install, update, back up, restore or uninstall mods. Those operations remain blocked pending a separately reviewed desktop permission and transaction design.
+
+
+## ZIP dry-run planning update
+
+The desktop helper now inspects user-selected ZIP archives without extraction. For 7 Days to Die, it detects mod folders from a root-level \`ModInfo.xml\`, strips only shared archive wrapper folders while preserving the folder that contains \`ModInfo.xml\`, and maps included files to \`Mods/<ModName>/...\`. Unrelated archive files are shown as excluded. It rejects traversal, unsafe Windows path segments, symlinks, encrypted entries, special file types, case-insensitive duplicate paths, path conflicts, excessive entry counts and expanded sizes. A dry-run preview reports exact destinations and replacement backup requirements. No game files are changed; staged installation and rollback remain outstanding.
+

@@ -58,3 +58,15 @@ Use the actual installation path on your PC. The default mod folder is `Mods`; `
 The scanner is read-only and bounded (2,000 files, 10,000 total files/directories, 32 directory levels, 512 MiB per file, 2 GiB total by default). It rejects traversal, absolute paths, symbolic links/reparse points, special files and unsafe folder layouts. It does not read file contents. The inventory output is local terminal output and is not sent to Lumquo.
 
 This is an initial inventory foundation, not a finished installer. Do not grant the cloud app local filesystem access. Installation, backup, rollback and uninstall still require a separately reviewed, explicitly approved desktop workflow.
+
+
+## Game Mod Manager — ZIP dry-run preview for 7 Days to Die
+
+The desktop-side planner can inspect a user-selected ZIP and preview a safe installation layout. It does not extract the archive or write to the game folder:
+
+    python mod_manager.py plan --game-root "C:\\Program Files (x86)\\Steam\\steamapps\\common\\7 Days To Die" --archive "C:\\Users\\you\\Downloads\\ExampleMod.zip"
+
+The preview recognizes each mod by its \`ModInfo.xml\`, strips only common outer archive folders, maps mod folders directly beneath \`Mods\`, and lists unrelated archive entries that will be excluded. It reports exact relative destination paths, file sizes, existing-file collisions and which replacements require backups. Existing-file replacement previews can be inspected with \`--overwrite-existing\`; this flag does not authorize or perform writes.
+
+This is still a read-only planning command. It never extracts files, creates the Mods folder, overwrites content, makes backups or installs a mod. A separate approved staged-install transaction is the next implementation step. ZIPs with ambiguous layout, unsafe paths, symlinks, encrypted entries, unsupported special files or excessive sizes are rejected.
+

@@ -1,3 +1,9 @@
+# Latest development update — December 28, 2026
+
+- Added a ZIP dry-run planner for the 7 Days to Die desktop mod workflow. It validates archive paths and entry types, detects \`ModInfo.xml\` roots, removes common wrapper folders, and shows exact destinations beneath the game-root \`Mods\` folder.
+- The preview reports unrelated entries excluded from installation, current-file collisions, replacement/backup requirements and bounded file/expanded-size totals. It does not extract or write files.
+- Added regression coverage for single-mod and multi-mod ZIPs, wrapper folders, traversal, reserved names, symlinks, overwrite previews, structural conflicts and the no-write CLI path.
+
 # Chat provider cost and fallback safety — December 28, 2026
 
 - [x] Make Muso use the verified free Muse Glimmer 1.5 API variant (meta/muse-glimmer-1.5:free) and keep the OpenRouter Free Models router as a free-only option.
@@ -337,7 +343,7 @@ The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.m
 - [x] Add pure validation for archive paths, symlinks, traversal, reserved device names, expanded-size/file-count limits, duplicate paths and destination allowlists.
 - [x] Add deterministic dependency, game-version, conflict and client/server compatibility analysis with confirmed/warning/incompatible states.
 - [ ] Build an opt-in desktop companion with explicit pairing and selected Steam/game-folder permissions; read-only inventory first.
-- [ ] Add dry-run install previews showing exact files, destinations, conflicts and backups before any write.
+- [x] Add dry-run install previews showing exact files, destinations, conflicts and backup requirements before any write (ZIP inspection only; no extraction or installation).
 - [ ] Implement staged, bounded installation, backup/restore and safe uninstall limited to Lumquo-owned install manifests.
 - [ ] Add user-supplied server manifest comparison and multiplayer compatibility reports; no remote server changes without separate approval.
 - [ ] Add trusted mod catalogue connectors only where terms permit; otherwise use user-selected manual imports.
