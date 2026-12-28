@@ -282,13 +282,14 @@ export function ChatComposer({
             <Paperclip className="size-4" />
           </PromptInputButton>
           <PromptInputButton
-            aria-label="Edit photo"
+            aria-label={PHOTO_EDITING_ENABLED ? "Edit photo" : "Edit photo (temporarily paused)"}
             aria-pressed={editPhoto}
             disabled={disabled || busy || !PHOTO_EDITING_ENABLED}
+            title={PHOTO_EDITING_ENABLED ? "Edit an attached photo" : "Photo editing is temporarily paused while a no-cost image-editing route is unavailable."}
             onClick={() => { onEditPhotoChange(!editPhoto); onCreateImageChange(false); onCodeModeChange(false); }}
             className={cn("h-9 shrink-0 gap-1.5 rounded-xl px-2 text-xs", editPhoto ? "bg-primary/10 text-primary" : "text-muted-foreground")}
           >
-            <ImagePlus className="size-4" />Edit photo
+            <ImagePlus className="size-4" />{PHOTO_EDITING_ENABLED ? "Edit photo" : "Edit photo · paused"}
           </PromptInputButton>
           <PromptInputButton
             aria-label="Generate image"
