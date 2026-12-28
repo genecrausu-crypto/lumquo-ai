@@ -265,6 +265,11 @@ describe("mod install dry-run planning", () => {
       allowedDestinationRoots: ["Mods"],
       existingFiles: ["Mods/Example/config/settings.json"],
     })).toMatchObject({ status: "blocked", reason: "path_conflict" });
+    expect(createModInstallPlan({
+      archiveEntries: [{ path: "Mods/Example/config", sizeBytes: 0, kind: "directory" }],
+      allowedDestinationRoots: ["Mods"],
+      existingFiles: ["Mods/Example/config"],
+    })).toMatchObject({ status: "blocked", reason: "path_conflict" });
   });
 
   it("rejects case-insensitive duplicate entries in the existing inventory", () => {
