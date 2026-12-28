@@ -8,6 +8,7 @@ import { buildProjectOrchestrationPreview } from "../../../src/lib/project-orche
 import { buildProjectTaskWorkPacket } from "../../../src/lib/project-task-work-packet.ts";
 import { buildProjectTaskFileRead, isSafeProjectFileReadPath } from "../../../src/lib/project-task-file-read.ts";
 import { buildSessionTaskInvocation } from "../../../src/lib/project-task-invocation.ts";
+import { summarizeProjectExecutionSession } from "../../../src/lib/project-execution-session-status.ts";
 import { reconcileProjectTaskResult } from "../../../src/lib/project-task-result-reconciliation.ts";
 
 function jsonResult(value: unknown) {
