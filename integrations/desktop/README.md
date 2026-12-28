@@ -123,3 +123,6 @@ Open **Integrations → Game Mod Manager** to enter the local-only token printed
 
 The first version manages ZIP archives copied into the game's root-level \`Mods\` folder. It does not yet subscribe to Steam Workshop items, change server files, or test multiplayer compatibility. A local Python companion must be running on the same PC. The web panel and automated tests do not replace a real Windows/Steam/7DTD installation test.
 
+
+
+The Game Mod Manager API returns only a Steam installation ID and game metadata; absolute Steam library/game folder paths remain inside the local companion and are not sent to the browser.

@@ -266,10 +266,8 @@ type LocalModGame = {
   id: string;
   installation_id: string;
   name: string;
-  path: string;
   mods_directory_exists: boolean;
-  steam_library: string;
-};
+  };
 type LocalModInventory = {
   file_count: number;
   total_bytes: number;
@@ -292,6 +290,15 @@ type LocalManagedModInstall = {
   file_count: number;
   backup_count: number;
   mod_folders: string[];
+};
+type LocalModApiResponse = {
+  error?: unknown;
+  inventory?: unknown;
+  installs?: unknown;
+  games?: unknown;
+  preview?: unknown;
+  installation?: unknown;
+  uninstall?: unknown;
 };
 
 function formatLocalBytes(bytes: number) {
@@ -329,7 +336,7 @@ function GameModManagerPanel() {
       approval?: string;
       contentType?: string;
     } = {},
-  ): Promise<Record<string, unknown>> {
+  ): Promise<LocalModApiResponse> {
     const token = localToken.trim();
     if (token.length < 24) throw new Error("Paste the local token printed by the desktop companion.");
     const headers: Record<string, string> = { "X-Lumquo-Local-Token": token };
@@ -343,18 +350,19 @@ function GameModManagerPanel() {
     if (options.approval) headers["X-Lumquo-Install-Approval"] = options.approval;
     let response: Response;
     try {
-      response = await fetch("http://127.0.0.1:8765" + path, {
+      const requestInit: RequestInit = {
         method: options.method ?? "GET",
         mode: "cors",
         credentials: "omit",
         cache: "no-store",
         headers,
-        body,
-      });
+      };
+      if (body !== undefined) requestInit.body = body;
+      response = await fetch("http://127.0.0.1:8765" + path, requestInit);
     } catch {
       throw new Error("Could not reach the local companion. Start it on this PC and make sure it is still running.");
     }
-    const result = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    const result = (await response.json().catch(() => ({}))) as LocalModApiResponse;
     if (!response.ok) {
       throw new Error(typeof result.error === "string" ? result.error : "Local companion request failed (" + response.status + ").");
     }

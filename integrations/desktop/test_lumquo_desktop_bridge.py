@@ -312,7 +312,8 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
             status, body, headers = self.request("GET", "/v1/mod-manager/games")
         self.assertEqual(status, 200)
         self.assertEqual(body["games"][0]["installation_id"], self.game.installation_id)
-        self.assertEqual(body["games"][0]["path"], self.game.path)
+        self.assertNotIn("path", body["games"][0])
+        self.assertNotIn("steam_library", body["games"][0])
         self.assertEqual(headers.get("Access-Control-Allow-Origin"), self.origin)
 
     def test_inventory_uses_only_discovered_installation_id(self):
@@ -329,6 +330,7 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
             status, body, _ = self.request("GET", "/v1/mod-manager/inventory?installation_id=" + self.game.installation_id)
         self.assertEqual(status, 200)
         self.assertEqual(body["inventory"]["files"][0]["path"], "Mods/Example/ModInfo.xml")
+        self.assertNotIn("path", body["game"])
         scan.assert_called_once_with(self.game.path)
 
 

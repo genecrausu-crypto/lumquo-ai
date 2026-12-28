@@ -365,9 +365,7 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                                 "id": item.id,
                                 "installation_id": item.installation_id,
                                 "name": item.name,
-                                "path": item.path,
                                 "mods_directory_exists": item.mods_directory_exists,
-                                "steam_library": item.steam_library,
                             }
                             for item in mod_manager.discover_7dtd_installations()
                         ]
@@ -384,13 +382,13 @@ def make_local_handler(base_url: str, credential: str, local_token: str):
                         else:
                             inventory = {"schema_version": 1, "files": [], "file_count": 0, "total_bytes": 0}
                         self._json(200, {
-                            "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name, "path": game.path},
+                            "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name},
                             "inventory": inventory,
                         })
                     else:
                         installs = mod_manager.list_managed_mod_installs(game.path)
                         self._json(200, {
-                            "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name, "path": game.path},
+                            "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name},
                             "installs": installs,
                         })
                     return
