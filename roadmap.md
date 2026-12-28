@@ -1,3 +1,11 @@
+# Latest development update — December 28, 2026
+
+- Added `integrations/desktop/mod_manager.py`: a standalone, explicitly user-invoked read-only inventory scanner for a selected game folder and relative mod directory.
+- The scanner returns bounded relative file paths and sizes only. It rejects traversal, absolute paths, symlinks/reparse points, special files, excessive file counts and oversized files/inventories. It does not read file contents, upload inventory data, install, update, delete or launch games.
+- Added Python regression tests for path safety, selected-folder boundaries, symlink rejection, file-count/size limits and read-only behavior.
+- Documented the command and its limits in the desktop companion README and Game Mod Manager design.
+- This remains a local helper, not a cloud-connected mod installer. Desktop pairing, authenticated inventory transfer, staged writes, backups, rollback and safe uninstall are not implemented by this addition.
+
 # Latest development verification
 
 - Latest implementation code head: `0bfde5dc091dd707ed3b379332d9f56c5ecc0cb3`.
