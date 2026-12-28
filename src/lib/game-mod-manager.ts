@@ -57,7 +57,8 @@ export type ModArchiveValidation =
         | "entry_too_large"
         | "archive_too_large"
         | "duplicate_path"
-        | "destination_not_allowed";
+        | "destination_not_allowed"
+        | "path_conflict";
     };
 
 const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
@@ -135,6 +136,16 @@ export function validateModArchiveEntries(
     if (seen.has(key)) return { valid: false, reason: "duplicate_path" };
     seen.add(key);
     entries.push({ path, sizeBytes, kind });
+  }
+
+  const files = new Set(entries.filter((entry) => entry.kind === "file").map((entry) => entry.path.toLocaleLowerCase("en-US")));
+  for (const entry of entries) {
+    const key = entry.path.toLocaleLowerCase("en-US");
+    const segments = key.split("/");
+    for (let index = 1; index < segments.length; index += 1) {
+      const parent = segments.slice(0, index).join("/");
+      if (files.has(parent)) return { valid: false, reason: "path_conflict" };
+    }
   }
 
   return { valid: true, entries, expandedBytes };
