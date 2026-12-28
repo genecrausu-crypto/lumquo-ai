@@ -441,7 +441,7 @@ export const Route = createFileRoute("/api/agent/workspace")({
             claimEvents: claimEventsResult.data ?? [],
           });
           return Response.json(
-            { progress },
+            { executionSessionProgress: progress },
             { headers: { "Cache-Control": "private, no-store" } },
           );
         }
