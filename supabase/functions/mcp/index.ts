@@ -647,23 +647,78 @@ Deno.serve(
 
         registerReadTool(server, "lumquo_get_execution_session", {
           title: "Get the latest project execution session",
-          description: "Read the latest persisted execution session and its append-only checkpoint history for the authenticated user's project. Does not advance or execute work.",
+          description: "Read the latest persisted execution session, append-only checkpoint history, whole-plan progress, current-wave state, and per-task retry budget for the authenticated user's project. Does not advance or execute work.",
           inputSchema: z.object({ project_id: z.string().uuid() }),
           annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         }, async ({ project_id }) => {
+          const { data: userData, error: userError } = await supabase.auth.getUser();
+          if (userError || !userData.user) throw new Error("The connected Lumquo account could not be verified.");
+
           const { data: session, error } = await supabase.from("agent_execution_sessions")
-            .select("id,project_id,status,execution_mode,checkpoint,plan_snapshot,planned_task_ids,current_wave,checkpoint_acknowledged_at,checkpoint_summary,created_at,updated_at,finished_at")
-            .eq("project_id", project_id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+            .select("id,project_id,user_id,status,execution_mode,checkpoint,plan_snapshot,planned_task_ids,current_wave,checkpoint_acknowledged_at,checkpoint_summary,created_at,updated_at,finished_at")
+            .eq("project_id", project_id)
+            .eq("user_id", userData.user.id)
+            .order("created_at", { ascending: false }).limit(1).maybeSingle();
           if (error) throw new Error("The project execution session could not be loaded.");
-          if (!session) return { session: null, events: [], message: "No execution session has been started for this project." };
-            const { data: events, error: eventError } = await supabase
-              .from("agent_execution_session_events")
+          if (!session) return { session: null, events: [], progress: null, message: "No execution session has been started for this project." };
+
+          const currentWaveTaskIds = Array.isArray(session.current_wave)
+            ? session.current_wave.filter((id: unknown): id is string => typeof id === "string")
+            : [];
+          const plannedTaskIds = Array.isArray(session.planned_task_ids)
+            ? session.planned_task_ids.filter((id: unknown): id is string => typeof id === "string")
+            : [];
+          const taskIds = [...new Set(plannedTaskIds.length ? plannedTaskIds : currentWaveTaskIds)].slice(0, 100);
+
+          const [eventsResult, tasksResult, claimEventsResult] = await Promise.all([
+            supabase.from("agent_execution_session_events")
               .select("event_type,payload,created_at")
               .eq("session_id", session.id)
+              .eq("user_id", userData.user.id)
               .order("created_at", { ascending: false })
-              .limit(30);
-          if (eventError) throw new Error("Execution session history could not be loaded.");
-          return { session, events: events ?? [] };
+              .limit(30),
+            taskIds.length
+              ? supabase.from("agent_tasks")
+                  .select("id,title,status,assigned_to,priority,lease_owner,lease_expires_at")
+                  .eq("project_id", project_id)
+                  .eq("user_id", userData.user.id)
+                  .in("id", taskIds)
+                  .limit(100)
+              : Promise.resolve({ data: [], error: null }),
+            taskIds.length
+              ? supabase.from("agent_task_events")
+                  .select("task_id,actor,event_type,payload,created_at")
+                  .eq("project_id", project_id)
+                  .eq("user_id", userData.user.id)
+                  .eq("actor", "chatgpt")
+                  .eq("event_type", "claimed")
+                  .contains("payload", { execution_session_id: session.id })
+                  .in("task_id", taskIds)
+                  .order("created_at", { ascending: true })
+                  .limit(300)
+              : Promise.resolve({ data: [], error: null }),
+          ]);
+
+          if (eventsResult.error) throw new Error("Execution session history could not be loaded.");
+          if (tasksResult.error) throw new Error("Execution session task progress could not be loaded.");
+          if (claimEventsResult.error) throw new Error("Execution session retry history could not be loaded.");
+
+          const progress = summarizeProjectExecutionSession({
+            sessionId: session.id,
+            sessionStatus: session.status,
+            checkpoint: session.checkpoint,
+            plannedTaskIds: taskIds,
+            currentWaveTaskIds,
+            tasks: tasksResult.data ?? [],
+            claimEvents: claimEventsResult.data ?? [],
+          });
+
+          return {
+            session,
+            events: eventsResult.data ?? [],
+            progress,
+            message: "Read-only status snapshot. Retry counts come from this session's append-only claim events; no task is claimed, recovered, advanced or executed.",
+          };
         });
 
         server.registerTool(
