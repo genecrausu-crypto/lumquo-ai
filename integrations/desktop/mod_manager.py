@@ -331,7 +331,7 @@ def create_mod_archive_preview(
 
             mod_info_parents = [
                 parts[:-1]
-                for parts, is_directory, _ in records
+                for parts, is_directory, _, _ in records
                 if not is_directory and parts[-1].casefold() == "modinfo.xml"
             ]
             if not mod_info_parents:
