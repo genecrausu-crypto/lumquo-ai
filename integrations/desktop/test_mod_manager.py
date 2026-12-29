@@ -364,6 +364,47 @@ class ModArchivePreviewTests(unittest.TestCase):
             self.assertTrue(swapped)
             self.assertFalse((game / "Mods").exists())
 
+    def test_rejects_archive_parent_replaced_with_symlink_between_check_and_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            archive_parent = root / "archive-source"
+            archive_parent.mkdir()
+            archive = self.make_archive(
+                archive_parent / "mod.zip",
+                {"Example/ModInfo.xml": "<original/>"},
+            )
+            replacement_parent = root / "replacement-source"
+            replacement_parent.mkdir()
+            self.make_archive(
+                replacement_parent / "mod.zip",
+                {"Injected/ModInfo.xml": "<replacement/>"},
+            )
+            original_open = os.open
+            swapped = False
+
+            def swap_parent_before_open(path, flags, *args, **kwargs):
+                nonlocal swapped
+                if Path(path).resolve() == archive.resolve() and not swapped:
+                    swapped = True
+                    displaced = root / "archive-source-original"
+                    archive_parent.rename(displaced)
+                    try:
+                        archive_parent.symlink_to(replacement_parent, target_is_directory=True)
+                    except (OSError, NotImplementedError):
+                        self.skipTest("Directory symlinks are unavailable in this environment")
+                return original_open(path, flags, *args, **kwargs)
+
+            with mock.patch("mod_manager.os.open", side_effect=swap_parent_before_open):
+                with self.assertRaises(ModInventoryError):
+                    create_mod_archive_preview(archive, game)
+
+            self.assertTrue(swapped)
+            self.assertFalse((game / "Mods").exists())
+            self.assertTrue((root / "archive-source-original" / "mod.zip").is_file())
+            self.assertTrue((replacement_parent / "mod.zip").is_file())
+
     def test_strips_common_archive_wrapper_and_reports_ignored_readme(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

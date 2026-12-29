@@ -178,47 +178,12 @@ def _steam_root_candidates() -> list[Path]:
 
 
 def _read_bounded_regular_text(path: Path, *, max_bytes: int) -> str:
-    """Read one bounded regular file and reject path swaps between lstat and open."""
-    info = path.lstat()
-    if (
-        stat.S_ISLNK(info.st_mode)
-        or _is_reparse_point(info)
-        or not stat.S_ISREG(info.st_mode)
-        or info.st_size < 0
-        or info.st_size > max_bytes
-    ):
-        raise OSError("Steam metadata file is not a bounded regular file.")
-
-    flags = (
-        os.O_RDONLY
-        | getattr(os, "O_BINARY", 0)
-        | getattr(os, "O_NOFOLLOW", 0)
-        | getattr(os, "O_NONBLOCK", 0)
-    )
-    descriptor = os.open(path, flags)
-    try:
-        opened = os.fstat(descriptor)
-        if (
-            not stat.S_ISREG(opened.st_mode)
-            or _is_reparse_point(opened)
-            or not os.path.samestat(info, opened)
-            or opened.st_size < 0
-            or opened.st_size > max_bytes
-        ):
-            raise OSError("Steam metadata file changed or became unsafe while opening.")
-
-        contents = bytearray()
-        while len(contents) < max_bytes + 1:
-            remaining = max_bytes + 1 - len(contents)
-            chunk = os.read(descriptor, min(64 * 1024, remaining))
-            if not chunk:
-                break
-            contents.extend(chunk)
-        if len(contents) > max_bytes:
-            raise OSError("Steam metadata file exceeds its read limit.")
-        return contents.decode("utf-8", errors="strict")
-    finally:
-        os.close(descriptor)
+    """Read bounded UTF-8 metadata through a checked descriptor and safe path chain."""
+    with _open_checked_regular_file(path, max_bytes=max_bytes) as (source, _):
+        contents = source.read(max_bytes + 1)
+    if len(contents) > max_bytes:
+        raise OSError("Steam metadata file exceeds its read limit.")
+    return contents.decode("utf-8", errors="strict")
 
 
 def _steam_library_paths(steam_root: Path) -> list[Path]:
@@ -472,33 +437,20 @@ def inspect_installed_mods(
                 (folder / item.name for item in folder.iterdir() if item.name.casefold() == "modinfo.xml"),
                 folder / "ModInfo.xml",
             )
+            metadata_path = _resolve_path_rejecting_reparse_components(metadata_path)
             info = metadata_path.lstat()
-            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
+            if not stat.S_ISREG(info.st_mode):
                 raise ModInventoryError("A mod metadata file is not a regular file.")
             if info.st_size < 0 or info.st_size > max_metadata_bytes:
                 raise ModInventoryError("A mod metadata file exceeds the inspection size limit.")
-            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-            descriptor = os.open(metadata_path, flags)
             try:
-                opened = os.fstat(descriptor)
-                if (
-                    not stat.S_ISREG(opened.st_mode)
-                    or _is_reparse_point(opened)
-                    or not os.path.samestat(info, opened)
-                    or opened.st_size > max_metadata_bytes
-                ):
-                    raise ModInventoryError("A mod metadata file changed or became unsafe during inspection.")
-                chunks = bytearray()
-                while len(chunks) <= max_metadata_bytes:
-                    chunk = os.read(descriptor, min(16 * 1024, max_metadata_bytes + 1 - len(chunks)))
-                    if not chunk:
-                        break
-                    chunks.extend(chunk)
-                if len(chunks) > max_metadata_bytes:
-                    raise ModInventoryError("A mod metadata file exceeds the inspection size limit.")
-                return bytes(chunks)
-            finally:
-                os.close(descriptor)
+                with _open_checked_regular_file(metadata_path, max_bytes=max_metadata_bytes) as (source, _):
+                    contents = source.read(max_metadata_bytes + 1)
+            except OSError as exc:
+                raise ModInventoryError("A mod metadata file changed or became unsafe during inspection.") from exc
+            if len(contents) > max_metadata_bytes:
+                raise ModInventoryError("A mod metadata file exceeds the inspection size limit.")
+            return contents
         except ModInventoryError:
             raise
         except OSError as exc:
@@ -620,8 +572,9 @@ def _open_checked_regular_file(
     *,
     max_bytes: int | None = None,
 ) -> Iterator[tuple[BinaryIO, os.stat_result]]:
-    """Open one bounded regular file and bind reads to the object checked by lstat."""
-    info = path.lstat()
+    """Open one bounded regular file, verify its parent chain and bind reads to its identity."""
+    safe_path = _resolve_path_rejecting_reparse_components(path)
+    info = safe_path.lstat()
     if (
         stat.S_ISLNK(info.st_mode)
         or _is_reparse_point(info)
@@ -637,7 +590,7 @@ def _open_checked_regular_file(
         | getattr(os, "O_NOFOLLOW", 0)
         | getattr(os, "O_NONBLOCK", 0)
     )
-    descriptor = os.open(path, flags)
+    descriptor = os.open(safe_path, flags)
     try:
         opened = os.fstat(descriptor)
         if (
@@ -648,6 +601,14 @@ def _open_checked_regular_file(
             or (max_bytes is not None and opened.st_size > max_bytes)
         ):
             raise OSError("Selected file changed or became unsafe while opening.")
+        try:
+            rechecked_path = _resolve_path_rejecting_reparse_components(safe_path)
+            rechecked_info = rechecked_path.stat()
+        except OSError as exc:
+            raise OSError("Selected file parent path changed or became unsafe while opening.") from exc
+        if not os.path.samestat(opened, rechecked_info):
+            raise OSError("Selected file parent path changed while opening.")
+
         source = os.fdopen(descriptor, "rb")
         descriptor = -1
         with source:

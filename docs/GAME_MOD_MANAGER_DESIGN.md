@@ -176,3 +176,5 @@ Windows path resolution must not treat a short 8.3 alias (for example, a user-pr
 The same component-by-component resolver also handles not-yet-created backup/state paths. It validates each existing directory component, permits canonical Windows short-name aliases after filesystem-identity verification, and carries only the missing suffix forward for later safe directory creation. Existing symlink/reparse and non-directory components are refused.
 
 The managed-install manifest race regression compares canonical paths so it exercises the same test under Windows 8.3 temporary-directory aliases and Unix paths.
+
+Sensitive local reads now verify the complete path chain immediately before opening and again after obtaining the file descriptor. The descriptor's file identity must match the path as resolved after open; this detects a parent directory swapped for a symlink during the open window, not only a final-file swap. Steam metadata and ModInfo.xml use the same checked-descriptor helper as archive preview, staging and checksum reads.
