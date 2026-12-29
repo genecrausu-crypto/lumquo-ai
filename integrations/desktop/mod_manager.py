@@ -450,6 +450,7 @@ def inspect_installed_mods(
 
 MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024
 MAX_ARCHIVE_COMPRESSION_RATIO = 1000
+MAX_MANAGED_INSTALL_HISTORY_ENTRIES = 1000
 
 
 @dataclass(frozen=True)
@@ -1157,10 +1158,21 @@ def list_managed_mod_installs(
     if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
         raise ModInventoryError("Managed mod install history contains an unsafe folder.")
     summaries: list[dict[str, Any]] = []
+    entries: list[Path] = []
     try:
-        entries = sorted(installs_root.iterdir(), key=lambda item: item.name)
+        # Bound directory enumeration itself, not just the number of records
+        # returned. Sorting an attacker-controlled, unbounded directory first
+        # would otherwise defeat the response-size limit.
+        with os.scandir(installs_root) as iterator:
+            for item in iterator:
+                if len(entries) >= MAX_MANAGED_INSTALL_HISTORY_ENTRIES:
+                    raise ModInventoryError("Managed mod install history contains too many entries to inspect safely.")
+                entries.append(installs_root / item.name)
+    except ModInventoryError:
+        raise
     except OSError as exc:
         raise ModInventoryError("Managed mod installs could not be listed.") from exc
+    entries.sort(key=lambda item: item.name)
     for entry in entries[:200]:
         if not re.fullmatch(r"[a-f0-9]{32}", entry.name):
             continue
