@@ -7,6 +7,7 @@ The user must explicitly run it and select the game root on their own computer.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -21,7 +22,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, BinaryIO, Iterator
 
 MAX_FILES = 2_000
 MAX_ENTRIES = 10_000
@@ -547,6 +548,49 @@ def _safe_archive_entry_path(raw_path: str, is_directory: bool) -> tuple[str, ..
     return parts
 
 
+@contextmanager
+def _open_checked_regular_file(
+    path: Path,
+    *,
+    max_bytes: int | None = None,
+) -> Iterator[tuple[BinaryIO, os.stat_result]]:
+    """Open one bounded regular file and bind reads to the object checked by lstat."""
+    info = path.lstat()
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or _is_reparse_point(info)
+        or not stat.S_ISREG(info.st_mode)
+        or info.st_size < 0
+        or (max_bytes is not None and info.st_size > max_bytes)
+    ):
+        raise OSError("Selected file is not a bounded regular file.")
+
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    descriptor = os.open(path, flags)
+    try:
+        opened = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or _is_reparse_point(opened)
+            or not os.path.samestat(info, opened)
+            or opened.st_size < 0
+            or (max_bytes is not None and opened.st_size > max_bytes)
+        ):
+            raise OSError("Selected file changed or became unsafe while opening.")
+        source = os.fdopen(descriptor, "rb")
+        descriptor = -1
+        with source:
+            yield source, opened
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
 def _archive_regular_file(archive_path: str | os.PathLike[str]) -> Path:
     selected = Path(archive_path).expanduser()
     try:
@@ -555,15 +599,15 @@ def _archive_regular_file(archive_path: str | os.PathLike[str]) -> Path:
         resolved = selected.resolve(strict=True)
         if selected.absolute() != resolved:
             raise ModInventoryError("Selected archive path cannot traverse a symbolic-link path.")
-        info = resolved.stat()
+        if resolved.suffix.casefold() != ".zip":
+            raise ModInventoryError("The first installer preview supports ZIP archives only.")
+        with _open_checked_regular_file(resolved, max_bytes=MAX_ARCHIVE_BYTES) as (_, info):
+            if info.st_size <= 0:
+                raise ModInventoryError("Archive file is empty or exceeds the 1 GiB limit.")
+    except ModInventoryError:
+        raise
     except OSError as exc:
-        raise ModInventoryError("Selected archive is not accessible.") from exc
-    if not stat.S_ISREG(info.st_mode) or _is_reparse_point(info):
-        raise ModInventoryError("Selected archive must be a regular file.")
-    if info.st_size <= 0 or info.st_size > MAX_ARCHIVE_BYTES:
-        raise ModInventoryError("Archive file is empty or exceeds the 1 GiB limit.")
-    if resolved.suffix.casefold() != ".zip":
-        raise ModInventoryError("The first installer preview supports ZIP archives only.")
+        raise ModInventoryError("Selected archive is inaccessible or is not a bounded regular file.") from exc
     return resolved
 
 
@@ -601,7 +645,7 @@ def create_mod_archive_preview(
     archive = _archive_regular_file(archive_path)
 
     try:
-        with zipfile.ZipFile(archive, "r") as bundle:
+        with _open_checked_regular_file(archive, max_bytes=MAX_ARCHIVE_BYTES) as (archive_source, _), zipfile.ZipFile(archive_source, "r") as bundle:
             infos = bundle.infolist()
             if not infos or len(infos) > MAX_FILES:
                 raise ModInventoryError("Archive is empty or contains too many entries.")
@@ -795,7 +839,7 @@ def _game_state_folder(game_root: Path, state_directory: str | os.PathLike[str] 
 
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as source:
+    with _open_checked_regular_file(path, max_bytes=MAX_ARCHIVE_BYTES) as (source, _):
         while True:
             chunk = source.read(1024 * 1024)
             if not chunk:
@@ -976,7 +1020,7 @@ def _stage_archive_files(
 ) -> dict[str, str]:
     hashes: dict[str, str] = {}
     total_written = 0
-    with zipfile.ZipFile(archive, "r") as bundle:
+    with _open_checked_regular_file(archive, max_bytes=MAX_ARCHIVE_BYTES) as (archive_source, _), zipfile.ZipFile(archive_source, "r") as bundle:
         infos = {item.filename: item for item in bundle.infolist()}
         for planned in preview.files:
             info = infos.get(planned.archive_path)

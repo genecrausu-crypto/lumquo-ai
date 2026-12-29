@@ -321,6 +321,35 @@ class ModArchivePreviewTests(unittest.TestCase):
             self.assertEqual(plan.total_bytes, len("<xml/>") + len("<configs/>"))
             self.assertFalse((game / "Mods").exists())
 
+    def test_rejects_archive_path_replaced_with_symlink_between_check_and_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            archive = self.make_archive(root / "mod.zip", {"Example/ModInfo.xml": "<xml/>"})
+            replacement = self.make_archive(root / "replacement.zip", {"Injected/ModInfo.xml": "<xml/>"})
+            original_open = os.open
+            swapped = False
+
+            def swap_before_open(path, flags, *args, **kwargs):
+                nonlocal swapped
+                if Path(path) == archive and not swapped:
+                    swapped = True
+                    displaced = archive.with_name("mod.original.zip")
+                    os.replace(archive, displaced)
+                    try:
+                        archive.symlink_to(replacement)
+                    except (OSError, NotImplementedError):
+                        self.skipTest("Symbolic links are unavailable in this environment")
+                return original_open(path, flags, *args, **kwargs)
+
+            with mock.patch("mod_manager.os.open", side_effect=swap_before_open):
+                with self.assertRaises(ModInventoryError):
+                    create_mod_archive_preview(archive, game)
+
+            self.assertTrue(swapped)
+            self.assertFalse((game / "Mods").exists())
+
     def test_strips_common_archive_wrapper_and_reports_ignored_readme(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
