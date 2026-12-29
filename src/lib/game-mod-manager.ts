@@ -23,6 +23,103 @@ export type ModDescriptor = {
   executionSide: ModExecutionSide;
 };
 
+
+export type InstalledModDependencySource = {
+  folder: string;
+  name: string | null;
+  displayName?: string | null;
+  metadataStatus: "read" | "unknown";
+  dependencies: readonly { name: string; version: string | null }[];
+};
+
+export type InstalledModDependencyFinding = {
+  name: string;
+  declaredVersion: string | null;
+  status: "found" | "not_found" | "ambiguous";
+  matchedFolder: string | null;
+};
+
+export type InstalledModDependencyReport = {
+  folder: string;
+  status: "resolved" | "warning" | "unknown";
+  message: string;
+  dependencies: readonly InstalledModDependencyFinding[];
+};
+
+/**
+ * Compare declared ModInfo dependency names with locally detected mod aliases.
+ * This is a conservative name-only diagnostic; it does not verify version rules
+ * or establish game, loading-order, security, or multiplayer compatibility.
+ */
+export function analyzeInstalledModDependencies(
+  mods: readonly InstalledModDependencySource[],
+): InstalledModDependencyReport[] {
+  const aliases = new Map<string, Set<string>>();
+  const normalize = (value: string | null | undefined) =>
+    typeof value === "string" ? value.trim().toLocaleLowerCase("en-US") : "";
+
+  for (const mod of mods) {
+    for (const alias of [mod.folder, mod.name, mod.displayName]) {
+      const key = normalize(alias);
+      if (!key) continue;
+      const folders = aliases.get(key) ?? new Set<string>();
+      folders.add(mod.folder);
+      aliases.set(key, folders);
+    }
+  }
+
+  return mods.map((mod) => {
+    if (mod.metadataStatus !== "read") {
+      return {
+        folder: mod.folder,
+        status: "unknown",
+        message: "ModInfo.xml metadata could not be read, so dependencies are unknown.",
+        dependencies: [],
+      };
+    }
+
+    const declared = Array.isArray(mod.dependencies)
+      ? mod.dependencies.filter((item) => item && typeof item.name === "string" && item.name.trim()).slice(0, 100)
+      : [];
+    if (declared.length === 0) {
+      return {
+        folder: mod.folder,
+        status: "unknown",
+        message: "No dependency declarations were found; this does not prove the mod has no requirements.",
+        dependencies: [],
+      };
+    }
+
+    const dependencies = declared.map((dependency) => {
+      const name = dependency.name.trim();
+      const matches = aliases.get(normalize(name)) ?? new Set<string>();
+      if (matches.size === 1) {
+        return {
+          name,
+          declaredVersion: dependency.version,
+          status: "found" as const,
+          matchedFolder: [...matches][0] ?? null,
+        };
+      }
+      return {
+        name,
+        declaredVersion: dependency.version,
+        status: matches.size === 0 ? "not_found" as const : "ambiguous" as const,
+        matchedFolder: null,
+      };
+    });
+    const unresolved = dependencies.some((dependency) => dependency.status !== "found");
+    return {
+      folder: mod.folder,
+      status: unresolved ? "warning" : "resolved",
+      message: unresolved
+        ? "One or more declared dependency names were not uniquely matched to a detected local mod."
+        : "All declared dependency names matched a detected local mod. Version requirements are not checked.",
+      dependencies,
+    };
+  });
+}
+
 export type ModArchiveEntry = {
   path: string;
   sizeBytes: number;

@@ -184,3 +184,8 @@ The Game Mod Manager connection panel links directly to the repository's Windows
 The companion's `--url` accepts only a bare HTTPS site origin (optional root slash and valid explicit port). Credentials, paths, query strings, fragments, whitespace/control characters and invalid ports are rejected before the local API or cloud pairing starts.
 
 The origin normalizer also follows browser serialization: DNS names are IDNA-encoded and lowercased, IPv6 literals remain bracketed, and the default HTTPS port 443 is omitted. Valid non-default ports remain explicit.
+
+
+## Local installed-mod dependency diagnostics
+
+The Integrations panel compares each readable `ModInfo.xml` dependency name against the local inventory's detected mod-folder names, internal names and display names using case-insensitive exact matching. It reports names that are not found locally or match more than one mod, while unread metadata and empty dependency declarations remain unknown rather than being treated as proof that no dependencies exist. A declared dependency version is displayed as source metadata only; the companion does not assume a comparison rule or claim that version constraints, game-version support, loading order, security or multiplayer compatibility have been verified.

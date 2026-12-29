@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  analyzeInstalledModDependencies,
   compareModManifests,
   createModInstallPlan,
   evaluateModCompatibility,
@@ -296,6 +297,76 @@ describe("mod install dry-run planning", () => {
   });
 });
 
+
+
+describe("installed mod dependency diagnostics", () => {
+  const mod = (
+    folder: string,
+    name: string,
+    displayName: string | null,
+    dependencies: { name: string; version: string | null }[],
+  ) => ({
+    folder,
+    name,
+    displayName,
+    metadataStatus: "read" as const,
+    dependencies,
+  });
+
+  it("resolves dependency names case-insensitively against folder and metadata aliases", () => {
+    const reports = analyzeInstalledModDependencies([
+      mod("Core", "SCore", "Server Core", []),
+      mod("Expansion", "ExpansionPack", "Expansion", [{ name: "score", version: "2.0" }]),
+    ]);
+    expect(reports[1]).toMatchObject({
+      folder: "Expansion",
+      status: "resolved",
+      dependencies: [{
+        name: "score",
+        declaredVersion: "2.0",
+        status: "found",
+        matchedFolder: "Core",
+      }],
+    });
+    expect(reports[1]?.message).toContain("Version requirements are not checked");
+  });
+
+  it("warns when a declared dependency is not detected locally", () => {
+    const [report] = analyzeInstalledModDependencies([
+      mod("Example", "Example", null, [{ name: "MissingCore", version: "1.4" }]),
+    ]);
+    expect(report).toMatchObject({
+      status: "warning",
+      dependencies: [{
+        name: "MissingCore",
+        declaredVersion: "1.4",
+        status: "not_found",
+        matchedFolder: null,
+      }],
+    });
+  });
+
+  it("marks ambiguous aliases and unavailable or absent metadata as unknown", () => {
+    const reports = analyzeInstalledModDependencies([
+      mod("CoreA", "SharedCore", null, []),
+      mod("CoreB", "sharedcore", null, []),
+      mod("Consumer", "Consumer", null, [{ name: "SharedCore", version: null }]),
+      {
+        folder: "Unread",
+        name: "Unread",
+        metadataStatus: "unknown" as const,
+        dependencies: [],
+      },
+      mod("NoDependencies", "NoDependencies", null, []),
+    ]);
+    expect(reports[2]).toMatchObject({
+      status: "warning",
+      dependencies: [{ status: "ambiguous", matchedFolder: null }],
+    });
+    expect(reports[3]).toMatchObject({ status: "unknown", dependencies: [] });
+    expect(reports[4]).toMatchObject({ status: "unknown", dependencies: [] });
+  });
+});
 
 describe("multiplayer mod manifest comparison", () => {
   it("reports required mods missing from the opposite manifest", () => {

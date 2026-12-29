@@ -19,7 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { LumquoLogo } from "@/components/lumquo-logo";
 import { cn } from "@/lib/utils";
-import { compareModManifests } from "@/lib/game-mod-manager";
+import { analyzeInstalledModDependencies, compareModManifests } from "@/lib/game-mod-manager";
 import { GAME_MOD_SOURCES } from "@/lib/game-mod-catalogue";
 
 export const Route = createFileRoute("/_authenticated/integrations")({
@@ -344,6 +344,23 @@ function GameModManagerPanel() {
   const [serverManifestJson, setServerManifestJson] = useState("");
   const [manifestComparison, setManifestComparison] = useState<ReturnType<typeof compareModManifests> | null>(null);
 
+  const dependencyReports = useMemo(
+    () => analyzeInstalledModDependencies(
+      (modInspection?.mods ?? []).map((mod) => ({
+        folder: mod.folder,
+        name: mod.name,
+        displayName: mod.display_name,
+        metadataStatus: mod.metadata_status,
+        dependencies: mod.dependencies,
+      })),
+    ),
+    [modInspection],
+  );
+  const dependencyReportsByFolder = useMemo(
+    () => new Map(dependencyReports.map((report) => [report.folder, report])),
+    [dependencyReports],
+  );
+
   useEffect(() => {
     setAppOrigin(window.location.origin);
   }, []);
@@ -644,19 +661,47 @@ function GameModManagerPanel() {
                 <p className="text-xs font-semibold">Installed mod details</p>
                 <span className="text-[10px] text-muted-foreground">{modInspection.mod_count} detected</span>
               </div>
-              {modInspection.mods.length ? modInspection.mods.map((mod) => (
-                <div key={mod.folder} className="space-y-1 rounded-md bg-muted/40 p-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 break-words text-xs font-semibold">{mod.display_name || mod.name}</p>
-                    <span className="shrink-0 rounded bg-background px-1.5 py-0.5 text-[9px] text-muted-foreground">{mod.version || "Version unknown"}</span>
+              {modInspection.mods.length ? modInspection.mods.map((mod) => {
+                const dependencyReport = dependencyReportsByFolder.get(mod.folder);
+                return (
+                  <div key={mod.folder} className="space-y-1 rounded-md bg-muted/40 p-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 break-words text-xs font-semibold">{mod.display_name || mod.name}</p>
+                      <span className="shrink-0 rounded bg-background px-1.5 py-0.5 text-[9px] text-muted-foreground">{mod.version || "Version unknown"}</span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">{mod.author ? "By " + mod.author + " · " : ""}{mod.folder}</p>
+                    {mod.description && <p className="line-clamp-3 whitespace-pre-wrap text-[10px] leading-4 text-muted-foreground">{mod.description}</p>}
+                    {dependencyReport && (
+                      <div className="space-y-1 rounded bg-background/70 p-2">
+                        <p className={cn(
+                          "text-[10px] font-medium",
+                          dependencyReport.status === "warning"
+                            ? "text-amber-600"
+                            : dependencyReport.status === "resolved"
+                              ? "text-emerald-600"
+                              : "text-muted-foreground",
+                        )}>
+                          {dependencyReport.message}
+                        </p>
+                        {dependencyReport.dependencies.map((dependency, index) => (
+                          <p key={dependency.name + ":" + index} className="text-[10px] leading-4 text-muted-foreground">
+                            {dependency.status === "found"
+                              ? "Detected " + dependency.name + " in " + dependency.matchedFolder
+                              : dependency.status === "ambiguous"
+                                ? "Multiple installed mods match " + dependency.name + "; verify manually."
+                                : "Not detected locally: " + dependency.name}
+                            {dependency.declaredVersion
+                              ? " · Declared version " + dependency.declaredVersion + " (not verified)"
+                              : ""}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    {mod.warnings.map((warning) => <p key={warning} className="text-[10px] leading-4 text-amber-600">{warning}</p>)}
                   </div>
-                  <p className="text-[10px] text-muted-foreground">{mod.author ? "By " + mod.author + " · " : ""}{mod.folder}</p>
-                  {mod.description && <p className="line-clamp-3 whitespace-pre-wrap text-[10px] leading-4 text-muted-foreground">{mod.description}</p>}
-                  {mod.dependencies.length > 0 && <p className="text-[10px] leading-4 text-muted-foreground">Dependencies: {mod.dependencies.map((dependency) => dependency.name + (dependency.version ? " " + dependency.version : "")).join(", ")}</p>}
-                  {mod.warnings.map((warning) => <p key={warning} className="text-[10px] leading-4 text-amber-600">{warning}</p>)}
-                </div>
-              )) : <p className="text-[10px] text-muted-foreground">No root-level ModInfo.xml files were found. Check that each mod is extracted into its own folder under Mods.</p>}
-              <p className="text-[9px] leading-4 text-muted-foreground">Details are read locally from ModInfo.xml only. They are not a security scan or confirmation of game-version or multiplayer compatibility.</p>
+                );
+              }) : <p className="text-[10px] text-muted-foreground">No root-level ModInfo.xml files were found. Check that each mod is extracted into its own folder under Mods.</p>}
+              <p className="text-[9px] leading-4 text-muted-foreground">Dependency names are matched case-insensitively against detected mod folders, internal names and display names. Declared version values are shown but not interpreted. This is not a security scan or confirmation of game-version or multiplayer compatibility.</p>
             </div>
           )}
 
