@@ -125,3 +125,8 @@ The \`serve\` CLI path now actually starts the loopback server and accepts an op
 
 
 Browser permission note: Chrome's Local Network Access restrictions require a secure top-level origin and a user permission before a public site can access loopback. The panel initiates the connection only when the user clicks Connect and displays an instruction to allow the request. The desktop bridge continues to enforce standard exact-origin CORS and its local random token.
+
+
+## Install rollback checksum hardening
+
+Install-failure rollback now verifies each original backup against the checksum recorded when the backup was created, verifies the temporary restore copy, and verifies the restored destination. If backup data is modified during a failed transaction, rollback refuses to overwrite the live file with the altered bytes and retains a recovery-required record and the backup folder for manual recovery. A regression test simulates backup tampering between the first successful file replacement and a later installation failure.

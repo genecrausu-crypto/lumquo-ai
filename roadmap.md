@@ -413,3 +413,5 @@ The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.m
 - [ ] Expand to other games one verified adapter at a time; no arbitrary shell or unrestricted filesystem access.
 
 Cost policy: core file management and diagnostics must work without paid AI providers. Paid catalogues/APIs remain disabled; no surprise charges or automatic paid fallback. The cloud app alone cannot access local Steam files; desktop companion implementation and real-device verification are required.
+
+- [x] Hardened failed-install rollback to re-verify original backup checksums before and after restoration; tampered backups now trigger a recovery-required record rather than overwriting the live game file. Added a regression test for backup tampering during a partial install failure.

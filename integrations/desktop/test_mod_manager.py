@@ -458,6 +458,43 @@ class ModArchiveInstallTests(unittest.TestCase):
             self.assertFalse((game / "Mods").exists())
             self.assertFalse(any(path.name.startswith(".lumquo-mod-stage-") for path in game.iterdir()))
 
+    def test_failed_install_does_not_restore_a_tampered_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            (game / "Mods" / "Example").mkdir(parents=True)
+            (game / "Mods" / "Example" / "ModInfo.xml").write_text("<original/>", encoding="utf-8")
+            archive = self.make_archive(root / "mod.zip", {
+                "Example/ModInfo.xml": "<new/>",
+                "Example/Config/items.xml": "<new-items/>",
+            })
+            state = root / "state"
+            original_replace = os.replace
+            staged_replacements = 0
+
+            def tamper_backup_then_fail_second_replace(source, destination):
+                nonlocal staged_replacements
+                if ".lumquo-mod-stage-" in str(source):
+                    staged_replacements += 1
+                    if staged_replacements == 2:
+                        backup = next(state.rglob("*.bak"))
+                        backup.write_text("<tampered/>", encoding="utf-8")
+                        raise OSError("simulated second-file failure")
+                return original_replace(source, destination)
+
+            with mock.patch("mod_manager.os.replace", side_effect=tamper_backup_then_fail_second_replace):
+                with self.assertRaisesRegex(ModInventoryError, "rollback was incomplete"):
+                    install_mod_archive(
+                        archive, game, overwrite_existing=True, approved=True, state_directory=state
+                    )
+            # The live file remains the newly installed version; corrupted backup data is never restored over it.
+            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<new/>")
+            recovery = list(state.rglob("recovery.json"))
+            self.assertEqual(len(recovery), 1)
+            recovery_payload = json.loads(recovery[0].read_text(encoding="utf-8"))
+            self.assertEqual(recovery_payload["status"], "rollback_required")
+            self.assertIn("ModInfo.xml", recovery_payload["rollback_failures"])
+
     def test_rejects_backup_directory_inside_game_root(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

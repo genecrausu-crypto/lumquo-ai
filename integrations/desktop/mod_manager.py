@@ -676,15 +676,22 @@ def _remove_empty_created_directories(directories: list[Path]) -> None:
             continue
 
 
-def _rollback_installed_files(applied: list[tuple[Path, Path | None]]) -> list[str]:
+def _rollback_installed_files(applied: list[tuple[Path, Path | None, str | None]]) -> list[str]:
+    """Restore only verified backups; never overwrite a live file with tampered recovery data."""
     failures: list[str] = []
-    for destination, backup in reversed(applied):
+    for destination, backup, expected_backup_sha256 in reversed(applied):
         try:
             if backup is not None:
+                if not expected_backup_sha256 or _sha256_file(backup) != expected_backup_sha256:
+                    raise OSError("Original-file backup checksum mismatch.")
                 temporary = destination.with_name("." + destination.name + ".lumquo-restore-" + uuid.uuid4().hex)
                 try:
                     shutil.copy2(backup, temporary)
+                    if _sha256_file(temporary) != expected_backup_sha256:
+                        raise OSError("Temporary recovery copy checksum mismatch.")
                     os.replace(temporary, destination)
+                    if _sha256_file(destination) != expected_backup_sha256:
+                        raise OSError("Restored original-file checksum mismatch.")
                 finally:
                     temporary.unlink(missing_ok=True)
             else:
@@ -754,7 +761,7 @@ def install_mod_archive(
     install_folder = state_game_folder / "installs" / install_id
     backup_folder = install_folder / "backups"
     stage_root: Path | None = None
-    applied: list[tuple[Path, Path | None]] = []
+    applied: list[tuple[Path, Path | None, str | None]] = []
     created_directories: list[Path] = []
     manifest_files: list[dict[str, Any]] = []
     try:
@@ -812,7 +819,7 @@ def install_mod_archive(
                 raise ModInventoryError("A file selected for replacement is no longer present.")
 
             os.replace(staged_file, destination)
-            applied.append((destination, backup_file))
+            applied.append((destination, backup_file, original_checksum))
             installed_checksum = _sha256_file(destination)
             if installed_checksum != staged_hashes[planned.path]:
                 raise ModInventoryError("An installed file did not match its staged checksum.")
