@@ -302,11 +302,21 @@ type LocalManagedModInstall = {
   backup_count: number;
   mod_folders: string[];
 };
+type LocalModRecoveryRecord = {
+  install_id: string;
+  recovery_type: "install" | "uninstall";
+  status: "rollback_required" | "uninstall_rollback_required" | "record_unreadable";
+  failed_file_count: number | null;
+  failed_files: string[];
+  failed_files_truncated: boolean;
+};
 type LocalModApiResponse = {
   error?: unknown;
   inventory?: unknown;
   inspection?: unknown;
   installs?: unknown;
+  recovery_records?: unknown;
+  recovery_records_truncated?: unknown;
   games?: unknown;
   preview?: unknown;
   installation?: unknown;
@@ -334,6 +344,8 @@ function GameModManagerPanel() {
   const [inventory, setInventory] = useState<LocalModInventory | null>(null);
   const [modInspection, setModInspection] = useState<LocalModInspection | null>(null);
   const [managedInstalls, setManagedInstalls] = useState<LocalManagedModInstall[]>([]);
+  const [recoveryRecords, setRecoveryRecords] = useState<LocalModRecoveryRecord[]>([]);
+  const [recoveryRecordsTruncated, setRecoveryRecordsTruncated] = useState(false);
   const [modArchive, setModArchive] = useState<File | null>(null);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [preview, setPreview] = useState<LocalModPreview | null>(null);
@@ -430,6 +442,9 @@ function GameModManagerPanel() {
     const inventoryData = inventoryResult.inventory as LocalModInventory | undefined;
     const installData = installsResult.installs as LocalManagedModInstall[] | undefined;
     const inspectionData = inspectionResult.inspection as LocalModInspection | undefined;
+    const recoveryData = installsResult.recovery_records as LocalModRecoveryRecord[] | undefined;
+    setRecoveryRecords(Array.isArray(recoveryData) ? recoveryData : []);
+    setRecoveryRecordsTruncated(installsResult.recovery_records_truncated === true);
     setInventory(inventoryData ?? { file_count: 0, total_bytes: 0, files: [] });
     setManagedInstalls(Array.isArray(installData) ? installData : []);
     setModInspection(inspectionData ?? { mod_count: 0, mods: [] });
@@ -452,6 +467,8 @@ function GameModManagerPanel() {
       } else {
         setInventory(null);
         setManagedInstalls([]);
+        setRecoveryRecords([]);
+        setRecoveryRecordsTruncated(false);
         setNotice("Companion connected, but no Steam installation of 7 Days to Die was found.");
       }
     } catch (requestError) {
@@ -465,6 +482,8 @@ function GameModManagerPanel() {
     setSelectedInstallation(installationId);
     setPreview(null);
     setInventory(null);
+    setRecoveryRecords([]);
+    setRecoveryRecordsTruncated(false);
     setError("");
     if (!installationId) return;
     setBusy("refresh");
@@ -868,6 +887,33 @@ function GameModManagerPanel() {
                 </div>
               )}
             </div>
+
+            {recoveryRecords.length > 0 && (
+              <div role="alert" className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
+                <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">A previous mod operation needs manual recovery</p>
+                <p className="text-[11px] leading-5 text-muted-foreground">
+                  Automatic rollback did not finish. Lumquo has recorded the affected file names, but it does not provide automatic recovery yet. Keep the companion's local install-state and backups folders intact. Do not retry installation or uninstall these records until the files have been reviewed.
+                </p>
+                {recoveryRecords.map((record) => (
+                  <div key={record.install_id + ":" + record.recovery_type} className="rounded-md border border-amber-500/20 p-2">
+                    <p className="text-[11px] font-medium">
+                      {record.recovery_type === "install" ? "Install rollback incomplete" : "Uninstall rollback incomplete"}
+                    </p>
+                    <code className="block break-all text-[9px] text-muted-foreground">{record.install_id}</code>
+                    {record.status === "record_unreadable" ? (
+                      <p className="text-[10px] text-muted-foreground">The local recovery record is unreadable or unsafe. Preserve it and the backup folder for manual review.</p>
+                    ) : (
+                      <>
+                        <p className="text-[10px] text-muted-foreground">{record.failed_file_count ?? "Unknown"} affected file(s)</p>
+                        {record.failed_files.length > 0 && <p className="break-all text-[10px] text-muted-foreground">Files: {record.failed_files.join(", ")}</p>}
+                        {record.failed_files_truncated && <p className="text-[10px] text-muted-foreground">Only the first 10 safe file names are shown.</p>}
+                      </>
+                    )}
+                  </div>
+                ))}
+                {recoveryRecordsTruncated && <p className="text-[10px] text-muted-foreground">More recovery records exist; only the first 50 are shown.</p>}
+              </div>
+            )}
 
             {managedInstalls.length > 0 ? managedInstalls.map((install) => (
               <div key={install.install_id} className="space-y-2 rounded-lg border border-border p-2">

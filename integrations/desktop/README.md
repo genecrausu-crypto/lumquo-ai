@@ -117,3 +117,5 @@ Ctrl+C stops syncing. Polling defaults to 15 seconds and cannot be configured be
 The companion transfers validated Blender scene-plan JSON and reviewed Roblox Luau source artifacts. It does not execute arbitrary code, control either application autonomously, or publish projects. Roblox scripts are limited to 64 KB and a small class/destination allowlist; imports remain disabled for Script and LocalScript instances. No .blend, FBX, GLB, custom mesh, UV, rig, animation, playtest, Output-log repair or publishing workflow is implemented.
 
 Only use it with projects and game files you own or are authorized to edit. It does not publish projects or invoke paid services.
+
+If a Game Mod Manager install or uninstall reports that rollback was incomplete, reconnect or refresh the panel. It will show a **Recovery required** warning when a valid local recovery record is present. Preserve the local install-state and backups folders; the companion currently reports recovery metadata only and does not automate recovery. Do not retry that install/uninstall until the changed files and backups have been reviewed manually.

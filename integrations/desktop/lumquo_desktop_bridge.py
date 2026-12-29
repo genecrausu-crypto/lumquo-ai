@@ -432,9 +432,13 @@ def make_local_handler(base_url: str, credential: str | None, local_token: str):
                         })
                     else:
                         installs = mod_manager.list_managed_mod_installs(game.path)
+                        recovery_rows = mod_manager.list_mod_install_recovery_records(game.path)
+                        recovery_records_truncated = len(recovery_rows) > mod_manager.MAX_RECOVERY_RECORDS
                         self._json(200, {
                             "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name},
                             "installs": installs,
+                            "recovery_records": recovery_rows[:mod_manager.MAX_RECOVERY_RECORDS],
+                            "recovery_records_truncated": recovery_records_truncated,
                         })
                     return
 
