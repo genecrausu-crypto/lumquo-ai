@@ -1536,7 +1536,7 @@ def list_mod_install_recovery_records(
 
     entries.sort(key=lambda item: item.name)
     records: list[dict[str, Any]] = []
-    for entry in entries[:200]:
+    for entry in entries:
         if not re.fullmatch(r"[a-f0-9]{32}", entry.name):
             continue
         try:

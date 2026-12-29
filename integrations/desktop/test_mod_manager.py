@@ -1233,6 +1233,34 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             for item in records:
                 self.assertEqual(item["failed_files"], [])
 
+    def test_finds_recovery_record_after_more_than_two_hundred_install_folders(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            game = steam / "steamapps" / "common" / "7 Days To Die"
+            (game / "Mods").mkdir()
+            state = root / "state"
+            game_key = hashlib.sha256(str(game.resolve()).casefold().encode("utf-8")).hexdigest()[:20]
+            installs = state / game_key / "installs"
+            installs.mkdir(parents=True)
+            for index in range(200):
+                (installs / f"{index:032x}").mkdir()
+            last_id = "f" * 32
+            last_folder = installs / last_id
+            last_folder.mkdir()
+            (last_folder / "recovery.json").write_text(json.dumps({
+                "schema_version": 1,
+                "status": "rollback_required",
+                "install_id": last_id,
+                "game_id": "7-days-to-die",
+                "rollback_failures": ["late-rollback.xml"],
+            }), encoding="utf-8")
+
+            records = list_mod_install_recovery_records(game, state)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["install_id"], last_id)
+            self.assertEqual(records[0]["failed_files"], ["late-rollback.xml"])
+
     def test_lists_only_active_valid_lumquo_install_manifests(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
