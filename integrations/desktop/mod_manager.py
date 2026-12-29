@@ -83,6 +83,37 @@ def _is_reparse_point(info: os.stat_result) -> bool:
     return bool(attributes & _REPARSE_POINT)
 
 
+def _resolve_path_rejecting_reparse_components(path: Path) -> Path:
+    """Resolve a path while rejecting actual symlink/reparse components, not 8.3 aliases."""
+    absolute = Path(os.path.abspath(os.fspath(path.expanduser())))
+    if not absolute.anchor:
+        raise OSError("Path is not absolute.")
+
+    def check_components(candidate: Path) -> None:
+        current = Path(candidate.anchor)
+        root_info = current.lstat()
+        if stat.S_ISLNK(root_info.st_mode) or _is_reparse_point(root_info):
+            raise OSError("Path contains a symbolic-link or reparse-point component.")
+        for component in candidate.parts[1:]:
+            current = current / component
+            info = current.lstat()
+            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
+                raise OSError("Path contains a symbolic-link or reparse-point component.")
+
+    check_components(absolute)
+    resolved = absolute.resolve(strict=True)
+    # Re-check after resolution to narrow the path-swap window. Windows 8.3 short
+    # names may resolve to long names; those are accepted when both identify the
+    # same filesystem object.
+    check_components(absolute)
+    check_components(resolved)
+    if not os.path.samestat(absolute.stat(), resolved.stat()):
+        raise OSError("Path resolution changed the selected filesystem object.")
+    return resolved
+
+
+
+
 
 STEAM_APP_ID_7DTD = "251570"
 
@@ -172,7 +203,8 @@ def _steam_library_paths(steam_root: Path) -> list[Path]:
     libraries = [steam_root]
     vdf = steam_root / "steamapps" / "libraryfolders.vdf"
     try:
-        source = _read_bounded_regular_text(vdf, max_bytes=1024 * 1024)
+        safe_vdf = _resolve_path_rejecting_reparse_components(vdf)
+        source = _read_bounded_regular_text(safe_vdf, max_bytes=1024 * 1024)
     except (OSError, UnicodeError):
         return libraries
     for raw_path in re.findall(r'"path"\s+"((?:[^"\\]|\\.)*)"', source, flags=re.IGNORECASE):
@@ -195,15 +227,15 @@ def discover_7dtd_installations(
     libraries: dict[str, Path] = {}
     for steam_root in roots[:20]:
         try:
-            info = steam_root.lstat()
-            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            resolved_root = _resolve_path_rejecting_reparse_components(steam_root)
+            info = resolved_root.stat()
+            if not stat.S_ISDIR(info.st_mode):
                 continue
-            resolved_root = steam_root.resolve(strict=True)
         except OSError:
             continue
         for library in _steam_library_paths(resolved_root):
             try:
-                library_resolved = library.resolve(strict=True)
+                library_resolved = _resolve_path_rejecting_reparse_components(library)
                 library_info = library_resolved.stat()
             except OSError:
                 continue
@@ -215,7 +247,8 @@ def discover_7dtd_installations(
     for library in libraries.values():
         manifest = library / "steamapps" / f"appmanifest_{STEAM_APP_ID_7DTD}.acf"
         try:
-            contents = _read_bounded_regular_text(manifest, max_bytes=256 * 1024)
+            safe_manifest = _resolve_path_rejecting_reparse_components(manifest)
+            contents = _read_bounded_regular_text(safe_manifest, max_bytes=256 * 1024)
         except (OSError, UnicodeError):
             continue
         app_id = re.search(r'"appid"\s+"([0-9]+)"', contents, flags=re.IGNORECASE)
@@ -233,15 +266,10 @@ def discover_7dtd_installations(
         common = library / "steamapps" / "common"
         selected = common / folder_name
         try:
-            common_resolved = common.resolve(strict=True)
-            selected_resolved = selected.resolve(strict=True)
+            common_resolved = _resolve_path_rejecting_reparse_components(common)
+            selected_resolved = _resolve_path_rejecting_reparse_components(selected)
             info = selected_resolved.stat()
-            if (
-                common_resolved not in selected_resolved.parents
-                or selected.is_symlink()
-                or not stat.S_ISDIR(info.st_mode)
-                or _is_reparse_point(info)
-            ):
+            if common_resolved not in selected_resolved.parents or not stat.S_ISDIR(info.st_mode):
                 continue
         except OSError:
             continue
@@ -267,14 +295,12 @@ def discover_7dtd_installations(
 def _selected_game_root(value: str) -> Path:
     selected = Path(value).expanduser()
     try:
-        if selected.is_symlink():
-            raise ModInventoryError("Selected game folder cannot be a symbolic link.")
-        resolved = selected.resolve(strict=True)
-        if selected.absolute() != resolved:
-            raise ModInventoryError("Selected game folder cannot traverse a symbolic-link path.")
+        resolved = _resolve_path_rejecting_reparse_components(selected)
         info = resolved.stat()
     except OSError as exc:
-        raise ModInventoryError("Selected game folder is not accessible.") from exc
+        raise ModInventoryError(
+            "Selected game folder is not accessible or traverses a symbolic-link/reparse-point path."
+        ) from exc
     if not stat.S_ISDIR(info.st_mode) or _is_reparse_point(info):
         raise ModInventoryError("Selected game folder must be a normal directory.")
     return resolved
@@ -612,11 +638,7 @@ def _open_checked_regular_file(
 def _archive_regular_file(archive_path: str | os.PathLike[str]) -> Path:
     selected = Path(archive_path).expanduser()
     try:
-        if selected.is_symlink():
-            raise ModInventoryError("Selected archive cannot be a symbolic link.")
-        resolved = selected.resolve(strict=True)
-        if selected.absolute() != resolved:
-            raise ModInventoryError("Selected archive path cannot traverse a symbolic-link path.")
+        resolved = _resolve_path_rejecting_reparse_components(selected)
         if resolved.suffix.casefold() != ".zip":
             raise ModInventoryError("The first installer preview supports ZIP archives only.")
         with _open_checked_regular_file(resolved, max_bytes=MAX_ARCHIVE_BYTES) as (_, info):

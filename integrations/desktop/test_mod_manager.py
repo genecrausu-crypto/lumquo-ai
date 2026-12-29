@@ -347,7 +347,7 @@ class ModArchivePreviewTests(unittest.TestCase):
 
             def swap_before_open(path, flags, *args, **kwargs):
                 nonlocal swapped
-                if Path(path) == archive and not swapped:
+                if Path(path).resolve() == archive.resolve() and not swapped:
                     swapped = True
                     displaced = archive.with_name("mod.original.zip")
                     os.replace(archive, displaced)
@@ -969,7 +969,7 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             self.assertEqual(found[0].id, "7-days-to-die")
             self.assertRegex(found[0].installation_id, r"^7dtd-[a-f0-9]{16}$")
             self.assertEqual(found[0].name, "7 Days to Die")
-            self.assertEqual(Path(found[0].path), steam / "steamapps" / "common" / "7 Days To Die")
+            self.assertEqual(Path(found[0].path), (steam / "steamapps" / "common" / "7 Days To Die").resolve())
             self.assertFalse(found[0].mods_directory_exists)
 
     def test_reads_secondary_steam_library_from_libraryfolders_vdf(self):
@@ -989,7 +989,7 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             )
             found = discover_7dtd_installations([steam])
             self.assertEqual(len(found), 2)
-            self.assertIn(str(secondary / "steamapps" / "common" / "7 Days To Die"), [item.path for item in found])
+            self.assertIn(str((secondary / "steamapps" / "common" / "7 Days To Die").resolve()), [item.path for item in found])
 
     def test_ignores_libraryfolders_path_replaced_with_symlink_between_check_and_open(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -1023,7 +1023,7 @@ class SteamGameDiscoveryTests(unittest.TestCase):
 
             def swap_before_open(path, flags, *args, **kwargs):
                 nonlocal swapped
-                if Path(path) == vdf and not swapped:
+                if Path(path).resolve() == vdf.resolve() and not swapped:
                     swapped = True
                     displaced = vdf.with_name("libraryfolders.original.vdf")
                     os.replace(vdf, displaced)
@@ -1059,7 +1059,7 @@ class SteamGameDiscoveryTests(unittest.TestCase):
 
             def swap_before_open(path, flags, *args, **kwargs):
                 nonlocal swapped
-                if Path(path) == manifest and not swapped:
+                if Path(path).resolve() == manifest.resolve() and not swapped:
                     swapped = True
                     displaced = manifest.with_name("appmanifest.original.acf")
                     os.replace(manifest, displaced)
