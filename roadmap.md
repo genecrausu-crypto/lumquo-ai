@@ -444,3 +444,4 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Re-check every parent component before and after sensitive file opens and bind the opened descriptor to the post-open path identity; add a regression test that swaps the ZIP's parent folder for a symlink during open.
 - [x] Link the Windows companion setup, clone and troubleshooting guide directly from the Game Mod Manager connection panel.
 - [x] Require the desktop companion URL to be a bare HTTPS site origin, rejecting credentials, paths, query strings, fragments, whitespace/control characters and invalid ports. Normalize hostnames through IDNA, lowercase them, and omit the default HTTPS port so configured origins match browser serialization.
+- [x] Add ZIP upload-boundary regression tests for strict content type/transfer encoding, missing or malformed lengths, the 1 GiB ceiling, exact-length streaming and cleanup after truncated uploads.

@@ -1,9 +1,9 @@
-import http.client, json, tempfile, threading, unittest
+import http.client, io, json, tempfile, threading, unittest
 from pathlib import Path
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 import mod_manager
-from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum, validate_roblox_script, validate_roblox_playtest_log, main
+from lumquo_desktop_bridge import normalize_base_url, validate_scene_plan, make_local_handler, verify_plan_checksum, validate_roblox_script, validate_roblox_playtest_log, _receive_mod_zip, main
 
 PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
     {"name": "Platform", "primitive": "CUBE", "location": [0, 0, 0],
@@ -590,6 +590,67 @@ class DesktopBridgeServeCommandTests(unittest.TestCase):
         self.assertEqual(result, 0)
         serve.assert_called_once_with("https://lumquo.example", "device-credential", 8765)
 
+
+
+class ModArchiveUploadBoundaryTests(unittest.TestCase):
+    def make_handler(self, body=b"", content_length=None, content_type="application/zip", transfer_encoding=None):
+        headers = {}
+        if content_length is not None:
+            headers["Content-Length"] = content_length
+        if content_type is not None:
+            headers["Content-Type"] = content_type
+        if transfer_encoding is not None:
+            headers["Transfer-Encoding"] = transfer_encoding
+        return type("FakeHandler", (), {"headers": headers, "rfile": io.BytesIO(body)})()
+
+    def test_receives_exact_bounded_zip_body(self):
+        payload = b"PK\\x03\\x04test archive bytes"
+        handler = self.make_handler(
+            body=payload,
+            content_length=str(len(payload)),
+            content_type="application/zip; charset=binary",
+        )
+        archive = _receive_mod_zip(handler)
+        try:
+            self.assertTrue(archive.is_file())
+            self.assertEqual(archive.read_bytes(), payload)
+        finally:
+            archive.unlink(missing_ok=True)
+
+    def test_rejects_chunked_and_non_zip_uploads_before_creating_temp_files(self):
+        cases = (
+            self.make_handler(body=b"PK", content_length="2", transfer_encoding="chunked"),
+            self.make_handler(body=b"PK", content_length="2", content_type="application/octet-stream"),
+        )
+        for handler in cases:
+            with self.subTest(headers=handler.headers), patch("lumquo_desktop_bridge.tempfile.mkstemp") as create_temp:
+                with self.assertRaises(ValueError):
+                    _receive_mod_zip(handler)
+                create_temp.assert_not_called()
+
+    def test_rejects_missing_malformed_empty_and_oversized_content_lengths(self):
+        invalid_lengths = (None, "", "0", "-1", "+2", "1.5", " 2", "1" * 11,
+                           str(mod_manager.MAX_ARCHIVE_BYTES + 1))
+        for length in invalid_lengths:
+            handler = self.make_handler(body=b"PK", content_length=length)
+            with self.subTest(content_length=length), patch("lumquo_desktop_bridge.tempfile.mkstemp") as create_temp:
+                with self.assertRaises(ValueError):
+                    _receive_mod_zip(handler)
+                create_temp.assert_not_called()
+
+    def test_truncated_upload_removes_partial_temporary_archive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            real_mkstemp = tempfile.mkstemp
+
+            def create_temp(**kwargs):
+                return real_mkstemp(dir=temporary, **kwargs)
+
+            handler = self.make_handler(body=b"PK", content_length="4")
+            with patch("lumquo_desktop_bridge.tempfile.mkstemp", side_effect=create_temp):
+                with self.assertRaisesRegex(ValueError, "ended before Content-Length"):
+                    _receive_mod_zip(handler)
+
+            self.assertEqual(list(Path(temporary).iterdir()), [])
 
 if __name__ == "__main__":
     unittest.main()
