@@ -13,7 +13,9 @@ PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
 class CompanionContractTests(unittest.TestCase):
     def test_https_site_origin_is_required(self):
         self.assertEqual(normalize_base_url("https://example.com/"), "https://example.com")
+        self.assertEqual(normalize_base_url("https://EXAMPLE.COM:443/"), "https://example.com")
         self.assertEqual(normalize_base_url("https://example.com:8443"), "https://example.com:8443")
+        self.assertEqual(normalize_base_url("https://[::1]:8443"), "https://[::1]:8443")
         for unsafe in (
             "http://example.com",
             "https://example.com/app",
@@ -21,7 +23,9 @@ class CompanionContractTests(unittest.TestCase):
             "https://example.com#fragment",
             "https://user@example.com",
             "https://example.com:99999",
-            "https://example.com\\r\\nX-Test: injected",
+            "https://example.com:",
+            "https://example.com:0",
+            "https://example.com" + chr(13) + chr(10) + "X-Test: injected",
             " https://example.com",
         ):
             with self.subTest(url=unsafe), self.assertRaises(ValueError):

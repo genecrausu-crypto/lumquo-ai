@@ -40,7 +40,22 @@ def normalize_base_url(value: str) -> str:
         or "#" in value
     ):
         raise ValueError("Lumquo URL must be an HTTPS site origin without credentials, path, query or fragment.")
-    return "https://" + parsed.netloc
+    hostname = parsed.hostname
+    if not hostname or "%" in hostname or parsed.netloc.endswith(":"):
+        raise ValueError("Lumquo URL contains an invalid hostname or empty port.")
+    if ":" in hostname:
+        normalized_host = "[" + hostname.lower() + "]"
+    else:
+        try:
+            normalized_host = hostname.encode("idna").decode("ascii").lower()
+        except UnicodeError as exc:
+            raise ValueError("Lumquo URL contains an invalid hostname.") from exc
+    port = parsed.port
+    if port == 0:
+        raise ValueError("Lumquo URL port must be between 1 and 65535.")
+    if port is not None and port != 443:
+        normalized_host += ":" + str(port)
+    return "https://" + normalized_host
 
 def validate_scene_plan(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict) or set(data) - {"schema_version", "name", "objects"}:

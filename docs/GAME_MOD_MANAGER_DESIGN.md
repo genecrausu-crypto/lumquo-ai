@@ -182,3 +182,5 @@ Sensitive local reads now verify the complete path chain immediately before open
 The Game Mod Manager connection panel links directly to the repository's Windows companion README for cloning, setup commands and troubleshooting, so the local companion instructions are discoverable from inside the product.
 
 The companion's `--url` accepts only a bare HTTPS site origin (optional root slash and valid explicit port). Credentials, paths, query strings, fragments, whitespace/control characters and invalid ports are rejected before the local API or cloud pairing starts.
+
+The origin normalizer also follows browser serialization: DNS names are IDNA-encoded and lowercased, IPv6 literals remain bracketed, and the default HTTPS port 443 is omitted. Valid non-default ports remain explicit.
