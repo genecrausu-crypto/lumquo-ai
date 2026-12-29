@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from mod_manager import ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
+from mod_manager import MAX_RECOVERY_RECORD_BYTES, ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
 
 
 class ModMetadataInspectionTests(unittest.TestCase):
@@ -1188,7 +1188,7 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             self.assertEqual(install_record["failed_file_count"], 12)
             self.assertEqual(
                 install_record["failed_files"],
-                ["config.xml", "settings.xml", "another.xml", "third.xml", "fourth.xml",
+                ["config.xml", "secret.txt", "settings.xml", "another.xml", "third.xml", "fourth.xml",
                  "fifth.xml", "sixth.xml", "seventh.xml", "eighth.xml"],
             )
             self.assertFalse(install_record["failed_files_truncated"])
@@ -1213,7 +1213,7 @@ class SteamGameDiscoveryTests(unittest.TestCase):
                 (installs / install_id).mkdir(parents=True)
 
             (installs / malformed_id / "recovery.json").write_text("{not-json", encoding="utf-8")
-            (installs / oversized_id / "recovery.json").write_bytes(b"x" * (mod_manager.MAX_RECOVERY_RECORD_BYTES + 1))
+            (installs / oversized_id / "recovery.json").write_bytes(b"x" * (MAX_RECOVERY_RECORD_BYTES + 1))
             outside = root / "outside-recovery.json"
             outside.write_text(json.dumps({
                 "schema_version": 1,
