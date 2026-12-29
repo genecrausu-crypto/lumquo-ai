@@ -418,7 +418,12 @@ class ModArchivePreviewTests(unittest.TestCase):
 
             def swap_before_source_open(path, flags, *args, **kwargs):
                 nonlocal swapped
-                if Path(path) == source and not swapped:
+                candidate = Path(path)
+                try:
+                    same_parent = os.path.samefile(candidate.parent, source.parent)
+                except OSError:
+                    same_parent = False
+                if candidate.name.casefold() == source.name.casefold() and same_parent and not swapped:
                     swapped = True
                     displaced = root / "selected.original.zip"
                     os.replace(source, displaced)
