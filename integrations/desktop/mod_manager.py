@@ -793,6 +793,25 @@ def _ensure_safe_directory_chain(path: Path) -> Path:
     return absolute
 
 
+def _remove_install_state_folder_safely(install_folder: Path) -> None:
+    """Remove only a real install directory beneath a fully checked state path."""
+    try:
+        absolute_parent = install_folder.parent.absolute()
+        parts = absolute_parent.parts
+        current = Path(parts[0])
+        for part in parts[1:]:
+            current = current / part
+            info = current.lstat()
+            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+                return
+        info = install_folder.lstat()
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            return
+        shutil.rmtree(install_folder)
+    except OSError:
+        return
+
+
 def _create_install_state_folders(state_game_folder: Path, install_id: str) -> tuple[Path, Path]:
     safe_state_folder = _ensure_safe_directory_chain(state_game_folder)
     installs_root = safe_state_folder / "installs"
@@ -812,8 +831,10 @@ def _create_install_state_folders(state_game_folder: Path, install_id: str) -> t
 
     install_folder = installs_root / install_id
     backup_folder = install_folder / "backups"
+    created_install_folder = False
     try:
         install_folder.mkdir()
+        created_install_folder = True
         info = install_folder.lstat()
         if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
             raise ModInventoryError("The new install record folder is unsafe.")
@@ -822,8 +843,12 @@ def _create_install_state_folders(state_game_folder: Path, install_id: str) -> t
         if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
             raise ModInventoryError("The new backup folder is unsafe.")
     except ModInventoryError:
+        if created_install_folder:
+            _remove_install_state_folder_safely(install_folder)
         raise
     except OSError as exc:
+        if created_install_folder:
+            _remove_install_state_folder_safely(install_folder)
         raise ModInventoryError("The new install record folders could not be created safely.") from exc
     return install_folder, backup_folder
 
@@ -972,8 +997,10 @@ def install_mod_archive(
     applied: list[tuple[Path, Path | None, str | None]] = []
     created_directories: list[Path] = []
     manifest_files: list[dict[str, Any]] = []
+    install_state_created = False
     try:
         install_folder, backup_folder = _create_install_state_folders(state_game_folder, install_id)
+        install_state_created = True
         stage_root = Path(tempfile.mkdtemp(prefix=".lumquo-mod-stage-", dir=root))
         staged_hashes = _stage_archive_files(archive, preview, stage_root)
 
@@ -1076,7 +1103,8 @@ def install_mod_archive(
             except Exception:
                 pass
             raise ModInventoryError("Installation failed and automatic rollback was incomplete. Keep the saved backups for recovery.") from exc
-        shutil.rmtree(install_folder, ignore_errors=True)
+        if install_state_created:
+            _remove_install_state_folder_safely(install_folder)
         if isinstance(exc, ModInventoryError):
             raise
         raise ModInventoryError("Installation failed; all completed file changes were rolled back.") from exc

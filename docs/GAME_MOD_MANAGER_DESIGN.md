@@ -161,3 +161,6 @@ The read-only ModInfo.xml inspector also compares the file identity recorded by 
 ## Installer state-folder path validation
 
 Before creating an install record or backup, the desktop companion creates and inspects each component of the state-directory path and refuses symbolic links, reparse points, or non-directory components. The per-game records folder, install folder, and backup folder are checked before any game files are changed. This prevents a pre-existing link in local application state from redirecting new backups outside the intended state directory; filesystem races by another local process are still treated as a platform-hardening concern rather than claimed impossible.
+
+
+Cleanup after a failed install is also restricted: Lumquo removes only the install folder it successfully created, after revalidating the existing state-directory chain and the install folder itself. A failure during initial state-folder creation cleans up only a verified real directory, never a path reached through a link.

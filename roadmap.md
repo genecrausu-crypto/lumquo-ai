@@ -431,3 +431,5 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Apply opened-file identity verification to read-only ModInfo.xml inspection as well as install manifests; add a regression test for a metadata path replaced between lstat and open.
 
 - [x] Validate each installer state-directory component before creating install records or backups; reject symlink/reparse-point parents and test that a pre-existing state-folder symlink cannot redirect writes.
+
+- [x] Make failed-install cleanup conditional on Lumquo having created the install state folder, and revalidate the state path before removing it so a failed symlink check cannot trigger cleanup through a linked parent.
