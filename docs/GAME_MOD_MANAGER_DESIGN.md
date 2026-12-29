@@ -156,3 +156,8 @@ Before uninstall trusts a managed-install manifest, the desktop companion checks
 
 
 The read-only ModInfo.xml inspector also compares the file identity recorded by its initial no-follow metadata check with the opened descriptor. If a local file is replaced between those operations, metadata is reported as unknown rather than reading the replacement as trusted metadata.
+
+
+## Installer state-folder path validation
+
+Before creating an install record or backup, the desktop companion creates and inspects each component of the state-directory path and refuses symbolic links, reparse points, or non-directory components. The per-game records folder, install folder, and backup folder are checked before any game files are changed. This prevents a pre-existing link in local application state from redirecting new backups outside the intended state directory; filesystem races by another local process are still treated as a platform-hardening concern rather than claimed impossible.

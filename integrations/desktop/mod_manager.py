@@ -769,6 +769,65 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _ensure_safe_directory_chain(path: Path) -> Path:
+    """Create a directory path one component at a time, refusing links/reparse points."""
+    absolute = path.absolute()
+    parts = absolute.parts
+    if not parts:
+        raise ModInventoryError("The installer state folder path is invalid.")
+    current = Path(parts[0])
+    for part in parts[1:]:
+        current = current / part
+        try:
+            current.mkdir()
+        except FileExistsError:
+            pass
+        except OSError as exc:
+            raise ModInventoryError("The installer state folder could not be created safely.") from exc
+        try:
+            info = current.lstat()
+        except OSError as exc:
+            raise ModInventoryError("The installer state folder could not be inspected safely.") from exc
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise ModInventoryError("The installer state folder contains a link or non-directory component.")
+    return absolute
+
+
+def _create_install_state_folders(state_game_folder: Path, install_id: str) -> tuple[Path, Path]:
+    safe_state_folder = _ensure_safe_directory_chain(state_game_folder)
+    installs_root = safe_state_folder / "installs"
+    try:
+        installs_root.mkdir()
+    except FileExistsError:
+        pass
+    except OSError as exc:
+        raise ModInventoryError("The installer records folder could not be created safely.") from exc
+    for folder in (installs_root,):
+        try:
+            info = folder.lstat()
+        except OSError as exc:
+            raise ModInventoryError("The installer records folder could not be inspected safely.") from exc
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise ModInventoryError("The installer records folder contains a link or non-directory component.")
+
+    install_folder = installs_root / install_id
+    backup_folder = install_folder / "backups"
+    try:
+        install_folder.mkdir()
+        info = install_folder.lstat()
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise ModInventoryError("The new install record folder is unsafe.")
+        backup_folder.mkdir()
+        info = backup_folder.lstat()
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise ModInventoryError("The new backup folder is unsafe.")
+    except ModInventoryError:
+        raise
+    except OSError as exc:
+        raise ModInventoryError("The new install record folders could not be created safely.") from exc
+    return install_folder, backup_folder
+
+
 def _write_json_atomically(path: Path, payload: dict[str, Any]) -> None:
     temporary = path.with_name(path.name + ".tmp-" + uuid.uuid4().hex)
     try:
@@ -914,7 +973,7 @@ def install_mod_archive(
     created_directories: list[Path] = []
     manifest_files: list[dict[str, Any]] = []
     try:
-        backup_folder.mkdir(parents=True, exist_ok=False)
+        install_folder, backup_folder = _create_install_state_folders(state_game_folder, install_id)
         stage_root = Path(tempfile.mkdtemp(prefix=".lumquo-mod-stage-", dir=root))
         staged_hashes = _stage_archive_files(archive, preview, stage_root)
 

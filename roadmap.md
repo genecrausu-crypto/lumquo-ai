@@ -429,3 +429,5 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Harden managed-install manifest loading against path replacement between metadata validation and open: compare file identity with the opened descriptor and cap reads at 1 MiB plus one byte; add an uninstall regression test that swaps the manifest path before open.
 
 - [x] Apply opened-file identity verification to read-only ModInfo.xml inspection as well as install manifests; add a regression test for a metadata path replaced between lstat and open.
+
+- [x] Validate each installer state-directory component before creating install records or backups; reject symlink/reparse-point parents and test that a pre-existing state-folder symlink cannot redirect writes.

@@ -474,6 +474,26 @@ class ModArchiveInstallTests(unittest.TestCase):
                 install_mod_archive(archive, game, state_directory=root / "state")
             self.assertFalse((game / "Mods").exists())
 
+    def test_refuses_symlinked_install_state_parent_without_writing_through_it(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            state = root / "state"
+            state.mkdir()
+            outside = root / "outside-state"
+            outside.mkdir()
+            game_key = hashlib.sha256(str(game.resolve()).casefold().encode("utf-8")).hexdigest()[:20]
+            try:
+                (state / game_key).symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Directory symlinks are unavailable in this environment")
+            archive = self.make_archive(root / "mod.zip", {"Example/ModInfo.xml": "<xml/>"})
+            with self.assertRaisesRegex(ModInventoryError, "link or non-directory"):
+                install_mod_archive(archive, game, approved=True, state_directory=state)
+            self.assertFalse((outside / "installs").exists())
+            self.assertFalse((game / "Mods").exists())
+
     def test_installs_to_mods_folder_and_writes_manifest_outside_game(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
