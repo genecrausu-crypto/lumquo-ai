@@ -435,3 +435,4 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Make failed-install cleanup conditional on Lumquo having created the install state folder, and revalidate the state path before removing it so a failed symlink check cannot trigger cleanup through a linked parent.
 - [x] Add a deterministic regression test with a fixed install ID proving failed state-path validation preserves pre-existing external data behind a symlinked parent.
 - [x] Read Steam VDF/appmanifest metadata through bounded opened descriptors with file-identity checks; add path-swap regression tests for both metadata files.
+- [x] Verify that the local bridge rejects actual requests from untrusted and null Origins even when the caller presents the valid local token.

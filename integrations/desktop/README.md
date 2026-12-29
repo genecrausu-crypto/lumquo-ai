@@ -23,6 +23,17 @@ python -m pip install keyring
 
 On Windows, `keyring` uses the available Windows credential store. Do not replace it with a plaintext token file.
 
+## Get the companion files
+
+If the Lumquo repository is not already on this PC, clone the feature branch once. Run these commands in PowerShell:
+
+```powershell
+git clone --branch feature/project-blueprints-orchestrator --single-branch https://github.com/genecrausu-crypto/lumquo-ai.git
+cd lumquo-ai
+```
+
+Later updates can be pulled from this same repository checkout. Keep the companion on the same feature branch as the Lumquo preview being used.
+
 ## Start Game Mod Manager for 7 Days to Die
 
 1. Make sure Steam and the browser are running on the same PC.

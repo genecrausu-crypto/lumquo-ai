@@ -321,6 +321,17 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_untrusted_origin_cannot_call_local_api_even_with_valid_token(self):
+        for origin in ("https://attacker.example", "null"):
+            with self.subTest(origin=origin):
+                status, _, headers = self.request(
+                    "GET",
+                    "/v1/mod-manager/games",
+                    headers={"Origin": origin},
+                )
+                self.assertEqual(status, 403)
+                self.assertNotIn("Access-Control-Allow-Origin", headers)
+
     def test_game_list_returns_only_steam_registered_7dtd_paths(self):
         with patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)):
             status, body, headers = self.request("GET", "/v1/mod-manager/games")
