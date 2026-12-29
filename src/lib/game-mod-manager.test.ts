@@ -449,14 +449,18 @@ describe("archive dependency presence diagnostics", () => {
     expect(reports[2]).toMatchObject({ status: "unknown", dependencies: [] });
   });
 
-  it("prefers an installed match when the same mod folder is also being updated from the ZIP", () => {
+  it("prefers an installed match when the same mod folder is also included in the ZIP", () => {
     const [report] = analyzeArchiveModDependencies(
-      [mod("Expansion", "Expansion", null, [{ name: "CoreMod", version: "1.0" }])],
-      [mod("Core", "CoreMod", null, []), mod("core", "CoreMod", null, [])],
+      [
+        mod("Expansion", "Expansion", null, [{ name: "CoreMod", version: "1.0" }]),
+        mod("Core", "CoreMod", null, []),
+      ],
+      [mod("Core", "CoreMod", null, [])],
     );
     expect(report?.dependencies[0]).toMatchObject({
-      status: "ambiguous",
-      matchedFolder: null,
+      status: "found_installed",
+      matchedFolder: "Core",
+      declaredVersion: "1.0",
     });
   });
 });
