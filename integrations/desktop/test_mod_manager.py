@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from mod_manager import ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, scan_mod_inventory, uninstall_mod_install
+from mod_manager import ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
 
 
 class ModMetadataInspectionTests(unittest.TestCase):
@@ -1142,6 +1142,96 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             (installs / "untrusted-1000").mkdir()
             with self.assertRaisesRegex(ModInventoryError, "too many entries"):
                 list_managed_mod_installs(game, root / "state")
+
+    def test_lists_bounded_install_and_uninstall_recovery_records(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            game = steam / "steamapps" / "common" / "7 Days To Die"
+            (game / "Mods").mkdir()
+            state = root / "state"
+            game_key = hashlib.sha256(str(game.resolve()).casefold().encode("utf-8")).hexdigest()[:20]
+            installs = state / game_key / "installs"
+            install_id = "a" * 32
+            uninstall_id = "b" * 32
+            install_folder = installs / install_id
+            uninstall_folder = installs / uninstall_id
+            install_folder.mkdir(parents=True)
+            uninstall_folder.mkdir()
+            (install_folder / "backups").mkdir()
+
+            (install_folder / "recovery.json").write_text(json.dumps({
+                "schema_version": 1,
+                "status": "rollback_required",
+                "install_id": install_id,
+                "game_id": "7-days-to-die",
+                "files": [{"path": "Mods/Example/config.xml", "backup_file": "backups/0000.bak"}],
+                "rollback_failures": [
+                    "config.xml", "../private.txt", "secret.txt", "CON.txt",
+                    "settings.xml", "another.xml", "third.xml", "fourth.xml",
+                    "fifth.xml", "sixth.xml", "seventh.xml", "eighth.xml",
+                ],
+            }), encoding="utf-8")
+            (uninstall_folder / "uninstall-recovery.json").write_text(json.dumps({
+                "schema_version": 1,
+                "status": "uninstall_rollback_required",
+                "install_id": uninstall_id,
+                "game_id": "7-days-to-die",
+                "rollback_failures": ["existing-mod.xml"],
+            }), encoding="utf-8")
+
+            records = list_mod_install_recovery_records(game, state)
+            self.assertEqual(len(records), 2)
+            install_record = next(item for item in records if item["install_id"] == install_id)
+            uninstall_record = next(item for item in records if item["install_id"] == uninstall_id)
+            self.assertEqual(install_record["status"], "rollback_required")
+            self.assertEqual(install_record["failed_file_count"], 12)
+            self.assertEqual(
+                install_record["failed_files"],
+                ["config.xml", "settings.xml", "another.xml", "third.xml", "fourth.xml",
+                 "fifth.xml", "sixth.xml", "seventh.xml", "eighth.xml"],
+            )
+            self.assertFalse(install_record["failed_files_truncated"])
+            self.assertEqual(uninstall_record["recovery_type"], "uninstall")
+            self.assertEqual(uninstall_record["failed_files"], ["existing-mod.xml"])
+            self.assertNotIn("path", install_record)
+            self.assertNotIn("game_root", install_record)
+
+    def test_reports_unreadable_recovery_records_without_following_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            game = steam / "steamapps" / "common" / "7 Days To Die"
+            (game / "Mods").mkdir()
+            state = root / "state"
+            game_key = hashlib.sha256(str(game.resolve()).casefold().encode("utf-8")).hexdigest()[:20]
+            installs = state / game_key / "installs"
+            malformed_id = "c" * 32
+            oversized_id = "d" * 32
+            symlink_id = "e" * 32
+            for install_id in (malformed_id, oversized_id, symlink_id):
+                (installs / install_id).mkdir(parents=True)
+
+            (installs / malformed_id / "recovery.json").write_text("{not-json", encoding="utf-8")
+            (installs / oversized_id / "recovery.json").write_bytes(b"x" * (mod_manager.MAX_RECOVERY_RECORD_BYTES + 1))
+            outside = root / "outside-recovery.json"
+            outside.write_text(json.dumps({
+                "schema_version": 1,
+                "status": "rollback_required",
+                "install_id": symlink_id,
+                "game_id": "7-days-to-die",
+                "rollback_failures": ["external.txt"],
+            }), encoding="utf-8")
+            try:
+                (installs / symlink_id / "recovery.json").symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("File symlinks are unavailable in this environment")
+
+            records = list_mod_install_recovery_records(game, state)
+            unreadable_ids = {item["install_id"] for item in records if item["status"] == "record_unreadable"}
+            self.assertEqual(unreadable_ids, {malformed_id, oversized_id, symlink_id})
+            for item in records:
+                self.assertEqual(item["failed_files"], [])
 
     def test_lists_only_active_valid_lumquo_install_manifests(self):
         with tempfile.TemporaryDirectory() as temporary:

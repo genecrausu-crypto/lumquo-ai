@@ -1412,6 +1412,156 @@ def list_managed_mod_installs(
 
 
 
+
+MAX_RECOVERY_RECORD_BYTES = 256 * 1024
+MAX_RECOVERY_RECORDS = 50
+MAX_RECOVERY_FILE_SAMPLES = 10
+
+
+def _read_recovery_record(
+    install_folder: Path,
+    install_id: str,
+    filename: str,
+    recovery_type: str,
+    expected_status: str,
+) -> dict[str, Any] | None:
+    record_path = install_folder / filename
+    try:
+        info = record_path.lstat()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return {
+            "install_id": install_id,
+            "recovery_type": recovery_type,
+            "status": "record_unreadable",
+            "failed_file_count": None,
+            "failed_files": [],
+            "failed_files_truncated": False,
+        }
+
+    def unreadable() -> dict[str, Any]:
+        return {
+            "install_id": install_id,
+            "recovery_type": recovery_type,
+            "status": "record_unreadable",
+            "failed_file_count": None,
+            "failed_files": [],
+            "failed_files_truncated": False,
+        }
+
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or _is_reparse_point(info)
+        or not stat.S_ISREG(info.st_mode)
+        or info.st_size <= 0
+        or info.st_size > MAX_RECOVERY_RECORD_BYTES
+    ):
+        return unreadable()
+
+    try:
+        with _open_checked_regular_file(record_path, max_bytes=MAX_RECOVERY_RECORD_BYTES) as (source, _):
+            raw_payload = source.read(MAX_RECOVERY_RECORD_BYTES + 1)
+        if not raw_payload or len(raw_payload) > MAX_RECOVERY_RECORD_BYTES:
+            return unreadable()
+        payload = json.loads(raw_payload.decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return unreadable()
+
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema_version") != 1
+        or payload.get("install_id") != install_id
+        or payload.get("game_id") != "7-days-to-die"
+        or payload.get("status") != expected_status
+    ):
+        return None
+
+    rollback_failures = payload.get("rollback_failures")
+    if not isinstance(rollback_failures, list) or not rollback_failures or len(rollback_failures) > MAX_FILES:
+        return unreadable()
+
+    safe_names: list[str] = []
+    for value in rollback_failures:
+        if not isinstance(value, str) or len(value) > MAX_RELATIVE_PATH:
+            continue
+        try:
+            parts = _safe_relative_parts(value)
+        except ModInventoryError:
+            continue
+        if len(parts) != 1:
+            continue
+        if value not in safe_names:
+            safe_names.append(value)
+
+    return {
+        "install_id": install_id,
+        "recovery_type": recovery_type,
+        "status": expected_status,
+        "failed_file_count": len(rollback_failures),
+        "failed_files": safe_names[:MAX_RECOVERY_FILE_SAMPLES],
+        "failed_files_truncated": len(safe_names) > MAX_RECOVERY_FILE_SAMPLES,
+    }
+
+
+def list_mod_install_recovery_records(
+    game_root: str | os.PathLike[str],
+    state_directory: str | os.PathLike[str] | None = None,
+) -> tuple[dict[str, Any], ...]:
+    """Return bounded, read-only summaries of install/uninstall rollback records."""
+    root = _selected_game_root(os.fspath(game_root))
+    state_root = _game_state_folder(root, state_directory)
+    installs_root = state_root / "installs"
+    try:
+        safe_installs_root = _resolve_path_rejecting_reparse_components(installs_root)
+        info = safe_installs_root.lstat()
+    except FileNotFoundError:
+        return ()
+    except OSError as exc:
+        raise ModInventoryError("Managed mod recovery history could not be inspected safely.") from exc
+    if not stat.S_ISDIR(info.st_mode) or _is_reparse_point(info):
+        raise ModInventoryError("Managed mod recovery history contains an unsafe folder.")
+
+    entries: list[Path] = []
+    try:
+        with os.scandir(safe_installs_root) as iterator:
+            for item in iterator:
+                if len(entries) >= MAX_MANAGED_INSTALL_HISTORY_ENTRIES:
+                    raise ModInventoryError("Managed mod install history contains too many entries to inspect safely.")
+                entries.append(safe_installs_root / item.name)
+    except ModInventoryError:
+        raise
+    except OSError as exc:
+        raise ModInventoryError("Managed mod recovery history could not be listed.") from exc
+
+    entries.sort(key=lambda item: item.name)
+    records: list[dict[str, Any]] = []
+    for entry in entries[:200]:
+        if not re.fullmatch(r"[a-f0-9]{32}", entry.name):
+            continue
+        try:
+            install_folder = _safe_install_folder(root, entry.name, state_directory)
+        except ModInventoryError:
+            continue
+        for filename, recovery_type, expected_status in (
+            ("recovery.json", "install", "rollback_required"),
+            ("uninstall-recovery.json", "uninstall", "uninstall_rollback_required"),
+        ):
+            summary = _read_recovery_record(
+                install_folder,
+                entry.name,
+                filename,
+                recovery_type,
+                expected_status,
+            )
+            if summary is not None:
+                records.append(summary)
+                if len(records) > MAX_RECOVERY_RECORDS:
+                    return tuple(records[:MAX_RECOVERY_RECORDS + 1])
+    return tuple(records)
+
+
+
 def uninstall_mod_install(
     game_root: str | os.PathLike[str],
     install_id: str,
