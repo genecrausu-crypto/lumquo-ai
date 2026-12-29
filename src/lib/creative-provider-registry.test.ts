@@ -40,6 +40,17 @@ describe("creative provider catalogue and readiness", () => {
     expect(getCreativeProviderReadiness("pollinations-classic-image").canGenerateInLumquo).toBe(true);
   });
 
+  it("records Cloudflare's free daily allocation without treating the API as no-key or enabling it", () => {
+    const cloudflare = getCreativeProvider("cloudflare-workers-ai-flux-schnell");
+    expect(cloudflare?.billing).toBe("metered_api");
+    expect(cloudflare?.status).toBe("not_connected");
+    expect(cloudflare?.enabledByDefault).toBe(false);
+    expect(cloudflare?.canGenerateInLumquo).toBe(false);
+    expect(cloudflare?.requirements).toContain("10,000 AI Neurons per day");
+    expect(cloudflare?.requirements).toContain("$0.011 per 1,000 Neurons");
+    expect(getCloudCreativeProviderAdapter("cloudflare-workers-ai-flux-schnell")).toBeUndefined();
+  });
+
   it("separates consumer-app access from paid developer APIs", () => {
     const geminiApp = getCreativeProvider("gemini-nano-banana-3-app");
     const googleVids = getCreativeProvider("google-vids-manual");

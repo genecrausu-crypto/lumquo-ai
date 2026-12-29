@@ -1,6 +1,6 @@
 export type CreativeModality = "image" | "video";
 export type CreativeProviderStatus = "manual" | "not_connected" | "blocked" | "free_limited";
-export type CreativeProviderBilling = "consumer_app" | "paid_api" | "local_compute" | "free_public_api";
+export type CreativeProviderBilling = "consumer_app" | "paid_api" | "metered_api" | "local_compute" | "free_public_api";
 
 export type CreativeProvider = {
   id: string;
@@ -34,6 +34,21 @@ export const CREATIVE_PROVIDERS = [
       "Generate one image directly from Lumquo through Pollinations' public no-key Classic endpoint.",
     requirements:
       "No account, API key or payment is required. Limited to one image every 45 seconds per IP, scaled within 768×768, with a Pollinations watermark. Availability and quality are not guaranteed; prompts are sent directly to Pollinations.",
+  },
+
+  {
+    id: "cloudflare-workers-ai-flux-schnell",
+    name: "Cloudflare Workers AI · FLUX.1 schnell",
+    modality: "image",
+    kind: "cloud",
+    status: "not_connected",
+    billing: "metered_api",
+    enabledByDefault: false,
+    canGenerateInLumquo: false,
+    summary:
+      "Potential cloud image route with a daily free Workers AI allocation; requires a Cloudflare account and a server-side integration.",
+    requirements:
+      "Cloudflare Workers Free includes 10,000 AI Neurons per day. Workers Paid charges $0.011 per 1,000 Neurons above that daily allocation; Free-plan requests fail after the quota is exhausted. Requires account configuration and a server-side API token or Workers AI binding. No adapter or credentials are configured, and this route remains disabled.",
   },
   {
     id: "gemini-nano-banana-3-app",

@@ -20,6 +20,7 @@ const billingLabels = {
   free_public_api: "Free public API · rate-limited",
   consumer_app: "Consumer app · account/plan limits apply",
   paid_api: "Paid developer API · disabled",
+  metered_api: "Free daily quota · metered overage; disconnected",
   local_compute: "Local compute · unsupported hardware",
 } as const;
 

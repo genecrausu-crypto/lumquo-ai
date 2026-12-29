@@ -1,3 +1,9 @@
+# Latest development update — December 29, 2026
+
+- Added Cloudflare Workers AI FLUX.1 schnell as a cloud image-provider candidate. Its 10,000-neuron daily free allocation is documented separately from paid-plan overage ($0.011/1,000 neurons); account/API setup is required, so it is classified as metered, disconnected, and disabled by default. No credentials or provider calls were added.
+- Corrected the Game Mod Manager capability registry to reflect the existing Integrations UI and localhost desktop companion: Steam discovery, read-only inventory, ZIP preview, explicitly approved installation and manifest-scoped uninstall are implemented. The capability remains limited pending real Windows/browser/game verification.
+- Updated capability and provider-registry regression tests to enforce those truthful states.
+
 # Latest development update — December 28, 2026
 
 - Clarified the Chrome loopback-network permission prompt in the Game Mod Manager panel and included a specific connection-error hint.

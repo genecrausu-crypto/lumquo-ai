@@ -135,9 +135,9 @@ export const LUMQUO_CAPABILITIES: LumquoCapability[] = [
     id: "game_mod_manager",
     name: "Game Mod Manager",
     category: "execution",
-    status: "not_connected",
-    summary: "Pure validation and compatibility rules are implemented for bounded mod archives, destination allowlists, dependency checks, game-version metadata and client/server distinctions.",
-    boundary: "Local Steam/game-folder access, mod discovery, installation, backups and rollback require a separately paired desktop companion and real-device verification. No local files are currently read or changed by Lumquo.",
+    status: "limited",
+    summary: "The Integrations page can connect to the user-started local desktop companion, discover Steam-installed 7 Days to Die copies, inspect mod inventory, preview ZIP installs, install with explicit confirmation and safely uninstall Lumquo-managed mods.",
+    boundary: "Requires the desktop companion running locally and a user-initiated loopback connection. Steam Workshop subscription management, authenticated real-device/browser verification and multiplayer server manifest comparison are not complete; Lumquo cloud never receives the ZIP archive or arbitrary local paths.",
   },
   {
     id: "game_engine_execution",
