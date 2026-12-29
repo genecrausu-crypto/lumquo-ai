@@ -937,6 +937,91 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             self.assertEqual(len(found), 2)
             self.assertIn(str(secondary / "steamapps" / "common" / "7 Days To Die"), [item.path for item in found])
 
+    def test_ignores_libraryfolders_path_replaced_with_symlink_between_check_and_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root, "SteamMainGame")
+            secondary = root / "SecondaryLibrary"
+            (secondary / "steamapps" / "common" / "SecondaryGame").mkdir(parents=True)
+            (secondary / "steamapps" / "appmanifest_251570.acf").write_text(
+                '"AppState" { "appid" "251570" "installdir" "SecondaryGame" }',
+                encoding="utf-8",
+            )
+            injected = root / "InjectedLibrary"
+            (injected / "steamapps" / "common" / "InjectedGame").mkdir(parents=True)
+            (injected / "steamapps" / "appmanifest_251570.acf").write_text(
+                '"AppState" { "appid" "251570" "installdir" "InjectedGame" }',
+                encoding="utf-8",
+            )
+
+            vdf = steam / "steamapps" / "libraryfolders.vdf"
+            vdf.write_text(
+                '"libraryfolders" { "1" { "path" "' + str(secondary).replace(chr(92), chr(92) * 2) + '" } }',
+                encoding="utf-8",
+            )
+            replacement = root / "replacement-libraryfolders.vdf"
+            replacement.write_text(
+                '"libraryfolders" { "1" { "path" "' + str(injected).replace(chr(92), chr(92) * 2) + '" } }',
+                encoding="utf-8",
+            )
+            original_open = os.open
+            swapped = False
+
+            def swap_before_open(path, flags, *args, **kwargs):
+                nonlocal swapped
+                if Path(path) == vdf and not swapped:
+                    swapped = True
+                    displaced = vdf.with_name("libraryfolders.original.vdf")
+                    os.replace(vdf, displaced)
+                    try:
+                        vdf.symlink_to(replacement)
+                    except (OSError, NotImplementedError):
+                        self.skipTest("Symbolic links are unavailable in this environment")
+                return original_open(path, flags, *args, **kwargs)
+
+            with mock.patch("mod_manager.os.open", side_effect=swap_before_open):
+                found = discover_7dtd_installations([steam])
+
+            paths = {item.path for item in found}
+            self.assertTrue(swapped)
+            self.assertIn(str((steam / "steamapps" / "common" / "SteamMainGame").resolve()), paths)
+            self.assertNotIn(str((secondary / "steamapps" / "common" / "SecondaryGame").resolve()), paths)
+            self.assertNotIn(str((injected / "steamapps" / "common" / "InjectedGame").resolve()), paths)
+
+    def test_ignores_appmanifest_path_replaced_with_symlink_between_check_and_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            injected = steam / "steamapps" / "common" / "InjectedGame"
+            injected.mkdir()
+            manifest = steam / "steamapps" / "appmanifest_251570.acf"
+            replacement = root / "replacement-appmanifest.acf"
+            replacement.write_text(
+                '"AppState" { "appid" "251570" "installdir" "InjectedGame" }',
+                encoding="utf-8",
+            )
+            original_open = os.open
+            swapped = False
+
+            def swap_before_open(path, flags, *args, **kwargs):
+                nonlocal swapped
+                if Path(path) == manifest and not swapped:
+                    swapped = True
+                    displaced = manifest.with_name("appmanifest.original.acf")
+                    os.replace(manifest, displaced)
+                    try:
+                        manifest.symlink_to(replacement)
+                    except (OSError, NotImplementedError):
+                        self.skipTest("Symbolic links are unavailable in this environment")
+                return original_open(path, flags, *args, **kwargs)
+
+            with mock.patch("mod_manager.os.open", side_effect=swap_before_open):
+                found = discover_7dtd_installations([steam])
+
+            self.assertTrue(swapped)
+            self.assertEqual(found, ())
+            self.assertTrue(injected.is_dir())
+
     def test_ignores_wrong_appid_missing_game_and_symlinked_install(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

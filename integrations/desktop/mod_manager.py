@@ -110,14 +110,55 @@ def _steam_root_candidates() -> list[Path]:
     return list(unique.values())
 
 
+def _read_bounded_regular_text(path: Path, *, max_bytes: int) -> str:
+    """Read one bounded regular file and reject path swaps between lstat and open."""
+    info = path.lstat()
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or _is_reparse_point(info)
+        or not stat.S_ISREG(info.st_mode)
+        or info.st_size < 0
+        or info.st_size > max_bytes
+    ):
+        raise OSError("Steam metadata file is not a bounded regular file.")
+
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    descriptor = os.open(path, flags)
+    try:
+        opened = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or _is_reparse_point(opened)
+            or not os.path.samestat(info, opened)
+            or opened.st_size < 0
+            or opened.st_size > max_bytes
+        ):
+            raise OSError("Steam metadata file changed or became unsafe while opening.")
+
+        contents = bytearray()
+        while len(contents) < max_bytes + 1:
+            remaining = max_bytes + 1 - len(contents)
+            chunk = os.read(descriptor, min(64 * 1024, remaining))
+            if not chunk:
+                break
+            contents.extend(chunk)
+        if len(contents) > max_bytes:
+            raise OSError("Steam metadata file exceeds its read limit.")
+        return contents.decode("utf-8", errors="strict")
+    finally:
+        os.close(descriptor)
+
+
 def _steam_library_paths(steam_root: Path) -> list[Path]:
     libraries = [steam_root]
     vdf = steam_root / "steamapps" / "libraryfolders.vdf"
     try:
-        info = vdf.lstat()
-        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
-            return libraries
-        source = vdf.read_text(encoding="utf-8", errors="strict")
+        source = _read_bounded_regular_text(vdf, max_bytes=1024 * 1024)
     except (OSError, UnicodeError):
         return libraries
     for raw_path in re.findall(r'"path"\s+"((?:[^"\\]|\\.)*)"', source, flags=re.IGNORECASE):
@@ -160,13 +201,7 @@ def discover_7dtd_installations(
     for library in libraries.values():
         manifest = library / "steamapps" / f"appmanifest_{STEAM_APP_ID_7DTD}.acf"
         try:
-            manifest_info = manifest.lstat()
-            if (
-                stat.S_ISLNK(manifest_info.st_mode) or _is_reparse_point(manifest_info)
-                or not stat.S_ISREG(manifest_info.st_mode) or manifest_info.st_size > 256 * 1024
-            ):
-                continue
-            contents = manifest.read_text(encoding="utf-8", errors="strict")
+            contents = _read_bounded_regular_text(manifest, max_bytes=256 * 1024)
         except (OSError, UnicodeError):
             continue
         app_id = re.search(r'"appid"\s+"([0-9]+)"', contents, flags=re.IGNORECASE)

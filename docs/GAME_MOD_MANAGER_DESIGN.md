@@ -103,7 +103,7 @@ The local companion can now uninstall one Lumquo-managed install by its generate
 
 ## Steam install discovery
 
-The desktop companion identifies 7 Days to Die through Steam App ID \`251570\` and the registered \`appmanifest_251570.acf\`, reading at most 20 libraries from the Steam \`libraryfolders.vdf\` file. It validates each resolved game directory and rejects symlinks/reparse points. It does not search arbitrary folders or accept a cloud-supplied destination path. Managed install listings are reconstructed only from valid Lumquo manifests for the detected game root.
+The desktop companion identifies 7 Days to Die through Steam App ID \`251570\` and the registered \`appmanifest_251570.acf\`, reading at most 20 libraries from the Steam \`libraryfolders.vdf\` file. It validates each resolved game directory and rejects symlinks/reparse points. It does not search arbitrary folders or accept a cloud-supplied destination path. Managed install listings are reconstructed only from valid Lumquo manifests for the detected game root. Steam metadata reads are bounded to 1 MiB for libraryfolders.vdf and 256 KiB for the app manifest. Each file is opened through a no-follow/nonblocking descriptor where supported, checked against its pre-open filesystem identity, and read with a strict max-plus-one-byte bound. Regression tests replace each metadata pathname with a symlink between the metadata check and open and verify the replacement target is not trusted.
 
 
 
