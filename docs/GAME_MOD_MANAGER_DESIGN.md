@@ -143,3 +143,8 @@ The Integrations panel provides links to the developer-hosted community forum, N
 ## Read-only installed mod metadata inspection
 
 The local companion can inspect each root-level `ModInfo.xml` beneath the selected 7 Days to Die Mods folder. It extracts only bounded display metadata (name, display name, author, version, description and declared dependencies), rejects DTD/entity declarations, enforces per-file and per-folder limits, and reports malformed or unsafe metadata as unknown. The UI displays these details as local inventory information only. Metadata is untrusted and does not prove the mod is safe, compatible with the installed game version, or suitable for a multiplayer server. No mod code is imported or executed, and no files are changed.
+
+
+## Bounded managed-install history
+
+The desktop companion caps managed-install history directory enumeration at 1,000 entries before sorting or loading manifests. This bounds work even when the local state folder contains many invalid or unexpected entries; an oversized folder is reported as unsafe to inspect rather than silently truncating the history. The UI still returns at most 200 valid install summaries. Regression tests cover the accepted 1,000-entry boundary and rejection of the 1,001st entry.

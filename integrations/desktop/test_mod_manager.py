@@ -858,8 +858,10 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             game_key = hashlib.sha256(str(game.resolve()).casefold().encode("utf-8")).hexdigest()[:20]
             installs = root / "state" / game_key / "installs"
             installs.mkdir(parents=True)
-            for index in range(1001):
+            for index in range(1000):
                 (installs / f"untrusted-{index:04d}").mkdir()
+            self.assertEqual(list_managed_mod_installs(game, root / "state"), ())
+            (installs / "untrusted-1000").mkdir()
             with self.assertRaisesRegex(ModInventoryError, "too many entries"):
                 list_managed_mod_installs(game, root / "state")
 
