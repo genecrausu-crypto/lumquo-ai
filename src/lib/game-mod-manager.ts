@@ -493,6 +493,7 @@ export type ModManifestComparison = {
   missingOnClient: readonly string[];
   missingOnServer: readonly string[];
   versionMismatches: readonly { modId: string; clientVersion: string; serverVersion: string }[];
+  unknownVersion: readonly string[];
   unknownSide: readonly string[];
   sideMismatches: readonly { modId: string; clientSide: ModExecutionSide; serverSide: ModExecutionSide }[];
   reasons: readonly string[];
@@ -502,7 +503,7 @@ export type ModManifestComparison = {
 export function compareModManifests(clientInput: unknown, serverInput: unknown): ModManifestComparison {
   const invalid = (reason: string): ModManifestComparison => ({
     status: "invalid", missingOnClient: [], missingOnServer: [],
-    versionMismatches: [], unknownSide: [], sideMismatches: [], reasons: [reason],
+    versionMismatches: [], unknownVersion: [], unknownSide: [], sideMismatches: [], reasons: [reason],
   });
   const normalize = (input: unknown): Map<string, ModManifestEntry> | undefined => {
     if (!Array.isArray(input) || input.length > 2000) return undefined;
@@ -528,6 +529,7 @@ export function compareModManifests(clientInput: unknown, serverInput: unknown):
   if (!client || !server) return invalid("A manifest is malformed, contains duplicate IDs, or exceeds 2,000 entries.");
   const missingOnClient: string[] = [], missingOnServer: string[] = [], unknownSide: string[] = [];
   const versionMismatches: { modId: string; clientVersion: string; serverVersion: string }[] = [];
+  const unknownVersion: string[] = [];
   const sideMismatches: { modId: string; clientSide: ModExecutionSide; serverSide: ModExecutionSide }[] = [];
   for (const [key, serverMod] of server) {
     const clientMod = client.get(key);
@@ -536,7 +538,11 @@ export function compareModManifests(clientInput: unknown, serverInput: unknown):
       if (serverMod.executionSide === "unknown") unknownSide.push(serverMod.modId);
       continue;
     }
-    if (clientMod.version !== serverMod.version) {
+    const clientVersionUnknown = clientMod.version.toLocaleLowerCase("en-US") === "unknown";
+    const serverVersionUnknown = serverMod.version.toLocaleLowerCase("en-US") === "unknown";
+    if (clientVersionUnknown || serverVersionUnknown) {
+      unknownVersion.push(serverMod.modId);
+    } else if (clientMod.version !== serverMod.version) {
       versionMismatches.push({ modId: serverMod.modId, clientVersion: clientMod.version, serverVersion: serverMod.version });
     }
     if (clientMod.executionSide !== serverMod.executionSide) {
@@ -554,15 +560,17 @@ export function compareModManifests(clientInput: unknown, serverInput: unknown):
     ...(missingOnClient.length ? ["Some server-required mods are absent from the client manifest."] : []),
     ...(missingOnServer.length ? ["Some client-required mods are absent from the server manifest."] : []),
     ...(versionMismatches.length ? ["One or more mod versions differ between manifests."] : []),
+    ...(unknownVersion.length ? ["One or more mod versions are unknown, so version equality could not be verified."] : []),
     ...(unknownSide.length ? ["Some mod execution-side requirements are unknown."] : []),
     ...(sideMismatches.length ? ["Some mods have inconsistent client/server execution-side declarations."] : []),
   ];
   const hasConcreteDifferences = missingOnClient.length > 0 || missingOnServer.length > 0 || versionMismatches.length > 0;
   return {
-    status: hasConcreteDifferences ? "differences" : (unknownSide.length || sideMismatches.length) ? "warning" : "matched",
+    status: hasConcreteDifferences ? "differences" : (unknownSide.length || unknownVersion.length || sideMismatches.length) ? "warning" : "matched",
     missingOnClient: missingOnClient.sort((a, b) => a.localeCompare(b)),
     missingOnServer: missingOnServer.sort((a, b) => a.localeCompare(b)),
     versionMismatches: versionMismatches.sort((a, b) => a.modId.localeCompare(b.modId)),
+    unknownVersion: [...new Set(unknownVersion)].sort((a, b) => a.localeCompare(b)),
     unknownSide: [...new Set(unknownSide)].sort((a, b) => a.localeCompare(b)),
     sideMismatches: sideMismatches.sort((a, b) => a.modId.localeCompare(b.modId)),
     reasons: reasons.length ? reasons : ["The supplied manifests match for the declared mod sides and versions."],

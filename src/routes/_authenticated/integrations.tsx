@@ -912,6 +912,7 @@ function GameModManagerPanel() {
                   {manifestComparison.missingOnClient.length > 0 && <p><span className="font-semibold">Missing on client:</span> {manifestComparison.missingOnClient.join(", ")}</p>}
                   {manifestComparison.missingOnServer.length > 0 && <p><span className="font-semibold">Missing on server:</span> {manifestComparison.missingOnServer.join(", ")}</p>}
                   {manifestComparison.versionMismatches.length > 0 && <div><p className="font-semibold">Version mismatches</p>{manifestComparison.versionMismatches.map((item) => <p key={item.modId}>{item.modId}: client {item.clientVersion} / server {item.serverVersion}</p>)}</div>}
+                  {manifestComparison.unknownVersion.length > 0 && <p><span className="font-semibold">Version not verified:</span> {manifestComparison.unknownVersion.join(", ")}</p>}
                   {manifestComparison.unknownSide.length > 0 && <p><span className="font-semibold">Unknown execution side:</span> {manifestComparison.unknownSide.join(", ")}</p>}
                   {manifestComparison.sideMismatches.length > 0 && <div><p className="font-semibold">Execution-side declarations differ</p>{manifestComparison.sideMismatches.map((item) => <p key={item.modId}>{item.modId}: client {item.clientSide} / server {item.serverSide}</p>)}</div>}
                 </div>

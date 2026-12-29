@@ -196,3 +196,6 @@ Install and uninstall rollback records are listed separately from active install
 ## Local client manifest draft
 
 The multiplayer comparison panel can draft the client manifest from the currently selected Steam installation's detected root-level `ModInfo.xml` entries. It uses the readable internal mod name when available, otherwise the folder name; unavailable version values become `unknown`, and every execution-side field remains `unknown`. Duplicate IDs are preserved so the comparison validator can flag them rather than silently dropping a mod. The user must review and edit the draft before comparing it with a supplied server manifest. This is not a live server connection or a verification of client/server requirements.
+
+
+The manifest comparator treats the explicit `unknown` version sentinel as missing evidence, not as a literal version number. When matching client/server entries have either version unknown, it emits a warning that version equality could not be verified and does not report a concrete version mismatch.

@@ -400,6 +400,22 @@ describe("multiplayer mod manifest comparison", () => {
       [{ modId: "server-only", version: "2.0", executionSide: "server" }],
     )).toMatchObject({ status: "differences", missingOnClient: ["server-only"], missingOnServer: ["client-only"] });
   });
+  it("reports unknown versions as unverifiable instead of a version mismatch", () => {
+    const report = compareModManifests(
+      [{ modId: "shared", version: "unknown", executionSide: "unknown" }],
+      [{ modId: "shared", version: "1.2.0", executionSide: "both" }],
+    );
+    expect(report).toMatchObject({
+      status: "warning",
+      versionMismatches: [],
+      unknownVersion: ["shared"],
+      unknownSide: ["shared"],
+    });
+    expect(report.reasons).toContain(
+      "One or more mod versions are unknown, so version equality could not be verified.",
+    );
+  });
+
   it("reports version mismatches and confirms matching shared mods", () => {
     expect(compareModManifests(
       [{ modId: "shared", version: "1.0", executionSide: "both" }],

@@ -448,3 +448,4 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Add ZIP upload-boundary regression tests for strict content type/transfer encoding, missing or malformed lengths, the 1 GiB ceiling, exact-length streaming and cleanup after truncated uploads.
 - [x] Surface install and uninstall rollback-required records after refresh, using bounded safe local reads and sanitized filenames; expose a manual-review-only warning in the Game Mod Manager.
 - [x] Allow the user to draft the client-side multiplayer manifest from locally detected ModInfo.xml metadata, preserving unknown versions and leaving all execution-side classifications unknown for manual review.
+- [x] Treat the `unknown` version sentinel as unverified during client/server comparison, not as a concrete version mismatch; show this separately from confirmed version differences.
