@@ -570,10 +570,10 @@ function GameModManagerPanel() {
       <div className="space-y-2 rounded-lg border border-border p-3">
         <p className="text-xs font-semibold">1. Start the desktop companion</p>
         <p className="text-[11px] leading-5 text-muted-foreground">
-          From your Lumquo repository folder on the PC with Steam, install the small OS credential-store dependency once, then start the companion. Local ZIP mod management does not require cloud device pairing.
+          On the PC that runs both Steam and this browser, open PowerShell in a local Lumquo repository checkout (the folder containing integrations). Install the one small credential-store dependency, then run the copied command below. Python 3.10+ is required; no administrator access or cloud device pairing is needed for local 7 Days to Die mod management.
         </p>
         <p className="text-[11px] leading-5 text-muted-foreground">
-          When you click Connect, Chrome may ask to let this site access the local loopback service at 127.0.0.1. Choose Allow so Lumquo can reach the companion running on this PC.
+          Keep the PowerShell window open while using the panel. The companion prints a local-only token once; paste it below. When you click Connect, allow Chrome's local-network permission so this page can reach 127.0.0.1 on this same PC.
         </p>
         <code className="block overflow-x-auto rounded-md bg-muted p-2 text-[10px] leading-5">
           python -m pip install keyring
