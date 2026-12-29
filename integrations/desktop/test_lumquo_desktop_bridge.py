@@ -330,6 +330,30 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
         installs.assert_called_once_with(self.game.path)
         recoveries.assert_called_once_with(self.game.path)
 
+    def test_install_list_route_caps_recovery_records_and_reports_truncation(self):
+        recovery = tuple({
+            "install_id": f"{index:032x}",
+            "recovery_type": "install",
+            "status": "rollback_required",
+            "failed_file_count": 1,
+            "failed_files": [f"file-{index}.xml"],
+            "failed_files_truncated": False,
+        } for index in range(51))
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)),
+            patch("lumquo_desktop_bridge.mod_manager.list_managed_mod_installs", return_value=()),
+            patch("lumquo_desktop_bridge.mod_manager.list_mod_install_recovery_records", return_value=recovery),
+        ):
+            status, body, _ = self.request(
+                "GET",
+                "/v1/mod-manager/installs?installation_id=" + self.game.installation_id,
+            )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["recovery_records"]), 50)
+        self.assertEqual(body["recovery_records"], list(recovery[:50]))
+        self.assertTrue(body["recovery_records_truncated"])
+
     def test_cloud_backed_routes_remain_disabled_without_device_pairing(self):
         with patch("lumquo_desktop_bridge.request_json") as cloud:
             status, body, _ = self.request("GET", "/v1/roblox/scripts")
