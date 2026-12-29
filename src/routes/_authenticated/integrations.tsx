@@ -305,6 +305,7 @@ type LocalManagedModInstall = {
 type LocalModApiResponse = {
   error?: unknown;
   inventory?: unknown;
+  inspection?: unknown;
   installs?: unknown;
   games?: unknown;
   preview?: unknown;
