@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import subprocess
@@ -854,7 +855,8 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             steam = self.make_steam_library(root)
             game = steam / "steamapps" / "common" / "7 Days To Die"
             (game / "Mods").mkdir()
-            installs = root / "state" / "installs"
+            game_key = hashlib.sha256(str(game.resolve()).casefold().encode("utf-8")).hexdigest()[:20]
+            installs = root / "state" / game_key / "installs"
             installs.mkdir(parents=True)
             for index in range(1001):
                 (installs / f"untrusted-{index:04d}").mkdir()
