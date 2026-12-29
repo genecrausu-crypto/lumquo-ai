@@ -51,6 +51,14 @@ class ModInventory:
     total_bytes: int
 
 
+def _is_unsafe_windows_segment(part: str) -> bool:
+    if part.endswith((".", " ")):
+        return True
+    device_stem = part.split(".", 1)[0].rstrip(" .").casefold()
+    reserved = {"con", "prn", "aux", "nul", "conin$", "conout$"}
+    return device_stem in reserved or re.fullmatch(r"(?:com|lpt)[1-9¹²³]", device_stem) is not None
+
+
 def _safe_relative_parts(value: str) -> tuple[str, ...]:
     if not isinstance(value, str) or not value or "\x00" in value:
         raise ModInventoryError("Mod folder must be a non-empty relative path.")
@@ -58,7 +66,12 @@ def _safe_relative_parts(value: str) -> tuple[str, ...]:
     if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized) or ":" in normalized:
         raise ModInventoryError("Absolute paths and drive-qualified mod folders are not allowed.")
     parts = tuple(normalized.split("/"))
-    if any(part in ("", ".", "..") or re.search(r'[<>:"|?*\x00-\x1f]', part) for part in parts):
+    if any(
+        part in ("", ".", "..")
+        or re.search(r'[<>:"|?*\x00-\x1f]', part)
+        or _is_unsafe_windows_segment(part)
+        for part in parts
+    ):
         raise ModInventoryError("Mod folder contains an unsafe path segment.")
     if len(normalized) > MAX_RELATIVE_PATH:
         raise ModInventoryError("Mod folder path is too long.")
@@ -210,8 +223,13 @@ def discover_7dtd_installations(
         if not app_id or app_id.group(1) != STEAM_APP_ID_7DTD or not install_dir:
             continue
         folder_name = install_dir.group(1)
-        if folder_name in (".", "..") or "/" in folder_name or "\\" in folder_name or ":" in folder_name:
+        try:
+            folder_parts = _safe_relative_parts(folder_name)
+        except ModInventoryError:
             continue
+        if len(folder_parts) != 1:
+            continue
+        folder_name = folder_parts[0]
         common = library / "steamapps" / "common"
         selected = common / folder_name
         try:
@@ -540,7 +558,7 @@ def _safe_archive_entry_path(raw_path: str, is_directory: bool) -> tuple[str, ..
             not part
             or part in (".", "..")
             or re.search(r'[<>:"|?*\x00-\x1f]', part)
-            or re.match(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$", part, re.IGNORECASE)
+            or _is_unsafe_windows_segment(part)
         ):
             raise ModInventoryError("Archive contains an unsafe path segment.")
     if len(parts) - 1 > MAX_DIRECTORY_DEPTH:

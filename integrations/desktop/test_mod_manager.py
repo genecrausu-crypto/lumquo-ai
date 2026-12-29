@@ -145,7 +145,21 @@ class ModInventoryTests(unittest.TestCase):
     def test_rejects_absolute_traversal_and_invalid_mod_folder_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             game = self.make_game(Path(temporary))
-            for unsafe in ("../outside", "Mods/../../outside", "/tmp/mods", "C:\\Mods", "Mods//Example", "Mods/./Example"):
+            for unsafe in (
+                "../outside",
+                "Mods/../../outside",
+                "/tmp/mods",
+                "C:\\Mods",
+                "Mods//Example",
+                "Mods/./Example",
+                "Mods/TrailingDot.",
+                "Mods/TrailingSpace ",
+                "Mods/CON",
+                "Mods/NUL.txt",
+                "Mods/COM1.log",
+                "Mods/LPT³",
+                "Mods/CON .txt",
+            ):
                 with self.subTest(path=unsafe), self.assertRaises(ModInventoryError):
                     scan_mod_inventory(game, unsafe)
 
@@ -391,7 +405,18 @@ class ModArchivePreviewTests(unittest.TestCase):
                 create_mod_archive_preview(archive, game)
 
     def test_rejects_traversal_and_reserved_archive_paths(self):
-        for unsafe in ("../outside.txt", "Mod/../../outside.txt", "C:\\Mods\\evil.dll", "Mod/CON/config.xml"):
+        for unsafe in (
+            "../outside.txt",
+            "Mod/../../outside.txt",
+            "C:\\Mods\\evil.dll",
+            "Mod/CON/config.xml",
+            "Mod/NUL.txt",
+            "Mod/COM1/config.xml",
+            "Mod/LPT²/output.txt",
+            "Mod/Folder./config.xml",
+            "Mod/Folder /config.xml",
+            "Mod/CON .txt",
+        ):
             with self.subTest(path=unsafe), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 game = root / "Game"

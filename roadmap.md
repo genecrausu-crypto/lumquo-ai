@@ -437,3 +437,4 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Read Steam VDF/appmanifest metadata through bounded opened descriptors with file-identity checks; add path-swap regression tests for both metadata files.
 - [x] Verify that the local bridge rejects actual requests from untrusted and null Origins even when the caller presents the valid local token.
 - [x] Bind ZIP preview, staging and checksum reads to checked regular-file descriptors, with a path-swap regression test for the selected archive.
+- [x] Reject Windows path aliases such as trailing-dot/space segments and reserved device names across archive paths, relative mod paths and Steam app-manifest install-directory names.
