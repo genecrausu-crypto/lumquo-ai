@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeInstalledModDependencies,
   compareModManifests,
+  createInstalledModManifest,
   createModInstallPlan,
   evaluateModCompatibility,
   validateModArchiveEntries,
@@ -365,6 +366,30 @@ describe("installed mod dependency diagnostics", () => {
     });
     expect(reports[3]).toMatchObject({ status: "unknown", dependencies: [] });
     expect(reports[4]).toMatchObject({ status: "unknown", dependencies: [] });
+  });
+});
+
+
+describe("draft manifest from the local installed mod list", () => {
+  it("uses readable metadata where available and marks unknown fields conservatively", () => {
+    expect(createInstalledModManifest([
+      { folder: "0-SCore", name: "SCore", version: "2.1.0", metadataStatus: "read" },
+      { folder: "ExamplePack", name: "ExamplePack", version: null, metadataStatus: "read" },
+      { folder: "UnreadMod", name: "UnreadMod", version: null, metadataStatus: "unknown" },
+    ])).toEqual([
+      { modId: "SCore", version: "2.1.0", executionSide: "unknown" },
+      { modId: "ExamplePack", version: "unknown", executionSide: "unknown" },
+      { modId: "UnreadMod", version: "unknown", executionSide: "unknown" },
+    ]);
+  });
+
+  it("does not silently remove duplicate IDs or invent normalized metadata", () => {
+    const draft = createInstalledModManifest([
+      { folder: "CoreA", name: "SharedCore", version: "1.0", metadataStatus: "read" },
+      { folder: "CoreB", name: "SharedCore", version: "1.0", metadataStatus: "read" },
+    ]);
+    expect(draft).toHaveLength(2);
+    expect(compareModManifests(draft, []).status).toBe("invalid");
   });
 });
 

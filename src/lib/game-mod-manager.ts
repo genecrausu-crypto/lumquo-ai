@@ -455,6 +455,33 @@ export function createModInstallPlan(input: ModInstallPlanInput): ModInstallPlan
 }
 
 
+
+export type InstalledModManifestSource = {
+  folder: string;
+  name: string | null;
+  version: string | null;
+  metadataStatus: "read" | "unknown";
+};
+
+/**
+ * Build a draft manifest from the user's locally inspected mod metadata.
+ * Unknown metadata falls back to the folder name; execution side always stays
+ * unknown because ModInfo.xml inspection does not establish client/server rules.
+ */
+export function createInstalledModManifest(
+  mods: readonly InstalledModManifestSource[],
+): ModManifestEntry[] {
+  return mods.map((mod) => {
+    const name = mod.metadataStatus === "read" ? mod.name?.trim() : "";
+    const version = mod.metadataStatus === "read" ? mod.version?.trim() : "";
+    return {
+      modId: name || mod.folder.trim(),
+      version: version || "unknown",
+      executionSide: "unknown",
+    };
+  });
+}
+
 export type ModManifestEntry = {
   modId: string;
   version: string;

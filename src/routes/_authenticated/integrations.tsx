@@ -19,7 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { LumquoLogo } from "@/components/lumquo-logo";
 import { cn } from "@/lib/utils";
-import { analyzeInstalledModDependencies, compareModManifests } from "@/lib/game-mod-manager";
+import { analyzeInstalledModDependencies, compareModManifests, createInstalledModManifest } from "@/lib/game-mod-manager";
 import { GAME_MOD_SOURCES } from "@/lib/game-mod-catalogue";
 
 export const Route = createFileRoute("/_authenticated/integrations")({
@@ -558,6 +558,26 @@ function GameModManagerPanel() {
     }
   }
 
+
+  function fillClientManifestFromLocalMods() {
+    const mods = modInspection?.mods ?? [];
+    if (mods.length === 0) return;
+    const draft = createInstalledModManifest(
+      mods.map((mod) => ({
+        folder: mod.folder,
+        name: mod.name,
+        version: mod.version,
+        metadataStatus: mod.metadata_status,
+      })),
+    );
+    setClientManifestJson(JSON.stringify(draft, null, 2));
+    setManifestComparison(null);
+    setError("");
+    setNotice(
+      "Filled the client draft from locally detected ModInfo.xml files. Execution sides remain unknown; review the IDs and versions before comparing.",
+    );
+  }
+
   function compareManifests() {
     try {
       const clientManifest: unknown = JSON.parse(clientManifestJson);
@@ -865,15 +885,25 @@ function GameModManagerPanel() {
                 <p className="text-xs font-semibold">4. Compare multiplayer mod lists</p>
                 <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Paste the mod manifests supplied by the client and server. This is an offline comparison only; Lumquo does not connect to or inspect a live server.</p>
               </div>
-              <label className="block space-y-1 text-[11px]">
-                <span className="font-medium">Client manifest (JSON array)</span>
-                <textarea value={clientManifestJson} onChange={(event) => { setClientManifestJson(event.target.value); setManifestComparison(null); }} placeholder={'[{"modId":"ExampleMod","version":"1.0.0","executionSide":"both"}]'} rows={4} spellCheck={false} className="w-full rounded-lg border border-border bg-background p-2 font-mono text-[10px] leading-5" />
-              </label>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="lumquo-client-mod-manifest" className="text-[11px] font-medium">Client manifest (JSON array)</label>
+                  <button
+                    type="button"
+                    disabled={busy !== "" || !modInspection || modInspection.mods.length === 0}
+                    onClick={fillClientManifestFromLocalMods}
+                    className="text-[10px] font-medium text-primary disabled:opacity-50"
+                  >
+                    Use detected local mods
+                  </button>
+                </div>
+                <textarea id="lumquo-client-mod-manifest" value={clientManifestJson} onChange={(event) => { setClientManifestJson(event.target.value); setManifestComparison(null); }} placeholder={'[{"modId":"ExampleMod","version":"1.0.0","executionSide":"unknown"}]'} rows={4} spellCheck={false} className="w-full rounded-lg border border-border bg-background p-2 font-mono text-[10px] leading-5" />
+              </div>
               <label className="block space-y-1 text-[11px]">
                 <span className="font-medium">Server manifest (JSON array)</span>
                 <textarea value={serverManifestJson} onChange={(event) => { setServerManifestJson(event.target.value); setManifestComparison(null); }} placeholder={'[{"modId":"ExampleMod","version":"1.0.0","executionSide":"both"}]'} rows={4} spellCheck={false} className="w-full rounded-lg border border-border bg-background p-2 font-mono text-[10px] leading-5" />
               </label>
-              <p className="text-[10px] leading-4 text-muted-foreground">Each entry needs modId, version and executionSide: client, server, both or unknown. Each list is limited to 2,000 entries.</p>
+              <p className="text-[10px] leading-4 text-muted-foreground">Each entry needs modId, version and executionSide: client, server, both or unknown. Each list is limited to 2,000 entries. The local draft includes only detected root-level ModInfo.xml files; execution side stays unknown and you should review all values before comparison.</p>
               <button type="button" disabled={!clientManifestJson.trim() || !serverManifestJson.trim()} onClick={compareManifests} className="w-full rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50">Compare manifests</button>
               {manifestComparison && (
                 <div className="space-y-2 rounded-md bg-muted/50 p-2 text-[11px]">
