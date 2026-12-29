@@ -172,3 +172,5 @@ Archive and relative-folder path validation also rejects Windows device names (i
 Continuous integration now runs the desktop companion and Game Mod Manager Python contract suite on both Ubuntu and a native Windows runner. This improves coverage of the Windows-specific Steam and filesystem target; it still does not replace a real browser/Steam/game installation test on the user's PC.
 
 Windows path resolution must not treat a short 8.3 alias (for example, a user-profile path rendered as `RUNNER~1`) as a symbolic link. The companion now checks every path component with `lstat` for actual symlinks/reparse points, resolves the canonical path, and verifies both names identify the same filesystem object. Steam discovery, selected game roots and archive paths use the same check.
+
+The same component-by-component resolver also handles not-yet-created backup/state paths. It validates each existing directory component, permits canonical Windows short-name aliases after filesystem-identity verification, and carries only the missing suffix forward for later safe directory creation. Existing symlink/reparse and non-directory components are refused.

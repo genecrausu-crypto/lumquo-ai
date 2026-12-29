@@ -83,7 +83,7 @@ class ModMetadataInspectionTests(unittest.TestCase):
 
             def swap_before_open(path, flags, *args, **kwargs):
                 nonlocal swapped
-                if Path(path) == metadata and not swapped:
+                if Path(path).resolve() == metadata.resolve() and not swapped:
                     swapped = True
                     displaced = metadata.with_name("ModInfo.original")
                     os.replace(metadata, displaced)

@@ -83,32 +83,54 @@ def _is_reparse_point(info: os.stat_result) -> bool:
     return bool(attributes & _REPARSE_POINT)
 
 
-def _resolve_path_rejecting_reparse_components(path: Path) -> Path:
-    """Resolve a path while rejecting actual symlink/reparse components, not 8.3 aliases."""
+def _resolve_path_rejecting_reparse_components(
+    path: Path,
+    *,
+    strict: bool = True,
+) -> Path:
+    """Resolve a path while rejecting symlink/reparse components but allowing Windows 8.3 aliases."""
     absolute = Path(os.path.abspath(os.fspath(path.expanduser())))
     if not absolute.anchor:
         raise OSError("Path is not absolute.")
 
-    def check_components(candidate: Path) -> None:
+    def inspect_existing(candidate: Path) -> tuple[Path, tuple[str, ...]]:
         current = Path(candidate.anchor)
         root_info = current.lstat()
         if stat.S_ISLNK(root_info.st_mode) or _is_reparse_point(root_info):
             raise OSError("Path contains a symbolic-link or reparse-point component.")
-        for component in candidate.parts[1:]:
+
+        components = candidate.parts[1:]
+        for index, component in enumerate(components):
             current = current / component
-            info = current.lstat()
+            try:
+                info = current.lstat()
+            except FileNotFoundError:
+                return current.parent, components[index:]
             if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
                 raise OSError("Path contains a symbolic-link or reparse-point component.")
+            if index < len(components) - 1 and not stat.S_ISDIR(info.st_mode):
+                raise NotADirectoryError(os.fspath(current))
+        return current, ()
 
-    check_components(absolute)
-    resolved = absolute.resolve(strict=True)
-    # Re-check after resolution to narrow the path-swap window. Windows 8.3 short
-    # names may resolve to long names; those are accepted when both identify the
-    # same filesystem object.
-    check_components(absolute)
-    check_components(resolved)
-    if not os.path.samestat(absolute.stat(), resolved.stat()):
+    existing_prefix, missing_parts = inspect_existing(absolute)
+    if strict and missing_parts:
+        raise FileNotFoundError(os.fspath(absolute))
+
+    resolved_prefix = existing_prefix.resolve(strict=True)
+    # Re-check both spellings after resolution. Windows 8.3 short names may
+    # resolve to long names; accept them only when both identify the same object.
+    rechecked_prefix, rechecked_missing = inspect_existing(existing_prefix)
+    if rechecked_missing or rechecked_prefix != existing_prefix:
+        raise OSError("Path changed while its existing components were being checked.")
+    resolved_check, resolved_missing = inspect_existing(resolved_prefix)
+    if resolved_missing or resolved_check != resolved_prefix:
+        raise OSError("Resolved path changed while its components were being checked.")
+    if not os.path.samestat(existing_prefix.stat(), resolved_prefix.stat()):
         raise OSError("Path resolution changed the selected filesystem object.")
+
+    resolved = resolved_prefix.joinpath(*missing_parts)
+    if strict and missing_parts:
+        raise FileNotFoundError(os.fspath(absolute))
     return resolved
 
 
@@ -866,11 +888,15 @@ def _default_state_directory() -> Path:
 def _game_state_folder(game_root: Path, state_directory: str | os.PathLike[str] | None) -> Path:
     base = Path(state_directory).expanduser() if state_directory is not None else _default_state_directory()
     try:
-        resolved = base.resolve(strict=False)
-        if base.absolute() != resolved:
-            raise ModInventoryError("The installer state folder cannot traverse a symbolic-link path.")
+        resolved = _resolve_path_rejecting_reparse_components(base, strict=False)
+        if resolved.exists():
+            info = resolved.lstat()
+            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+                raise ModInventoryError("The installer state folder contains a link or non-directory component.")
+    except ModInventoryError:
+        raise
     except OSError as exc:
-        raise ModInventoryError("The installer state folder is not accessible.") from exc
+        raise ModInventoryError("The installer state folder contains a link or non-directory component.") from exc
     if resolved == game_root or game_root in resolved.parents:
         raise ModInventoryError("Backups and install records must be stored outside the game folder.")
     game_key = hashlib.sha256(str(game_root).casefold().encode("utf-8")).hexdigest()[:20]
