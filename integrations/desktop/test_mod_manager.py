@@ -56,11 +56,13 @@ class ModMetadataInspectionTests(unittest.TestCase):
             self.assertEqual(alpha["metadata_status"], "unknown")
             self.assertTrue(any("entity" in warning.lower() for warning in alpha["warnings"]))
 
-    def test_rejects_metadata_file_over_size_limit(self):
+    def test_reports_metadata_file_over_size_limit_as_unknown(self):
         with tempfile.TemporaryDirectory() as temporary:
             game = self.make_game(Path(temporary))
-            with self.assertRaises(ModInventoryError):
-                inspect_installed_mods(game, max_metadata_bytes=10)
+            result = inspect_installed_mods(game, max_metadata_bytes=10)
+            alpha = next(item for item in result["mods"] if item["folder"] == "Alpha")
+            self.assertEqual(alpha["metadata_status"], "unknown")
+            self.assertTrue(any("size limit" in warning for warning in alpha["warnings"]))
 
     def test_rejects_invalid_inspection_limits(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -406,10 +406,11 @@ def inspect_installed_mods(
         }
         try:
             raw = read_metadata(mod_name)
-            upper = raw.upper()
-            if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+            xml_text = raw.decode("utf-8-sig", errors="strict")
+            upper = xml_text.upper()
+            if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
                 raise ModInventoryError("XML document types and entity declarations are not accepted.")
-            root_element = ET.fromstring(raw)
+            root_element = ET.fromstring(xml_text)
             fields: dict[str, str] = {}
             dependencies: list[dict[str, str | None]] = []
             for element in root_element.iter():
