@@ -210,3 +210,8 @@ Backups, install rollback restores, uninstall snapshots and uninstall restores a
 ## Mod metadata in ZIP previews
 
 Before the user approves an installation, the local companion reads each detected root-level `ModInfo.xml` directly from the selected ZIP, without extracting files. Parsing reuses the bounded UTF-8/XML parser used by installed-mod inspection, rejects DTD/entity declarations, caps each metadata file at 128 KiB, limits dependency declarations to 100 per mod, and inspects at most 200 mods per archive. Oversized, malformed or unreadable metadata is marked unknown without silently blocking an otherwise valid file plan. The UI displays only escaped text fields and explicitly states that declared dependency names and versions are not checked against installed mods or game compatibility.
+
+
+## ZIP dependency presence checks
+
+For each readable archive ModInfo entry, the preview compares declared dependency names against both the selected installation's inspected mod aliases and other mods included in the same ZIP. The UI distinguishes dependencies already detected locally, included in the incoming archive, not detected, or ambiguous. Matching is case-insensitive exact-name matching across folder/internal/display names. A detected name does not prove the declared version is satisfied; version constraints, load order, game-version support and runtime compatibility remain unverified.

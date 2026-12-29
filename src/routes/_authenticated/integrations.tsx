@@ -19,7 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { LumquoLogo } from "@/components/lumquo-logo";
 import { cn } from "@/lib/utils";
-import { analyzeInstalledModDependencies, compareModManifests, createInstalledModManifest } from "@/lib/game-mod-manager";
+import { analyzeArchiveModDependencies, analyzeInstalledModDependencies, compareModManifests, createInstalledModManifest } from "@/lib/game-mod-manager";
 import { GAME_MOD_SOURCES } from "@/lib/game-mod-catalogue";
 
 export const Route = createFileRoute("/_authenticated/integrations")({
@@ -383,6 +383,30 @@ function GameModManagerPanel() {
   const dependencyReportsByFolder = useMemo(
     () => new Map(dependencyReports.map((report) => [report.folder, report])),
     [dependencyReports],
+  );
+
+  const archiveDependencyReports = useMemo(
+    () => analyzeArchiveModDependencies(
+      (preview?.archive_mods ?? []).map((mod) => ({
+        folder: mod.folder,
+        name: mod.name,
+        displayName: mod.display_name,
+        metadataStatus: mod.metadata_status,
+        dependencies: mod.dependencies,
+      })),
+      (modInspection?.mods ?? []).map((mod) => ({
+        folder: mod.folder,
+        name: mod.name,
+        displayName: mod.display_name,
+        metadataStatus: mod.metadata_status,
+        dependencies: mod.dependencies,
+      })),
+    ),
+    [preview, modInspection],
+  );
+  const archiveDependencyReportsByFolder = useMemo(
+    () => new Map(archiveDependencyReports.map((report) => [report.folder, report])),
+    [archiveDependencyReports],
   );
 
   useEffect(() => {
@@ -869,6 +893,23 @@ function GameModManagerPanel() {
                         <p className="text-[10px] leading-4 text-muted-foreground">
                           No dependency declarations found; this does not prove the mod has no requirements.
                         </p>
+                      )}
+                      {archiveDependencyReportsByFolder.get(mod.folder)?.dependencies.map((dependency, index) => (
+                        <p key={mod.folder + ":dependency:" + index} className="text-[10px] leading-4 text-muted-foreground">
+                          {dependency.status === "found_installed"
+                            ? "Dependency already detected in installed mods: " + dependency.matchedFolder
+                            : dependency.status === "found_in_archive"
+                              ? "Dependency included in this ZIP: " + dependency.matchedFolder
+                              : dependency.status === "ambiguous"
+                                ? "Dependency match is ambiguous; check installed and ZIP mod names: " + dependency.name
+                                : "Dependency not detected in installed mods or this ZIP: " + dependency.name}
+                        </p>
+                      ))}
+                      {archiveDependencyReportsByFolder.get(mod.folder)?.status === "resolved" && (
+                        <p className="text-[10px] leading-4 text-emerald-600">All declared dependency names were found. Version requirements remain unverified.</p>
+                      )}
+                      {archiveDependencyReportsByFolder.get(mod.folder)?.status === "warning" && (
+                        <p className="text-[10px] leading-4 text-amber-600">One or more declared dependencies need manual review before installation.</p>
                       )}
                       {mod.warnings.map((warning, index) => (
                         <p key={mod.folder + ":warning:" + index} className="text-[10px] leading-4 text-amber-600">{warning}</p>

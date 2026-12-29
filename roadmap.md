@@ -451,3 +451,4 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Allow the user to draft the client-side multiplayer manifest from locally detected ModInfo.xml metadata, preserving unknown versions and leaving all execution-side classifications unknown for manual review.
 - [x] Treat the `unknown` version sentinel as unverified during client/server comparison, not as a concrete version mismatch; show this separately from confirmed version differences.
 - [x] Inspect bounded ModInfo.xml metadata directly from the selected ZIP during preview; display mod name, version and declared dependencies before approval, with oversized or unreadable metadata marked unknown and capped lists clearly reported.
+- [x] Compare ZIP-declared dependency names with the selected installation's readable mod inventory and other mods in the same ZIP; distinguish installed, included, missing and ambiguous matches without claiming version compatibility.

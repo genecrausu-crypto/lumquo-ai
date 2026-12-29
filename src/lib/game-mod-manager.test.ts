@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  analyzeArchiveModDependencies,
   analyzeInstalledModDependencies,
   compareModManifests,
   createInstalledModManifest,
@@ -369,6 +370,96 @@ describe("installed mod dependency diagnostics", () => {
   });
 });
 
+
+
+describe("archive dependency presence diagnostics", () => {
+  const mod = (
+    folder: string,
+    name: string,
+    displayName: string | null,
+    dependencies: { name: string; version: string | null }[],
+  ) => ({
+    folder,
+    name,
+    displayName,
+    metadataStatus: "read" as const,
+    dependencies,
+  });
+
+  it("finds dependencies in the installed inventory or elsewhere in the same ZIP", () => {
+    const reports = analyzeArchiveModDependencies(
+      [
+        mod("Expansion", "Expansion", "Expansion Pack", [
+          { name: "CoreMod", version: "2.0" },
+          { name: "SharedLib", version: "1.1" },
+        ]),
+        mod("Core", "CoreMod", null, []),
+      ],
+      [mod("Shared", "SharedLib", "Shared Library", [])],
+    );
+    expect(reports[0]).toMatchObject({
+      status: "resolved",
+      dependencies: [
+        { name: "CoreMod", status: "found_in_archive", matchedFolder: "Core", declaredVersion: "2.0" },
+        { name: "SharedLib", status: "found_installed", matchedFolder: "Shared", declaredVersion: "1.1" },
+      ],
+    });
+    expect(reports[0]?.message).toContain("Version requirements are not checked");
+  });
+
+  it("warns about missing and ambiguous dependency names without guessing", () => {
+    const reports = analyzeArchiveModDependencies(
+      [mod("Expansion", "Expansion", null, [
+        { name: "MissingCore", version: null },
+        { name: "SharedCore", version: "1.0" },
+      ])],
+      [
+        mod("CoreA", "SharedCore", null, []),
+        mod("CoreB", "sharedcore", null, []),
+      ],
+    );
+    expect(reports[0]).toMatchObject({
+      status: "warning",
+      dependencies: [
+        { name: "MissingCore", status: "not_found", matchedFolder: null },
+        { name: "SharedCore", status: "ambiguous", matchedFolder: null },
+      ],
+    });
+  });
+
+  it("treats unavailable or empty archive metadata as unknown and avoids self-matching", () => {
+    const reports = analyzeArchiveModDependencies(
+      [
+        mod("Self", "Self", null, [{ name: "Self", version: null }]),
+        {
+          folder: "Unread",
+          name: "Unread",
+          metadataStatus: "unknown" as const,
+          dependencies: [],
+        },
+        mod("NoDependencies", "NoDependencies", null, []),
+      ],
+      [],
+    );
+    expect(reports[0]).toMatchObject({
+      status: "warning",
+      dependencies: [{ status: "not_found", matchedFolder: null }],
+    });
+    expect(reports[1]).toMatchObject({ status: "unknown", dependencies: [] });
+    expect(reports[2]).toMatchObject({ status: "unknown", dependencies: [] });
+  });
+
+  it("prefers an installed match when the same mod folder is also being updated from the ZIP", () => {
+    const [report] = analyzeArchiveModDependencies(
+      [mod("Expansion", "Expansion", null, [{ name: "CoreMod", version: "1.0" }])],
+      [mod("Core", "CoreMod", null, []), mod("core", "CoreMod", null, [])],
+    );
+    expect(report?.dependencies[0]).toMatchObject({
+      status: "ambiguous",
+      matchedFolder: null,
+    });
+  });
+});
 
 describe("draft manifest from the local installed mod list", () => {
   it("uses readable metadata where available and marks unknown fields conservatively", () => {

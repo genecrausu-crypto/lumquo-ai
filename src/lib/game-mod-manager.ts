@@ -120,6 +120,120 @@ export function analyzeInstalledModDependencies(
   });
 }
 
+
+export type ArchiveModDependencyFinding = {
+  name: string;
+  declaredVersion: string | null;
+  status: "found_installed" | "found_in_archive" | "not_found" | "ambiguous";
+  matchedFolder: string | null;
+};
+
+export type ArchiveModDependencyReport = {
+  folder: string;
+  status: "resolved" | "warning" | "unknown";
+  message: string;
+  dependencies: readonly ArchiveModDependencyFinding[];
+};
+
+/**
+ * Check ZIP-declared dependency names against the installed inventory and
+ * other mods in the same archive. This is exact name matching only; it does
+ * not validate version constraints, game compatibility or load order.
+ */
+export function analyzeArchiveModDependencies(
+  archiveMods: readonly InstalledModDependencySource[],
+  installedMods: readonly InstalledModDependencySource[],
+): ArchiveModDependencyReport[] {
+  const aliases = new Map<string, Map<string, { folder: string; source: "installed" | "archive" }>>();
+  const normalize = (value: string | null | undefined) =>
+    typeof value === "string" ? value.trim().toLocaleLowerCase("en-US") : "";
+
+  const addAliases = (mods: readonly InstalledModDependencySource[], source: "installed" | "archive") => {
+    for (const mod of mods) {
+      for (const alias of [mod.folder, mod.name, mod.displayName]) {
+        const key = normalize(alias);
+        if (!key) continue;
+        const matches = aliases.get(key) ?? new Map<string, { folder: string; source: "installed" | "archive" }>();
+        const folderKey = normalize(mod.folder);
+        const previous = matches.get(folderKey);
+        if (!previous || (previous.source === "archive" && source === "installed")) {
+          matches.set(folderKey, { folder: mod.folder, source });
+        }
+        aliases.set(key, matches);
+      }
+    }
+  };
+
+  addAliases(installedMods, "installed");
+  addAliases(archiveMods, "archive");
+
+  return archiveMods.map((mod) => {
+    if (mod.metadataStatus !== "read") {
+      return {
+        folder: mod.folder,
+        status: "unknown",
+        message: "ModInfo.xml metadata could not be read, so archive dependencies are unknown.",
+        dependencies: [],
+      };
+    }
+
+    const declared = Array.isArray(mod.dependencies)
+      ? mod.dependencies.filter((item) => item && typeof item.name === "string" && item.name.trim()).slice(0, 100)
+      : [];
+    if (declared.length === 0) {
+      return {
+        folder: mod.folder,
+        status: "unknown",
+        message: "No dependency declarations were found; this does not prove the mod has no requirements.",
+        dependencies: [],
+      };
+    }
+
+    const selfFolder = normalize(mod.folder);
+    const dependencies = declared.map((dependency) => {
+      const name = dependency.name.trim();
+      const matches = [...(aliases.get(normalize(name))?.values() ?? [])].filter(
+        (match) => match.source !== "archive" || normalize(match.folder) !== selfFolder,
+      );
+      if (matches.length > 1) {
+        return {
+          name,
+          declaredVersion: dependency.version,
+          status: "ambiguous" as const,
+          matchedFolder: null,
+        };
+      }
+      const match = matches[0];
+      if (!match) {
+        return {
+          name,
+          declaredVersion: dependency.version,
+          status: "not_found" as const,
+          matchedFolder: null,
+        };
+      }
+      return {
+        name,
+        declaredVersion: dependency.version,
+        status: match.source === "installed" ? "found_installed" as const : "found_in_archive" as const,
+        matchedFolder: match.folder,
+      };
+    });
+
+    const unresolved = dependencies.some(
+      (dependency) => dependency.status === "not_found" || dependency.status === "ambiguous",
+    );
+    return {
+      folder: mod.folder,
+      status: unresolved ? "warning" : "resolved",
+      message: unresolved
+        ? "One or more declared dependency names were not found or matched more than one mod."
+        : "All declared dependency names were found in the installed inventory or this ZIP. Version requirements are not checked.",
+      dependencies,
+    };
+  });
+}
+
 export type ModArchiveEntry = {
   path: string;
   sizeBytes: number;
