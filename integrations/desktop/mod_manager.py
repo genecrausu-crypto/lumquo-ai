@@ -1058,9 +1058,26 @@ def _load_mod_install_manifest(
         info = manifest_path.lstat()
         if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
             raise ModInventoryError("The install manifest is not a regular file.")
-        if info.st_size <= 0 or info.st_size > 1024 * 1024:
+        max_manifest_bytes = 1024 * 1024
+        if info.st_size <= 0 or info.st_size > max_manifest_bytes:
             raise ModInventoryError("The install manifest is empty or exceeds its size limit.")
-        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        # Re-check the opened file identity after lstat so a path swapped to a
+        # symlink or another file between validation and open is refused.
+        # Read at most one byte beyond the limit even if the file grows later.
+        with manifest_path.open("rb") as source:
+            opened_info = os.fstat(source.fileno())
+            if (
+                not stat.S_ISREG(opened_info.st_mode)
+                or _is_reparse_point(opened_info)
+                or not os.path.samestat(info, opened_info)
+            ):
+                raise ModInventoryError("The install manifest changed while it was being opened.")
+            if opened_info.st_size <= 0 or opened_info.st_size > max_manifest_bytes:
+                raise ModInventoryError("The install manifest is empty or exceeds its size limit.")
+            raw_payload = source.read(max_manifest_bytes + 1)
+        if not raw_payload or len(raw_payload) > max_manifest_bytes:
+            raise ModInventoryError("The install manifest is empty or exceeds its size limit.")
+        payload = json.loads(raw_payload.decode("utf-8"))
     except ModInventoryError:
         raise
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:

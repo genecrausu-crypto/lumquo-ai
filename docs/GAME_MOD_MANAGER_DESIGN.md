@@ -148,3 +148,8 @@ The local companion can inspect each root-level `ModInfo.xml` beneath the select
 ## Bounded managed-install history
 
 The desktop companion caps managed-install history directory enumeration at 1,000 entries before sorting or loading manifests. This bounds work even when the local state folder contains many invalid or unexpected entries; an oversized folder is reported as unsafe to inspect rather than silently truncating the history. The UI still returns at most 200 valid install summaries. Regression tests cover the accepted 1,000-entry boundary and rejection of the 1,001st entry.
+
+
+## Manifest read race hardening
+
+Before uninstall trusts a managed-install manifest, the desktop companion checks the file type and size, opens it, verifies that the opened file is the same filesystem object inspected by the metadata check, and reads no more than 1 MiB plus one byte. A path swapped to a different file between the metadata check and open is rejected. This narrows a local time-of-check/time-of-use window and bounds manifest memory use; it does not claim to eliminate every possible filesystem race on every operating system.

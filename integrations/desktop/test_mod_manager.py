@@ -701,6 +701,29 @@ class ModArchiveUninstallTests(unittest.TestCase):
             self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<original/>")
             self.assertEqual((game / "Mods" / "Example" / "Config" / "items.xml").read_text(encoding="utf-8"), "<original-items/>")
 
+    def test_refuses_manifest_path_swap_between_metadata_check_and_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game, _, state, install_id = self.install_simple_mod(root)
+            manifest_path = next(state.rglob("manifest.json"))
+            original_open = Path.open
+            swapped = False
+
+            def swap_before_open(path, *args, **kwargs):
+                nonlocal swapped
+                if path == manifest_path and not swapped:
+                    swapped = True
+                    displaced = manifest_path.with_name("manifest.original")
+                    os.replace(manifest_path, displaced)
+                    manifest_path.write_text(displaced.read_text(encoding="utf-8"), encoding="utf-8")
+                return original_open(path, *args, **kwargs)
+
+            with mock.patch.object(Path, "open", swap_before_open):
+                with self.assertRaisesRegex(ModInventoryError, "changed while it was being opened"):
+                    uninstall_mod_install(game, install_id, approved=True, state_directory=state)
+            self.assertTrue((game / "Mods" / "Example" / "ModInfo.xml").exists())
+            self.assertTrue((game / "Mods" / "Example" / "Config" / "items.xml").exists())
+
     def test_refuses_to_remove_files_changed_after_install(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
