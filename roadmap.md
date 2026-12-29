@@ -440,4 +440,4 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Reject Windows path aliases such as trailing-dot/space segments and reserved device names across archive paths, relative mod paths and Steam app-manifest install-directory names.
 - [x] Run the complete desktop companion/Game Mod Manager Python suite on a native Windows runner in addition to the existing Linux quality checks.
 - [x] Allow Windows 8.3 short-path aliases when the path components are real directories, while continuing to reject symlink and reparse-point components; normalize Steam path test expectations to resolved paths.
-- [x] Apply short-path-safe component validation to non-existent installer state paths as well as existing Steam/game/archive paths; fix ModInfo swap-test matching for canonical Windows paths.
+- [x] Apply short-path-safe component validation to non-existent installer state paths as well as existing Steam/game/archive paths; fix ModInfo swap-test matching for canonical Windows paths. The Windows CI follow-up also normalizes the managed-manifest swap-test path comparison.

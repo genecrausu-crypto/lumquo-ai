@@ -174,3 +174,5 @@ Continuous integration now runs the desktop companion and Game Mod Manager Pytho
 Windows path resolution must not treat a short 8.3 alias (for example, a user-profile path rendered as `RUNNER~1`) as a symbolic link. The companion now checks every path component with `lstat` for actual symlinks/reparse points, resolves the canonical path, and verifies both names identify the same filesystem object. Steam discovery, selected game roots and archive paths use the same check.
 
 The same component-by-component resolver also handles not-yet-created backup/state paths. It validates each existing directory component, permits canonical Windows short-name aliases after filesystem-identity verification, and carries only the missing suffix forward for later safe directory creation. Existing symlink/reparse and non-directory components are refused.
+
+The managed-install manifest race regression compares canonical paths so it exercises the same test under Windows 8.3 temporary-directory aliases and Unix paths.

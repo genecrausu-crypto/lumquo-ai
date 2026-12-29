@@ -840,7 +840,7 @@ class ModArchiveUninstallTests(unittest.TestCase):
 
             def swap_before_open(path, *args, **kwargs):
                 nonlocal swapped
-                if path == manifest_path and not swapped:
+                if path.resolve() == manifest_path.resolve() and not swapped:
                     swapped = True
                     displaced = manifest_path.with_name("manifest.original")
                     os.replace(manifest_path, displaced)
