@@ -494,6 +494,38 @@ class ModArchiveInstallTests(unittest.TestCase):
             self.assertFalse((outside / "installs").exists())
             self.assertFalse((game / "Mods").exists())
 
+    def test_failed_state_validation_never_removes_preexisting_external_install_folder(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            state = root / "state"
+            state.mkdir()
+            outside = root / "outside-state"
+            outside.mkdir()
+
+            game_key = hashlib.sha256(str(game.resolve()).casefold().encode("utf-8")).hexdigest()[:20]
+            install_id = "a" * 32
+            redirected_install = outside / "installs" / install_id
+            redirected_install.mkdir(parents=True)
+            marker = redirected_install / "owner-data.txt"
+            marker.write_text("pre-existing external data", encoding="utf-8")
+
+            try:
+                (state / game_key).symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Directory symlinks are unavailable in this environment")
+
+            archive = self.make_archive(root / "mod.zip", {"Example/ModInfo.xml": "<xml/>"})
+            with mock.patch("mod_manager.uuid.uuid4", return_value=mock.Mock(hex=install_id)):
+                with self.assertRaisesRegex(ModInventoryError, "link or non-directory"):
+                    install_mod_archive(archive, game, approved=True, state_directory=state)
+
+            self.assertTrue(marker.is_file())
+            self.assertEqual(marker.read_text(encoding="utf-8"), "pre-existing external data")
+            self.assertTrue(redirected_install.is_dir())
+            self.assertFalse((game / "Mods").exists())
+
     def test_installs_to_mods_folder_and_writes_manifest_outside_game(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
