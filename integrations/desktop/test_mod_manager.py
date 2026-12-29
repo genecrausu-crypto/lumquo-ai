@@ -542,6 +542,34 @@ class ModArchivePreviewTests(unittest.TestCase):
             self.assertEqual(preview.archive_mods[0]["metadata_status"], "unknown")
             self.assertTrue(any("exceeds the metadata inspection size limit" in warning for warning in preview.archive_mods[0]["warnings"]))
 
+    def test_preview_keeps_install_available_for_malformed_and_rejected_xml_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            too_many_dependencies = "".join(
+                f'<Dependency name="Dependency{index}" version="1.0"/>'
+                for index in range(101)
+            )
+            archive = self.make_archive(root / "untrusted-metadata.zip", {
+                "Malformed/ModInfo.xml": '<xml><Name value="Broken"></xml>',
+                "DtdMod/ModInfo.xml": '<!DOCTYPE xml [<!ENTITY x "blocked">]><xml><Name value="DtdMod"/></xml>',
+                "TooMany/ModInfo.xml": f"<xml><Dependencies>{too_many_dependencies}</Dependencies></xml>",
+            })
+
+            preview = create_mod_archive_preview(archive, game)
+
+            self.assertEqual(preview.status, "ready")
+            self.assertEqual(len(preview.archive_mods), 3)
+            by_folder = {item["folder"]: item for item in preview.archive_mods}
+            self.assertEqual(by_folder["Malformed"]["metadata_status"], "unknown")
+            self.assertTrue(any("not valid UTF-8 XML" in warning for warning in by_folder["Malformed"]["warnings"]))
+            self.assertEqual(by_folder["DtdMod"]["metadata_status"], "unknown")
+            self.assertTrue(any("DOCTYPE" in warning or "entity declarations" in warning for warning in by_folder["DtdMod"]["warnings"]))
+            self.assertEqual(by_folder["TooMany"]["metadata_status"], "unknown")
+            self.assertTrue(any("too many dependencies" in warning for warning in by_folder["TooMany"]["warnings"]))
+            self.assertFalse((game / "Mods").exists())
+
     def test_preview_caps_archive_metadata_inspection_and_reports_truncation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
