@@ -294,6 +294,18 @@ type LocalModPreview = {
   file_count: number;
   total_bytes: number;
   overwrite_count: number;
+  archive_mods?: Array<{
+    folder: string;
+    name: string;
+    display_name: string | null;
+    author: string | null;
+    version: string | null;
+    description: string | null;
+    dependencies: Array<{ name: string; version: string | null }>;
+    metadata_status: "read" | "unknown";
+    warnings: string[];
+  }>;
+  archive_mod_metadata_truncated?: boolean;
 };
 type LocalManagedModInstall = {
   install_id: string;
@@ -834,6 +846,46 @@ function GameModManagerPanel() {
               <p className="text-[11px] text-muted-foreground">
                 {preview.file_count} files · {formatLocalBytes(preview.total_bytes)} · {preview.overwrite_count} replacements · {preview.mod_folders.length} mod folder(s)
               </p>
+              {(preview.archive_mods ?? []).length > 0 && (
+                <div className="space-y-2 rounded-md border border-border bg-background p-2">
+                  <div>
+                    <p className="text-[11px] font-semibold">Metadata detected in ZIP</p>
+                    <p className="text-[10px] leading-4 text-muted-foreground">
+                      Untrusted ModInfo.xml display data only. Dependency names and versions are not validated against your installed mods or the game.
+                    </p>
+                  </div>
+                  {(preview.archive_mods ?? []).slice(0, 20).map((mod) => (
+                    <div key={mod.folder} className="space-y-1 border-t border-border pt-2">
+                      <p className="text-[10px] font-semibold">
+                        {mod.display_name || mod.name || mod.folder}
+                        <span className="ml-1 font-normal text-muted-foreground">· {mod.version || "Version not declared"}</span>
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">{mod.folder}{mod.author ? " · " + mod.author : ""}</p>
+                      {mod.dependencies.length > 0 ? (
+                        <p className="text-[10px] leading-4 text-muted-foreground">
+                          Declares: {mod.dependencies.map((dependency) => dependency.name + (dependency.version ? " " + dependency.version : "")).join(", ")}
+                        </p>
+                      ) : (
+                        <p className="text-[10px] leading-4 text-muted-foreground">
+                          No dependency declarations found; this does not prove the mod has no requirements.
+                        </p>
+                      )}
+                      {mod.warnings.map((warning, index) => (
+                        <p key={mod.folder + ":warning:" + index} className="text-[10px] leading-4 text-amber-600">{warning}</p>
+                      ))}
+                      {mod.metadata_status === "unknown" && (
+                        <p className="text-[10px] leading-4 text-amber-600">Metadata could not be verified; review this mod manually before installing.</p>
+                      )}
+                    </div>
+                  ))}
+                  {(preview.archive_mods ?? []).length > 20 && (
+                    <p className="text-[10px] text-muted-foreground">Showing 20 of {(preview.archive_mods ?? []).length} inspected mod metadata entries.</p>
+                  )}
+                  {preview.archive_mod_metadata_truncated && (
+                    <p className="text-[10px] text-amber-600">Metadata inspection was capped at 200 mods. The archive may contain additional mod folders.</p>
+                  )}
+                </div>
+              )}
               <div className="max-h-44 space-y-1 overflow-y-auto rounded-md bg-muted/50 p-2">
                 {preview.files.slice(0, 60).map((file) => (
                   <div key={file.path} className="flex items-start justify-between gap-2 text-[10px]">

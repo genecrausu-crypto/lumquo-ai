@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Read-only, bounded inventory of a user-selected game's mod folder.
+"""Permission-scoped 7 Days to Die mod inventory and approved ZIP manager.
 
-This module does not download, extract, install, update, delete, or launch anything.
-The user must explicitly run it and select the game root on their own computer.
+Discovery, inventory, archive preview and metadata inspection are read-only.
+Archive installation and uninstall require separate explicit approvals. This
+module never downloads mods, executes mod code, launches the game, or sends
+game paths or ZIP contents to a cloud API.
 """
 from __future__ import annotations
 
@@ -383,6 +385,73 @@ MAX_MOD_METADATA_BYTES = 128 * 1024
 MAX_INSPECTED_MODS = 200
 
 
+def _unknown_mod_metadata(folder: str, warning: str) -> dict[str, Any]:
+    return {
+        "folder": folder,
+        "name": folder,
+        "display_name": None,
+        "author": None,
+        "version": None,
+        "description": None,
+        "dependencies": [],
+        "metadata_status": "unknown",
+        "warnings": [warning],
+    }
+
+
+def _parse_modinfo_xml_bytes(raw: bytes, folder: str) -> dict[str, Any]:
+    """Parse bounded, untrusted ModInfo XML into display-only metadata."""
+    if len(raw) > MAX_MOD_METADATA_BYTES:
+        return _unknown_mod_metadata(folder, "ModInfo.xml exceeds the metadata inspection size limit.")
+
+    try:
+        xml_text = raw.decode("utf-8-sig", errors="strict")
+        upper = xml_text.upper()
+        if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
+            raise ModInventoryError("XML document types and entity declarations are not accepted.")
+        root_element = ET.fromstring(xml_text)
+        fields: dict[str, str] = {}
+        dependencies: list[dict[str, str | None]] = []
+        for element in root_element.iter():
+            tag = element.tag.rsplit("}", 1)[-1].casefold() if isinstance(element.tag, str) else ""
+            value = element.attrib.get("value") or element.attrib.get("Value")
+            if tag in {"name", "displayname", "author", "version", "description"} and value:
+                fields.setdefault(tag, value[:2000])
+            if tag == "dependency":
+                dependency_name = element.attrib.get("name") or element.attrib.get("Name")
+                dependency_version = element.attrib.get("version") or element.attrib.get("Version")
+                if dependency_name:
+                    dependencies.append({
+                        "name": dependency_name[:200],
+                        "version": dependency_version[:100] if dependency_version else None,
+                    })
+                    if len(dependencies) > 100:
+                        raise ModInventoryError("A mod declares too many dependencies.")
+
+        record: dict[str, Any] = {
+            "folder": folder,
+            "name": fields.get("name") or fields.get("displayname") or folder,
+            "display_name": fields.get("displayname"),
+            "author": fields.get("author"),
+            "version": fields.get("version"),
+            "description": fields.get("description"),
+            "dependencies": dependencies,
+            "metadata_status": "read",
+            "warnings": [],
+        }
+        if not fields.get("version"):
+            record["warnings"].append("Version is not declared in ModInfo.xml.")
+        if not dependencies:
+            record["warnings"].append(
+                "No dependency declarations were found; this does not prove the mod has no requirements."
+            )
+        return record
+    except (ET.ParseError, UnicodeError):
+        return _unknown_mod_metadata(folder, "ModInfo.xml is not valid UTF-8 XML.")
+    except ModInventoryError as exc:
+        return _unknown_mod_metadata(folder, str(exc))
+
+
 def inspect_installed_mods(
     game_root: str | os.PathLike[str],
     mod_directory: str = "Mods",
@@ -464,41 +533,7 @@ def inspect_installed_mods(
             "dependencies": [], "metadata_status": "unknown", "warnings": [],
         }
         try:
-            raw = read_metadata(mod_name)
-            xml_text = raw.decode("utf-8-sig", errors="strict")
-            upper = xml_text.upper()
-            if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
-                raise ModInventoryError("XML document types and entity declarations are not accepted.")
-            root_element = ET.fromstring(xml_text)
-            fields: dict[str, str] = {}
-            dependencies: list[dict[str, str | None]] = []
-            for element in root_element.iter():
-                tag = element.tag.rsplit("}", 1)[-1].casefold() if isinstance(element.tag, str) else ""
-                value = element.attrib.get("value") or element.attrib.get("Value")
-                if tag in {"name", "displayname", "author", "version", "description"} and value:
-                    fields.setdefault(tag, value[:2000])
-                if tag == "dependency":
-                    dependency_name = element.attrib.get("name") or element.attrib.get("Name")
-                    dependency_version = element.attrib.get("version") or element.attrib.get("Version")
-                    if dependency_name:
-                        dependencies.append({"name": dependency_name[:200], "version": dependency_version[:100] if dependency_version else None})
-                        if len(dependencies) > 100:
-                            raise ModInventoryError("A mod declares too many dependencies.")
-            record.update({
-                "name": fields.get("name") or fields.get("displayname") or mod_name,
-                "display_name": fields.get("displayname"),
-                "author": fields.get("author"),
-                "version": fields.get("version"),
-                "description": fields.get("description"),
-                "dependencies": dependencies,
-                "metadata_status": "read",
-            })
-            if not fields.get("version"):
-                record["warnings"].append("Version is not declared in ModInfo.xml.")
-            if not dependencies:
-                record["warnings"].append("No dependency declarations were found; this does not prove the mod has no requirements.")
-        except (ET.ParseError, UnicodeError):
-            record["warnings"].append("ModInfo.xml is not valid UTF-8 XML.")
+            record = _parse_modinfo_xml_bytes(read_metadata(mod_name), mod_name)
         except ModInventoryError as exc:
             record["warnings"].append(str(exc))
         mods.append(record)
@@ -535,6 +570,8 @@ class ModInstallPreview:
     total_bytes: int
     overwrite_count: int
     approval_required: bool
+    archive_mods: tuple[dict[str, Any], ...] = ()
+    archive_mod_metadata_truncated: bool = False
 
 
 def _safe_archive_entry_path(raw_path: str, is_directory: bool) -> tuple[str, ...]:
@@ -831,6 +868,45 @@ def create_mod_archive_preview(
             if not mod_roots:
                 raise ModInventoryError("The archive does not contain a valid mod folder.")
 
+            archive_info_by_path = {info.filename: info for info in infos}
+            mod_info_archive_paths: dict[str, str] = {}
+            for parts, is_directory, _, archive_entry_path in records:
+                relative = parts[prefix_length:]
+                if (
+                    not is_directory
+                    and len(relative) == 2
+                    and relative[-1].casefold() == "modinfo.xml"
+                ):
+                    mod_info_archive_paths[relative[0].casefold()] = archive_entry_path
+
+            ordered_mod_roots = sorted(mod_roots.values(), key=str.casefold)
+            archive_mod_metadata_truncated = len(ordered_mod_roots) > MAX_INSPECTED_MODS
+            archive_mods: list[dict[str, Any]] = []
+            for folder in ordered_mod_roots[:MAX_INSPECTED_MODS]:
+                entry_path = mod_info_archive_paths.get(folder.casefold())
+                archive_info = archive_info_by_path.get(entry_path or "")
+                if archive_info is None:
+                    metadata = _unknown_mod_metadata(
+                        folder,
+                        "ModInfo.xml was not available for metadata inspection.",
+                    )
+                elif archive_info.file_size > MAX_MOD_METADATA_BYTES:
+                    metadata = _unknown_mod_metadata(
+                        folder,
+                        "ModInfo.xml exceeds the metadata inspection size limit; the install preview remains available.",
+                    )
+                else:
+                    with bundle.open(archive_info, "r") as metadata_source:
+                        raw_metadata = metadata_source.read(MAX_MOD_METADATA_BYTES + 1)
+                    if len(raw_metadata) > MAX_MOD_METADATA_BYTES:
+                        metadata = _unknown_mod_metadata(
+                            folder,
+                            "ModInfo.xml exceeds the metadata inspection size limit; the install preview remains available.",
+                        )
+                    else:
+                        metadata = _parse_modinfo_xml_bytes(raw_metadata, folder)
+                archive_mods.append(metadata)
+
             planned: list[PlannedInstallFile] = []
             ignored: list[str] = []
             for parts, is_directory, size_bytes, archive_entry_path in records:
@@ -911,6 +987,8 @@ def create_mod_archive_preview(
                 total_bytes=sum(item.size_bytes for item in resolved_plan),
                 overwrite_count=len(exact_conflicts),
                 approval_required=True,
+                archive_mods=tuple(archive_mods),
+                archive_mod_metadata_truncated=archive_mod_metadata_truncated,
             )
     except ModInventoryError:
         raise

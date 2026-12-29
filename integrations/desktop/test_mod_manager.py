@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from mod_manager import MAX_RECOVERY_RECORD_BYTES, _copy_checked_regular_file, MAX_RECOVERY_RECORDS, ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
+from mod_manager import MAX_INSPECTED_MODS, MAX_MOD_METADATA_BYTES, MAX_RECOVERY_RECORD_BYTES, _copy_checked_regular_file, MAX_RECOVERY_RECORDS, ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
 
 
 class ModMetadataInspectionTests(unittest.TestCase):
@@ -489,6 +489,75 @@ class ModArchivePreviewTests(unittest.TestCase):
             self.assertEqual(plan.status, "ready")
             self.assertEqual(plan.mod_folders, ("Mods/ModA", "Mods/ModB"))
             self.assertEqual(plan.file_count, 4)
+
+    def test_preview_reads_bounded_modinfo_metadata_and_declared_dependencies(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            metadata = (
+                '<xml><Name value="ExampleMod"/><DisplayName value="Example Mod"/>'
+                '<Author value="Lumquo Test"/><Version value="2.1.0"/>'
+                '<Description value="Preview-only metadata"/>'
+                '<Dependencies><Dependency name="CoreMod" version="1.4.0"/></Dependencies></xml>'
+            )
+            archive = self.make_archive(root / "mod.zip", {
+                "Release/ExampleMod/ModInfo.xml": metadata,
+                "Release/ExampleMod/Config/items.xml": "<configs/>",
+            })
+
+            preview = create_mod_archive_preview(archive, game)
+
+            self.assertEqual(preview.status, "ready")
+            self.assertEqual(len(preview.archive_mods), 1)
+            self.assertEqual(preview.archive_mods[0]["folder"], "ExampleMod")
+            self.assertEqual(preview.archive_mods[0]["name"], "ExampleMod")
+            self.assertEqual(preview.archive_mods[0]["display_name"], "Example Mod")
+            self.assertEqual(preview.archive_mods[0]["author"], "Lumquo Test")
+            self.assertEqual(preview.archive_mods[0]["version"], "2.1.0")
+            self.assertEqual(
+                preview.archive_mods[0]["dependencies"],
+                [{"name": "CoreMod", "version": "1.4.0"}],
+            )
+            self.assertEqual(preview.archive_mods[0]["metadata_status"], "read")
+            self.assertFalse(preview.archive_mod_metadata_truncated)
+            self.assertFalse((game / "Mods").exists())
+
+    def test_preview_keeps_install_available_when_archive_metadata_exceeds_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            varied_text = "abcdefghijklmnopqrstuvwxyz0123456789" * 4000
+            metadata = f'<xml><Name value="LargeMod"/><Description value="{varied_text}"/></xml>'
+            self.assertGreater(len(metadata.encode("utf-8")), MAX_MOD_METADATA_BYTES)
+            archive = self.make_archive(root / "large-mod.zip", {
+                "LargeMod/ModInfo.xml": metadata,
+            })
+
+            preview = create_mod_archive_preview(archive, game)
+
+            self.assertEqual(preview.status, "ready")
+            self.assertEqual(len(preview.archive_mods), 1)
+            self.assertEqual(preview.archive_mods[0]["metadata_status"], "unknown")
+            self.assertTrue(any("exceeds the metadata inspection size limit" in warning for warning in preview.archive_mods[0]["warnings"]))
+
+    def test_preview_caps_archive_metadata_inspection_and_reports_truncation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            game.mkdir()
+            entries = {
+                f"Pack/Mod{index:03d}/ModInfo.xml": f'<xml><Name value="Mod{index:03d}"/></xml>'
+                for index in range(MAX_INSPECTED_MODS + 1)
+            }
+            archive = self.make_archive(root / "many-mods.zip", entries)
+
+            preview = create_mod_archive_preview(archive, game)
+
+            self.assertEqual(preview.status, "ready")
+            self.assertEqual(len(preview.archive_mods), MAX_INSPECTED_MODS)
+            self.assertTrue(preview.archive_mod_metadata_truncated)
 
     def test_rejects_archive_without_a_modinfo_xml(self):
         with tempfile.TemporaryDirectory() as temporary:

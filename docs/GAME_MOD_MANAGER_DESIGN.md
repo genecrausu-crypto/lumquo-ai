@@ -205,3 +205,8 @@ Recovery discovery scans all directories permitted by the bounded managed-instal
 The recovery-history cap is tested at both layers: the filesystem scanner returns at most 50 records plus one sentinel, and the HTTP bridge exposes only the first 50 while setting the truncation flag when the sentinel exists.
 
 Backups, install rollback restores, uninstall snapshots and uninstall restores are copied from checked file descriptors into exclusive new files. The helper validates the source and destination parent, rejects pre-existing destination paths, verifies file identity after creation and after writing, bounds bytes copied, and removes only its own verified partial output on failure.
+
+
+## Mod metadata in ZIP previews
+
+Before the user approves an installation, the local companion reads each detected root-level `ModInfo.xml` directly from the selected ZIP, without extracting files. Parsing reuses the bounded UTF-8/XML parser used by installed-mod inspection, rejects DTD/entity declarations, caps each metadata file at 128 KiB, limits dependency declarations to 100 per mod, and inspects at most 200 mods per archive. Oversized, malformed or unreadable metadata is marked unknown without silently blocking an otherwise valid file plan. The UI displays only escaped text fields and explicitly states that declared dependency names and versions are not checked against installed mods or game compatibility.

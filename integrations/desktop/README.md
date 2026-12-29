@@ -60,11 +60,12 @@ For **7 Days to Die only**, the companion can:
 - Discover Steam-registered installations using Steam's library metadata and App ID `251570`.
 - Read bounded file inventory and selected `ModInfo.xml` metadata from the game's `Mods` folder.
 - Receive a ZIP selected by the user from the browser and generate a dry-run plan with exact relative destinations, exclusions, conflicts and backup requirements.
+- Read bounded `ModInfo.xml` display metadata (name, version and declared dependency names) directly from the ZIP during preview, before the separate install approval.
 - Install the reviewed mod files only after a separate explicit confirmation. Existing files are backed up outside the game folder, install records contain checksums, and failed transactions attempt rollback.
 - List Lumquo-managed installs and uninstall only files recorded in the selected Lumquo manifest, restoring verified backups where applicable.
 - Compare client and server manifests that the user pastes into the UI. This is an offline comparison only; it does not connect to or inspect a live multiplayer server.
 
-ZIP bytes travel from the browser directly to the local loopback companion. They are not uploaded to Lumquo's cloud API. Absolute Steam/game paths and local inventory remain inside the companion.
+ZIP bytes travel from the browser directly to the local loopback companion. They are not uploaded to Lumquo's cloud API. Absolute Steam/game paths and local inventory remain inside the companion. Archive metadata is untrusted display-only data: it does not validate dependency versions, game-version support, loading order or multiplayer compatibility.
 
 ### Game Mod Manager boundaries
 
