@@ -275,6 +275,15 @@ type LocalModInventory = {
   total_bytes: number;
   files: Array<{ path: string; size_bytes: number }>;
 };
+type LocalModInspection = {
+  mod_count: number;
+  mods: Array<{
+    folder: string; name: string; display_name: string | null; author: string | null;
+    version: string | null; description: string | null;
+    dependencies: Array<{ name: string; version: string | null }>;
+    metadata_status: "read" | "unknown"; warnings: string[];
+  }>;
+};
 type LocalModPreview = {
   status: "ready" | "blocked";
   reason: string | null;
@@ -322,6 +331,7 @@ function GameModManagerPanel() {
   const [games, setGames] = useState<LocalModGame[]>([]);
   const [selectedInstallation, setSelectedInstallation] = useState("");
   const [inventory, setInventory] = useState<LocalModInventory | null>(null);
+  const [modInspection, setModInspection] = useState<LocalModInspection | null>(null);
   const [managedInstalls, setManagedInstalls] = useState<LocalManagedModInstall[]>([]);
   const [modArchive, setModArchive] = useState<File | null>(null);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
@@ -394,14 +404,17 @@ function GameModManagerPanel() {
 
   async function loadSelectedGame(installationId: string) {
     const query = "?installation_id=" + encodeURIComponent(installationId);
-    const [inventoryResult, installsResult] = await Promise.all([
+    const [inventoryResult, installsResult, inspectionResult] = await Promise.all([
       localRequest("/v1/mod-manager/inventory" + query),
       localRequest("/v1/mod-manager/installs" + query),
+      localRequest("/v1/mod-manager/mods" + query),
     ]);
     const inventoryData = inventoryResult.inventory as LocalModInventory | undefined;
     const installData = installsResult.installs as LocalManagedModInstall[] | undefined;
+    const inspectionData = inspectionResult.inspection as LocalModInspection | undefined;
     setInventory(inventoryData ?? { file_count: 0, total_bytes: 0, files: [] });
     setManagedInstalls(Array.isArray(installData) ? installData : []);
+    setModInspection(inspectionData ?? { mod_count: 0, mods: [] });
   }
 
   async function connectAndDiscover() {
@@ -615,6 +628,28 @@ function GameModManagerPanel() {
               ))}
             </select>
           </label>
+
+          {modInspection && (
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold">Installed mod details</p>
+                <span className="text-[10px] text-muted-foreground">{modInspection.mod_count} detected</span>
+              </div>
+              {modInspection.mods.length ? modInspection.mods.map((mod) => (
+                <div key={mod.folder} className="space-y-1 rounded-md bg-muted/40 p-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 break-words text-xs font-semibold">{mod.display_name || mod.name}</p>
+                    <span className="shrink-0 rounded bg-background px-1.5 py-0.5 text-[9px] text-muted-foreground">{mod.version || "Version unknown"}</span>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">{mod.author ? "By " + mod.author + " · " : ""}{mod.folder}</p>
+                  {mod.description && <p className="line-clamp-3 whitespace-pre-wrap text-[10px] leading-4 text-muted-foreground">{mod.description}</p>}
+                  {mod.dependencies.length > 0 && <p className="text-[10px] leading-4 text-muted-foreground">Dependencies: {mod.dependencies.map((dependency) => dependency.name + (dependency.version ? " " + dependency.version : "")).join(", ")}</p>}
+                  {mod.warnings.map((warning) => <p key={warning} className="text-[10px] leading-4 text-amber-600">{warning}</p>)}
+                </div>
+              )) : <p className="text-[10px] text-muted-foreground">No root-level ModInfo.xml files were found. Check that each mod is extracted into its own folder under Mods.</p>}
+              <p className="text-[9px] leading-4 text-muted-foreground">Details are read locally from ModInfo.xml only. They are not a security scan or confirmation of game-version or multiplayer compatibility.</p>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-border p-2">

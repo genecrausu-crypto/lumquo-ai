@@ -1,5 +1,8 @@
 # Latest development update — December 29, 2026
 
+- Added read-only local inspection of installed 7 Days to Die `ModInfo.xml` files. Lumquo now displays mod names, authors, versions, descriptions, declared dependencies and metadata warnings in the Integrations panel. XML is size-bounded, DTD/entity declarations are rejected, and malformed or unsafe metadata is reported as unknown rather than trusted.
+- Added regression coverage for dependency extraction, malformed XML, entity declarations, symlinked metadata, size limits and read-only behavior.
+
 - Added a curated 7 Days to Die mod-source directory in the Game Mod Manager: the developer-hosted community forum, Nexus Mods, and 7DaysToDieMods.com. Links open in a new tab; downloads remain manual and user-selected. Lumquo does not scrape, auto-download, redistribute archives or imply that a listed mod is compatible.
 - Added tests for unique HTTPS links, manual-only access and mandatory author/version/license review.
 

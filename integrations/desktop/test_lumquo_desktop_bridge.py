@@ -348,6 +348,34 @@ class GameModManagerLocalBridgeTests(unittest.TestCase):
         scan.assert_called_once_with(self.game.path)
 
 
+
+    def test_mod_metadata_route_returns_only_read_only_metadata_for_discovered_game(self):
+        inspection = {"schema_version": 1, "mods": [{"folder": "Example", "name": "Example Mod", "version": "1.0", "dependencies": [], "metadata_status": "read", "warnings": []}], "mod_count": 1}
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(self.game,)),
+            patch("lumquo_desktop_bridge.mod_manager.inspect_installed_mods", return_value=inspection) as inspect,
+        ):
+            status, body, _ = self.request("GET", "/v1/mod-manager/mods?installation_id=" + self.game.installation_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["inspection"], inspection)
+        self.assertNotIn("path", body["game"])
+        inspect.assert_called_once_with(self.game.path)
+
+    def test_mod_metadata_route_returns_empty_result_when_game_has_no_mods_folder(self):
+        game_without_mods = mod_manager.SteamGameInstall(
+            id="7-days-to-die", installation_id="7dtd-0123456789abcdef",
+            name="7 Days to Die", path="/local/game", mods_directory_exists=False,
+            steam_library="/local/Steam",
+        )
+        with (
+            patch("lumquo_desktop_bridge.mod_manager.discover_7dtd_installations", return_value=(game_without_mods,)),
+            patch("lumquo_desktop_bridge.mod_manager.inspect_installed_mods") as inspect,
+        ):
+            status, body, _ = self.request("GET", "/v1/mod-manager/mods?installation_id=" + game_without_mods.installation_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["inspection"], {"schema_version": 1, "mods": [], "mod_count": 0})
+        inspect.assert_not_called()
+
     def test_inventory_returns_empty_list_when_game_has_no_mods_folder(self):
         game_without_mods = mod_manager.SteamGameInstall(
             id="7-days-to-die",

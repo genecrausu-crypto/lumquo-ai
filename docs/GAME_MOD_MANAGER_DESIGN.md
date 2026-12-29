@@ -138,3 +138,8 @@ Rollback hardening: recovery rejects symlink, reparse-point and non-regular back
 ## Mod source discovery
 
 The Integrations panel provides links to the developer-hosted community forum, Nexus Mods' 7 Days to Die catalogue and 7DaysToDieMods.com. These are discovery links only. Lumquo does not crawl pages, request Nexus API credentials, automate downloads or redistribute mod archives. Nexus documents that API use requires an API key; no key or API integration is configured. Users manually select the archive and inspect the local ZIP preview before installation. Every mod still requires author, game-version, dependency, multiplayer-side and license review; a catalogue listing is not a compatibility guarantee or endorsement.
+
+
+## Read-only installed mod metadata inspection
+
+The local companion can inspect each root-level `ModInfo.xml` beneath the selected 7 Days to Die Mods folder. It extracts only bounded display metadata (name, display name, author, version, description and declared dependencies), rejects DTD/entity declarations, enforces per-file and per-folder limits, and reports malformed or unsafe metadata as unknown. The UI displays these details as local inventory information only. Metadata is untrusted and does not prove the mod is safe, compatible with the installed game version, or suitable for a multiplayer server. No mod code is imported or executed, and no files are changed.

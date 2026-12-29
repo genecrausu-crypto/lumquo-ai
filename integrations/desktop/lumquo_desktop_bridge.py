@@ -348,6 +348,7 @@ def make_local_handler(base_url: str, credential: str | None, local_token: str):
             mod_routes = {
                 "/v1/mod-manager/games",
                 "/v1/mod-manager/inventory",
+                "/v1/mod-manager/mods",
                 "/v1/mod-manager/installs",
             }
             if route not in legacy_routes | mod_routes:
@@ -384,6 +385,15 @@ def make_local_handler(base_url: str, credential: str | None, local_token: str):
                         self._json(200, {
                             "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name},
                             "inventory": inventory,
+                        })
+                    elif route == "/v1/mod-manager/mods":
+                        if game.mods_directory_exists:
+                            inspection = mod_manager.inspect_installed_mods(game.path)
+                        else:
+                            inspection = {"schema_version": 1, "mods": [], "mod_count": 0}
+                        self._json(200, {
+                            "game": {"id": game.id, "installation_id": game.installation_id, "name": game.name},
+                            "inspection": inspection,
                         })
                     else:
                         installs = mod_manager.list_managed_mod_installs(game.path)

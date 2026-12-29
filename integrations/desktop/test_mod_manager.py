@@ -9,7 +9,81 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from mod_manager import ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, list_managed_mod_installs, scan_mod_inventory, uninstall_mod_install
+from mod_manager import ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, scan_mod_inventory, uninstall_mod_install
+
+
+class ModMetadataInspectionTests(unittest.TestCase):
+    def make_game(self, root: Path) -> Path:
+        game = root / "7 Days to Die"
+        mods = game / "Mods"
+        (mods / "Alpha").mkdir(parents=True)
+        (mods / "Alpha" / "ModInfo.xml").write_text(
+            '<xml><Name value="Alpha Mod"/><DisplayName value="Alpha Display"/><Author value="Tester"/><Version value="1.2.3"/><Description value="Example description"/><Dependencies><Dependency name="Harmony" version="2.4"/></Dependencies></xml>',
+            encoding="utf-8",
+        )
+        (mods / "Broken").mkdir()
+        (mods / "Broken" / "ModInfo.xml").write_text("<xml><Name", encoding="utf-8")
+        (mods / "NoMetadata").mkdir()
+        (mods / "NoMetadata" / "readme.txt").write_text("Not a mod manifest", encoding="utf-8")
+        return game
+
+    def test_reads_bounded_modinfo_fields_and_dependencies_without_changing_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            game = self.make_game(Path(temporary))
+            before = sorted(path.relative_to(game).as_posix() for path in game.rglob("*"))
+            result = inspect_installed_mods(game)
+            after = sorted(path.relative_to(game).as_posix() for path in game.rglob("*"))
+            self.assertEqual(before, after)
+            self.assertEqual(result["mod_count"], 2)
+            alpha = next(item for item in result["mods"] if item["folder"] == "Alpha")
+            self.assertEqual(alpha["name"], "Alpha Mod")
+            self.assertEqual(alpha["display_name"], "Alpha Display")
+            self.assertEqual(alpha["author"], "Tester")
+            self.assertEqual(alpha["version"], "1.2.3")
+            self.assertEqual(alpha["dependencies"], [{"name": "Harmony", "version": "2.4"}])
+            self.assertEqual(alpha["metadata_status"], "read")
+            broken = next(item for item in result["mods"] if item["folder"] == "Broken")
+            self.assertEqual(broken["metadata_status"], "unknown")
+            self.assertTrue(broken["warnings"])
+
+    def test_rejects_doctype_entity_declarations_without_expanding_them(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            game = self.make_game(Path(temporary))
+            metadata = game / "Mods" / "Alpha" / "ModInfo.xml"
+            metadata.write_text('<!DOCTYPE xml [<!ENTITY x "expanded">]><xml><Name value="&x;"/></xml>', encoding="utf-8")
+            result = inspect_installed_mods(game)
+            alpha = next(item for item in result["mods"] if item["folder"] == "Alpha")
+            self.assertEqual(alpha["metadata_status"], "unknown")
+            self.assertTrue(any("entity" in warning.lower() for warning in alpha["warnings"]))
+
+    def test_rejects_metadata_file_over_size_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            game = self.make_game(Path(temporary))
+            with self.assertRaises(ModInventoryError):
+                inspect_installed_mods(game, max_metadata_bytes=10)
+
+    def test_rejects_invalid_inspection_limits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            game = self.make_game(Path(temporary))
+            with self.assertRaises(ModInventoryError):
+                inspect_installed_mods(game, max_mods=0)
+            with self.assertRaises(ModInventoryError):
+                inspect_installed_mods(game, max_metadata_bytes=0)
+
+    def test_rejects_symlinked_modinfo_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = self.make_game(root)
+            metadata = game / "Mods" / "Alpha" / "ModInfo.xml"
+            outside = root / "outside.xml"
+            outside.write_text('<xml><Name value="outside"/></xml>', encoding="utf-8")
+            metadata.unlink()
+            try:
+                metadata.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symbolic links are unavailable in this environment")
+            with self.assertRaises(ModInventoryError):
+                inspect_installed_mods(game)
 
 
 class ModInventoryTests(unittest.TestCase):

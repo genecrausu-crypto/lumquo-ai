@@ -17,6 +17,7 @@ import sys
 import tempfile
 import zipfile
 import uuid
+import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -309,6 +310,140 @@ def scan_mod_inventory(
         file_count=len(files),
         total_bytes=total_bytes,
     )
+
+
+MAX_MOD_METADATA_BYTES = 128 * 1024
+MAX_INSPECTED_MODS = 200
+
+
+def inspect_installed_mods(
+    game_root: str | os.PathLike[str],
+    mod_directory: str = "Mods",
+    *,
+    max_mods: int = MAX_INSPECTED_MODS,
+    max_metadata_bytes: int = MAX_MOD_METADATA_BYTES,
+) -> dict[str, Any]:
+    """Read bounded ModInfo.xml metadata from the selected local Mods folder.
+
+    This is read-only. It never imports mod code, follows links, contacts a
+    network service, or treats metadata as proof of game-version compatibility.
+    """
+    if (
+        not isinstance(max_mods, int) or isinstance(max_mods, bool) or not 1 <= max_mods <= MAX_INSPECTED_MODS
+        or not isinstance(max_metadata_bytes, int) or isinstance(max_metadata_bytes, bool)
+        or not 1 <= max_metadata_bytes <= MAX_MOD_METADATA_BYTES
+    ):
+        raise ModInventoryError("Mod metadata inspection limits are invalid.")
+
+    root = _selected_game_root(os.fspath(game_root))
+    parts = _safe_relative_parts(mod_directory)
+    mod_root = root
+    for part in parts:
+        mod_root = mod_root / part
+        try:
+            info = mod_root.lstat()
+        except OSError as exc:
+            raise ModInventoryError("Selected mod folder does not exist or cannot be accessed.") from exc
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise ModInventoryError("Mod folder path contains a link or non-directory component.")
+
+    inventory = scan_mod_inventory(root, mod_directory)
+    candidates: dict[str, str] = {}
+    for entry in inventory.files:
+        path_parts = entry.path.split("/")
+        if path_parts[-1].casefold() != "modinfo.xml":
+            continue
+        relative_parts = path_parts[len(parts):]
+        if len(relative_parts) == 2:
+            candidates.setdefault(relative_parts[0].casefold(), relative_parts[0])
+
+    if len(candidates) > max_mods:
+        raise ModInventoryError("Mods folder contains too many mod metadata files to inspect.")
+
+    def read_metadata(mod_name: str) -> bytes:
+        folder = mod_root / mod_name
+        try:
+            folder_info = folder.lstat()
+            if stat.S_ISLNK(folder_info.st_mode) or _is_reparse_point(folder_info) or not stat.S_ISDIR(folder_info.st_mode):
+                raise ModInventoryError("A mod folder changed or became unsafe during inspection.")
+            metadata_path = next(
+                (folder / item.name for item in folder.iterdir() if item.name.casefold() == "modinfo.xml"),
+                folder / "ModInfo.xml",
+            )
+            info = metadata_path.lstat()
+            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
+                raise ModInventoryError("A mod metadata file is not a regular file.")
+            if info.st_size < 0 or info.st_size > max_metadata_bytes:
+                raise ModInventoryError("A mod metadata file exceeds the inspection size limit.")
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(metadata_path, flags)
+            try:
+                opened = os.fstat(descriptor)
+                if not stat.S_ISREG(opened.st_mode) or _is_reparse_point(opened) or opened.st_size > max_metadata_bytes:
+                    raise ModInventoryError("A mod metadata file changed or became unsafe during inspection.")
+                chunks = bytearray()
+                while len(chunks) <= max_metadata_bytes:
+                    chunk = os.read(descriptor, min(16 * 1024, max_metadata_bytes + 1 - len(chunks)))
+                    if not chunk:
+                        break
+                    chunks.extend(chunk)
+                if len(chunks) > max_metadata_bytes:
+                    raise ModInventoryError("A mod metadata file exceeds the inspection size limit.")
+                return bytes(chunks)
+            finally:
+                os.close(descriptor)
+        except ModInventoryError:
+            raise
+        except OSError as exc:
+            raise ModInventoryError("A mod metadata file could not be read safely.") from exc
+
+    mods: list[dict[str, Any]] = []
+    for mod_name in sorted(candidates.values(), key=str.casefold):
+        record: dict[str, Any] = {
+            "folder": mod_name, "name": mod_name, "display_name": None,
+            "author": None, "version": None, "description": None,
+            "dependencies": [], "metadata_status": "unknown", "warnings": [],
+        }
+        try:
+            raw = read_metadata(mod_name)
+            upper = raw.upper()
+            if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+                raise ModInventoryError("XML document types and entity declarations are not accepted.")
+            root_element = ET.fromstring(raw)
+            fields: dict[str, str] = {}
+            dependencies: list[dict[str, str | None]] = []
+            for element in root_element.iter():
+                tag = element.tag.rsplit("}", 1)[-1].casefold() if isinstance(element.tag, str) else ""
+                value = element.attrib.get("value") or element.attrib.get("Value")
+                if tag in {"name", "displayname", "author", "version", "description"} and value:
+                    fields.setdefault(tag, value[:2000])
+                if tag == "dependency":
+                    dependency_name = element.attrib.get("name") or element.attrib.get("Name")
+                    dependency_version = element.attrib.get("version") or element.attrib.get("Version")
+                    if dependency_name:
+                        dependencies.append({"name": dependency_name[:200], "version": dependency_version[:100] if dependency_version else None})
+                        if len(dependencies) > 100:
+                            raise ModInventoryError("A mod declares too many dependencies.")
+            record.update({
+                "name": fields.get("name") or fields.get("displayname") or mod_name,
+                "display_name": fields.get("displayname"),
+                "author": fields.get("author"),
+                "version": fields.get("version"),
+                "description": fields.get("description"),
+                "dependencies": dependencies,
+                "metadata_status": "read",
+            })
+            if not fields.get("version"):
+                record["warnings"].append("Version is not declared in ModInfo.xml.")
+            if not dependencies:
+                record["warnings"].append("No dependency declarations were found; this does not prove the mod has no requirements.")
+        except (ET.ParseError, UnicodeError):
+            record["warnings"].append("ModInfo.xml is not valid UTF-8 XML.")
+        except ModInventoryError as exc:
+            record["warnings"].append(str(exc))
+        mods.append(record)
+
+    return {"schema_version": 1, "mods": mods, "mod_count": len(mods)}
 
 
 
