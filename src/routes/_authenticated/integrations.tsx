@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { LumquoLogo } from "@/components/lumquo-logo";
 import { cn } from "@/lib/utils";
+import { compareModManifests } from "@/lib/game-mod-manager";
 
 export const Route = createFileRoute("/_authenticated/integrations")({
   head: () => ({
@@ -327,6 +328,9 @@ function GameModManagerPanel() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [clientManifestJson, setClientManifestJson] = useState("");
+  const [serverManifestJson, setServerManifestJson] = useState("");
+  const [manifestComparison, setManifestComparison] = useState<ReturnType<typeof compareModManifests> | null>(null);
 
   useEffect(() => {
     setAppOrigin(window.location.origin);
@@ -500,6 +504,18 @@ function GameModManagerPanel() {
       setError(requestError instanceof Error ? requestError.message : "Mod installation failed.");
     } finally {
       setBusy("");
+    }
+  }
+
+  function compareManifests() {
+    try {
+      const clientManifest: unknown = JSON.parse(clientManifestJson);
+      const serverManifest: unknown = JSON.parse(serverManifestJson);
+      setManifestComparison(compareModManifests(clientManifest, serverManifest));
+      setError("");
+    } catch {
+      setManifestComparison(null);
+      setError("Both manifests must be valid JSON arrays. Check the example format and try again.");
     }
   }
 
@@ -707,6 +723,33 @@ function GameModManagerPanel() {
                 Refresh
               </button>
             </div>
+            <div className="space-y-3 rounded-lg border border-border p-3">
+              <div>
+                <p className="text-xs font-semibold">3. Compare multiplayer mod lists</p>
+                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Paste the mod manifests supplied by the client and server. This is an offline comparison only; Lumquo does not connect to or inspect a live server.</p>
+              </div>
+              <label className="block space-y-1 text-[11px]">
+                <span className="font-medium">Client manifest (JSON array)</span>
+                <textarea value={clientManifestJson} onChange={(event) => { setClientManifestJson(event.target.value); setManifestComparison(null); }} placeholder={'[{"modId":"ExampleMod","version":"1.0.0","executionSide":"both"}]'} rows={4} spellCheck={false} className="w-full rounded-lg border border-border bg-background p-2 font-mono text-[10px] leading-5" />
+              </label>
+              <label className="block space-y-1 text-[11px]">
+                <span className="font-medium">Server manifest (JSON array)</span>
+                <textarea value={serverManifestJson} onChange={(event) => { setServerManifestJson(event.target.value); setManifestComparison(null); }} placeholder={'[{"modId":"ExampleMod","version":"1.0.0","executionSide":"both"}]'} rows={4} spellCheck={false} className="w-full rounded-lg border border-border bg-background p-2 font-mono text-[10px] leading-5" />
+              </label>
+              <p className="text-[10px] leading-4 text-muted-foreground">Each entry needs modId, version and executionSide: client, server, both or unknown. Each list is limited to 2,000 entries.</p>
+              <button type="button" disabled={!clientManifestJson.trim() || !serverManifestJson.trim()} onClick={compareManifests} className="w-full rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50">Compare manifests</button>
+              {manifestComparison && (
+                <div className="space-y-2 rounded-md bg-muted/50 p-2 text-[11px]">
+                  <p className="font-semibold">{manifestComparison.status === "matched" ? "Declared mod lists match" : manifestComparison.status === "invalid" ? "Manifest validation failed" : "Differences or unknown requirements found"}</p>
+                  {manifestComparison.reasons.map((reason) => <p key={reason} className="text-muted-foreground">{reason}</p>)}
+                  {manifestComparison.missingOnClient.length > 0 && <p><span className="font-semibold">Missing on client:</span> {manifestComparison.missingOnClient.join(", ")}</p>}
+                  {manifestComparison.missingOnServer.length > 0 && <p><span className="font-semibold">Missing on server:</span> {manifestComparison.missingOnServer.join(", ")}</p>}
+                  {manifestComparison.versionMismatches.length > 0 && <div><p className="font-semibold">Version mismatches</p>{manifestComparison.versionMismatches.map((item) => <p key={item.modId}>{item.modId}: client {item.clientVersion} / server {item.serverVersion}</p>)}</div>}
+                  {manifestComparison.unknownSide.length > 0 && <p><span className="font-semibold">Unknown execution side:</span> {manifestComparison.unknownSide.join(", ")}</p>}
+                </div>
+              )}
+            </div>
+
             {managedInstalls.length > 0 ? managedInstalls.map((install) => (
               <div key={install.install_id} className="space-y-2 rounded-lg border border-border p-2">
                 <div className="flex items-start justify-between gap-2">
