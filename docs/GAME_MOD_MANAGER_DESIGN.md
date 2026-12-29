@@ -153,3 +153,6 @@ The desktop companion caps managed-install history directory enumeration at 1,00
 ## Manifest read race hardening
 
 Before uninstall trusts a managed-install manifest, the desktop companion checks the file type and size, opens it, verifies that the opened file is the same filesystem object inspected by the metadata check, and reads no more than 1 MiB plus one byte. A path swapped to a different file between the metadata check and open is rejected. This narrows a local time-of-check/time-of-use window and bounds manifest memory use; it does not claim to eliminate every possible filesystem race on every operating system.
+
+
+The read-only ModInfo.xml inspector also compares the file identity recorded by its initial no-follow metadata check with the opened descriptor. If a local file is replaced between those operations, metadata is reported as unknown rather than reading the replacement as trusted metadata.

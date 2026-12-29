@@ -73,6 +73,29 @@ class ModMetadataInspectionTests(unittest.TestCase):
             with self.assertRaises(ModInventoryError):
                 inspect_installed_mods(game, max_metadata_bytes=0)
 
+    def test_rejects_modinfo_path_replacement_between_check_and_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = self.make_game(root)
+            metadata = game / "Mods" / "Alpha" / "ModInfo.xml"
+            original_open = os.open
+            swapped = False
+
+            def swap_before_open(path, flags, *args, **kwargs):
+                nonlocal swapped
+                if Path(path) == metadata and not swapped:
+                    swapped = True
+                    displaced = metadata.with_name("ModInfo.original")
+                    os.replace(metadata, displaced)
+                    metadata.write_text('<xml><Name value="replacement"/></xml>', encoding="utf-8")
+                return original_open(path, flags, *args, **kwargs)
+
+            with mock.patch("mod_manager.os.open", side_effect=swap_before_open):
+                result = inspect_installed_mods(game)
+            alpha = next(item for item in result["mods"] if item["folder"] == "Alpha")
+            self.assertEqual(alpha["metadata_status"], "unknown")
+            self.assertTrue(any("changed or became unsafe" in warning for warning in alpha["warnings"]))
+
     def test_rejects_symlinked_modinfo_file(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

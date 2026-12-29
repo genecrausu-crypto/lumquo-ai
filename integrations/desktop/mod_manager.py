@@ -379,7 +379,12 @@ def inspect_installed_mods(
             descriptor = os.open(metadata_path, flags)
             try:
                 opened = os.fstat(descriptor)
-                if not stat.S_ISREG(opened.st_mode) or _is_reparse_point(opened) or opened.st_size > max_metadata_bytes:
+                if (
+                    not stat.S_ISREG(opened.st_mode)
+                    or _is_reparse_point(opened)
+                    or not os.path.samestat(info, opened)
+                    or opened.st_size > max_metadata_bytes
+                ):
                     raise ModInventoryError("A mod metadata file changed or became unsafe during inspection.")
                 chunks = bytearray()
                 while len(chunks) <= max_metadata_bytes:
