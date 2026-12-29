@@ -11,10 +11,21 @@ PLAN = {"schema_version": 1, "name": "Test Scene", "objects": [
 ]}
 
 class CompanionContractTests(unittest.TestCase):
-    def test_https_is_required(self):
+    def test_https_site_origin_is_required(self):
         self.assertEqual(normalize_base_url("https://example.com/"), "https://example.com")
-        with self.assertRaises(ValueError):
-            normalize_base_url("http://example.com")
+        self.assertEqual(normalize_base_url("https://example.com:8443"), "https://example.com:8443")
+        for unsafe in (
+            "http://example.com",
+            "https://example.com/app",
+            "https://example.com/?next=/",
+            "https://example.com#fragment",
+            "https://user@example.com",
+            "https://example.com:99999",
+            "https://example.com\\r\\nX-Test: injected",
+            " https://example.com",
+        ):
+            with self.subTest(url=unsafe), self.assertRaises(ValueError):
+                normalize_base_url(unsafe)
     def test_download_checksum_verification(self):
         import hashlib
         payload = json.dumps(PLAN, separators=(",", ":")).encode("utf-8")

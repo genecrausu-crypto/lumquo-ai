@@ -180,3 +180,5 @@ The managed-install manifest race regression compares canonical paths so it exer
 Sensitive local reads now verify the complete path chain immediately before opening and again after obtaining the file descriptor. The descriptor's file identity must match the path as resolved after open; this detects a parent directory swapped for a symlink during the open window, not only a final-file swap. Steam metadata and ModInfo.xml use the same checked-descriptor helper as archive preview, staging and checksum reads.
 
 The Game Mod Manager connection panel links directly to the repository's Windows companion README for cloning, setup commands and troubleshooting, so the local companion instructions are discoverable from inside the product.
+
+The companion's `--url` accepts only a bare HTTPS site origin (optional root slash and valid explicit port). Credentials, paths, query strings, fragments, whitespace/control characters and invalid ports are rejected before the local API or cloud pairing starts.

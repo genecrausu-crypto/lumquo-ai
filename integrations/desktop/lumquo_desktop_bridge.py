@@ -17,10 +17,30 @@ SERVICE = "Lumquo Desktop Bridge"
 SAFE_NAME = re.compile(r"^[A-Za-z0-9 _.-]{1,240}$")
 
 def normalize_base_url(value: str) -> str:
-    parsed = urllib.parse.urlparse(value)
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
-        raise ValueError("Lumquo URL must use HTTPS.")
-    return value.rstrip("/")
+    if not isinstance(value, str) or not value or value != value.strip() or any(
+        ord(character) <= 32 or ord(character) == 127 for character in value
+    ):
+        raise ValueError("Lumquo URL must be a clean HTTPS site origin.")
+    try:
+        parsed = urllib.parse.urlparse(value)
+        # Accessing port validates malformed and out-of-range explicit ports.
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("Lumquo URL contains an invalid host or port.") from exc
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+        or "?" in value
+        or "#" in value
+    ):
+        raise ValueError("Lumquo URL must be an HTTPS site origin without credentials, path, query or fragment.")
+    return "https://" + parsed.netloc
 
 def validate_scene_plan(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict) or set(data) - {"schema_version", "name", "objects"}:
