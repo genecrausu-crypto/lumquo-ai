@@ -201,3 +201,5 @@ The multiplayer comparison panel can draft the client manifest from the currentl
 The manifest comparator treats the explicit `unknown` version sentinel as missing evidence, not as a literal version number. When matching client/server entries have either version unknown, it emits a warning that version equality could not be verified and does not report a concrete version mismatch.
 
 Recovery discovery scans all directories permitted by the bounded managed-install history limit, while stopping after the first 51 recovery records to return at most 50 plus a truncation flag. A regression test places a recovery record after 200 earlier install folders to ensure old records are not silently hidden by an arbitrary scan slice.
+
+The recovery-history cap is tested at both layers: the filesystem scanner returns at most 50 records plus one sentinel, and the HTTP bridge exposes only the first 50 while setting the truncation flag when the sentinel exists.

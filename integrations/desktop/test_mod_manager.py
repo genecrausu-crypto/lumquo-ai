@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from mod_manager import MAX_RECOVERY_RECORD_BYTES, ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
+from mod_manager import MAX_RECOVERY_RECORD_BYTES, MAX_RECOVERY_RECORDS, ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
 
 
 class ModMetadataInspectionTests(unittest.TestCase):
@@ -1260,6 +1260,35 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             self.assertEqual(len(records), 1)
             self.assertEqual(records[0]["install_id"], last_id)
             self.assertEqual(records[0]["failed_files"], ["late-rollback.xml"])
+
+    def test_recovery_list_returns_fifty_plus_one_sentinel_to_signal_truncation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            game = steam / "steamapps" / "common" / "7 Days To Die"
+            (game / "Mods").mkdir()
+            state = root / "state"
+            game_key = hashlib.sha256(str(game.resolve()).casefold().encode("utf-8")).hexdigest()[:20]
+            installs = state / game_key / "installs"
+            installs.mkdir(parents=True)
+
+            for index in range(MAX_RECOVERY_RECORDS + 1):
+                install_id = f"{index:032x}"
+                install_folder = installs / install_id
+                install_folder.mkdir()
+                (install_folder / "recovery.json").write_text(json.dumps({
+                    "schema_version": 1,
+                    "status": "rollback_required",
+                    "install_id": install_id,
+                    "game_id": "7-days-to-die",
+                    "rollback_failures": ["manual-recovery.xml"],
+                }), encoding="utf-8")
+
+            records = list_mod_install_recovery_records(game, state)
+            self.assertEqual(len(records), MAX_RECOVERY_RECORDS + 1)
+            self.assertEqual(records[0]["install_id"], f"{0:032x}")
+            self.assertEqual(records[-1]["install_id"], f"{MAX_RECOVERY_RECORDS:032x}")
+            self.assertTrue(all(item["status"] == "rollback_required" for item in records))
 
     def test_lists_only_active_valid_lumquo_install_manifests(self):
         with tempfile.TemporaryDirectory() as temporary:
