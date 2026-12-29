@@ -462,8 +462,9 @@ class ModArchiveInstallTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             game = root / "Game"
-            (game / "Mods" / "Example").mkdir(parents=True)
+            (game / "Mods" / "Example" / "Config").mkdir(parents=True)
             (game / "Mods" / "Example" / "ModInfo.xml").write_text("<original/>", encoding="utf-8")
+            (game / "Mods" / "Example" / "Config" / "items.xml").write_text("<original-items/>", encoding="utf-8")
             archive = self.make_archive(root / "mod.zip", {
                 "Example/ModInfo.xml": "<new/>",
                 "Example/Config/items.xml": "<new-items/>",
@@ -488,12 +489,12 @@ class ModArchiveInstallTests(unittest.TestCase):
                         archive, game, overwrite_existing=True, approved=True, state_directory=state
                     )
             # The live file remains the newly installed version; corrupted backup data is never restored over it.
-            self.assertEqual((game / "Mods" / "Example" / "ModInfo.xml").read_text(encoding="utf-8"), "<new/>")
+            self.assertEqual((game / "Mods" / "Example" / "Config" / "items.xml").read_text(encoding="utf-8"), "<new-items/>")
             recovery = list(state.rglob("recovery.json"))
             self.assertEqual(len(recovery), 1)
             recovery_payload = json.loads(recovery[0].read_text(encoding="utf-8"))
             self.assertEqual(recovery_payload["status"], "rollback_required")
-            self.assertIn("ModInfo.xml", recovery_payload["rollback_failures"])
+            self.assertIn("items.xml", recovery_payload["rollback_failures"])
 
     def test_rejects_backup_directory_inside_game_root(self):
         with tempfile.TemporaryDirectory() as temporary:
