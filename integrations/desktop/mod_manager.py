@@ -682,6 +682,13 @@ def _rollback_installed_files(applied: list[tuple[Path, Path | None, str | None]
     for destination, backup, expected_backup_sha256 in reversed(applied):
         try:
             if backup is not None:
+                backup_info = backup.lstat()
+                if (
+                    stat.S_ISLNK(backup_info.st_mode)
+                    or _is_reparse_point(backup_info)
+                    or not stat.S_ISREG(backup_info.st_mode)
+                ):
+                    raise OSError("Original-file backup is not a regular file.")
                 if not expected_backup_sha256 or _sha256_file(backup) != expected_backup_sha256:
                     raise OSError("Original-file backup checksum mismatch.")
                 temporary = destination.with_name("." + destination.name + ".lumquo-restore-" + uuid.uuid4().hex)

@@ -478,7 +478,8 @@ class ModArchiveInstallTests(unittest.TestCase):
                 if ".lumquo-mod-stage-" in str(source):
                     staged_replacements += 1
                     if staged_replacements == 2:
-                        backup = next(state.rglob("*.bak"))
+                        # First planned replacement is Config/items.xml; target its exact backup.
+                        backup = next(state.rglob("0000.bak"))
                         backup.write_text("<tampered/>", encoding="utf-8")
                         raise OSError("simulated second-file failure")
                 return original_replace(source, destination)
@@ -490,6 +491,45 @@ class ModArchiveInstallTests(unittest.TestCase):
                     )
             # The live file remains the newly installed version; corrupted backup data is never restored over it.
             self.assertEqual((game / "Mods" / "Example" / "Config" / "items.xml").read_text(encoding="utf-8"), "<new-items/>")
+            recovery = list(state.rglob("recovery.json"))
+            self.assertEqual(len(recovery), 1)
+            recovery_payload = json.loads(recovery[0].read_text(encoding="utf-8"))
+            self.assertEqual(recovery_payload["status"], "rollback_required")
+            self.assertIn("items.xml", recovery_payload["rollback_failures"])
+
+    def test_failed_install_does_not_restore_a_symlinked_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game = root / "Game"
+            (game / "Mods" / "Example" / "Config").mkdir(parents=True)
+            (game / "Mods" / "Example" / "ModInfo.xml").write_text("<original/>", encoding="utf-8")
+            (game / "Mods" / "Example" / "Config" / "items.xml").write_text("<original-items/>", encoding="utf-8")
+            archive = self.make_archive(root / "mod.zip", {"Example/ModInfo.xml": "<new/>", "Example/Config/items.xml": "<new-items/>"})
+            state = root / "state"
+            original_replace = os.replace
+            staged_replacements = 0
+
+            def replace_backup_with_symlink_then_fail(source, destination):
+                nonlocal staged_replacements
+                if ".lumquo-mod-stage-" in str(source):
+                    staged_replacements += 1
+                    if staged_replacements == 2:
+                        backup = next(state.rglob("0000.bak"))
+                        outside = root / "outside.txt"
+                        outside.write_text("<outside-secret/>", encoding="utf-8")
+                        backup.unlink()
+                        try:
+                            backup.symlink_to(outside)
+                        except (OSError, NotImplementedError):
+                            self.skipTest("Symbolic links are unavailable in this environment")
+                        raise OSError("simulated second-file failure")
+                return original_replace(source, destination)
+
+            with mock.patch("mod_manager.os.replace", side_effect=replace_backup_with_symlink_then_fail):
+                with self.assertRaisesRegex(ModInventoryError, "rollback was incomplete"):
+                    install_mod_archive(archive, game, overwrite_existing=True, approved=True, state_directory=state)
+            self.assertEqual((game / "Mods" / "Example" / "Config" / "items.xml").read_text(encoding="utf-8"), "<new-items/>")
+            self.assertEqual((root / "outside.txt").read_text(encoding="utf-8"), "<outside-secret/>")
             recovery = list(state.rglob("recovery.json"))
             self.assertEqual(len(recovery), 1)
             recovery_payload = json.loads(recovery[0].read_text(encoding="utf-8"))

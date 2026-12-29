@@ -130,3 +130,6 @@ Browser permission note: Chrome's Local Network Access restrictions require a se
 ## Install rollback checksum hardening
 
 Install-failure rollback now verifies each original backup against the checksum recorded when the backup was created, verifies the temporary restore copy, and verifies the restored destination. If backup data is modified during a failed transaction, rollback refuses to overwrite the live file with the altered bytes and retains a recovery-required record and the backup folder for manual recovery. A regression test simulates backup tampering between the first successful file replacement and a later installation failure.
+
+
+Rollback hardening: recovery rejects symlink, reparse-point and non-regular backup files before reading them, verifies backup and temporary-copy hashes, and verifies the restored destination. If a backup is unsafe or altered, the live installed file is left untouched and a recovery-required record is written.
