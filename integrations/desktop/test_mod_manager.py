@@ -848,6 +848,19 @@ class SteamGameDiscoveryTests(unittest.TestCase):
             manifest.write_text('"AppState" { "appid" "251570" "installdir" "../outside" }', encoding="utf-8")
             self.assertEqual(discover_7dtd_installations([steam]), ())
 
+    def test_bounds_managed_install_history_directory_enumeration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            steam = self.make_steam_library(root)
+            game = steam / "steamapps" / "common" / "7 Days To Die"
+            (game / "Mods").mkdir()
+            installs = root / "state" / "installs"
+            installs.mkdir(parents=True)
+            for index in range(1001):
+                (installs / f"untrusted-{index:04d}").mkdir()
+            with self.assertRaisesRegex(ModInventoryError, "too many entries"):
+                list_managed_mod_installs(game, root / "state")
+
     def test_lists_only_active_valid_lumquo_install_manifests(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
