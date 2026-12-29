@@ -133,3 +133,8 @@ Install-failure rollback now verifies each original backup against the checksum 
 
 
 Rollback hardening: recovery rejects symlink, reparse-point and non-regular backup files before reading them, verifies backup and temporary-copy hashes, and verifies the restored destination. If a backup is unsafe or altered, the live installed file is left untouched and a recovery-required record is written.
+
+
+## Mod source discovery
+
+The Integrations panel provides links to the developer-hosted community forum, Nexus Mods' 7 Days to Die catalogue and 7DaysToDieMods.com. These are discovery links only. Lumquo does not crawl pages, request Nexus API credentials, automate downloads or redistribute mod archives. Nexus documents that API use requires an API key; no key or API integration is configured. Users manually select the archive and inspect the local ZIP preview before installation. Every mod still requires author, game-version, dependency, multiplayer-side and license review; a catalogue listing is not a compatibility guarantee or endorsement.

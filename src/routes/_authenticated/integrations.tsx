@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { LumquoLogo } from "@/components/lumquo-logo";
 import { cn } from "@/lib/utils";
 import { compareModManifests } from "@/lib/game-mod-manager";
+import { GAME_MOD_SOURCES } from "@/lib/game-mod-catalogue";
 
 export const Route = createFileRoute("/_authenticated/integrations")({
   head: () => ({
@@ -628,7 +629,35 @@ function GameModManagerPanel() {
 
           <div className="space-y-2 rounded-lg border border-border p-3">
             <div>
-              <p className="text-xs font-semibold">2. Preview a mod ZIP</p>
+              <p className="text-xs font-semibold">2. Find 7 Days to Die mods</p>
+              <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                Browse known community sources, download a mod ZIP manually, then inspect it below. Lumquo does not scrape pages, auto-download files, or redistribute mod archives.
+              </p>
+            </div>
+            <div className="space-y-2">
+              {GAME_MOD_SOURCES.map((source) => (
+                <div key={source.id} className="rounded-lg border border-border/70 bg-background p-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold">{source.name}</p>
+                      <p className="mt-1 text-[10px] leading-4 text-muted-foreground">{source.description}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-muted px-2 py-1 text-[9px] font-medium text-muted-foreground">{source.label}</span>
+                  </div>
+                  <a href={source.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex text-[10px] font-semibold text-primary hover:underline">
+                    Open source ↗
+                  </a>
+                </div>
+              ))}
+            </div>
+            <p className="text-[10px] leading-4 text-muted-foreground">
+              Check each author's latest game-version support, dependencies, client/server requirements and license. These are discovery links, not endorsements or automatic compatibility checks.
+            </p>
+          </div>
+
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <div>
+              <p className="text-xs font-semibold">3. Preview a mod ZIP</p>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 Select a ZIP downloaded from a trusted source. Lumquo detects each mod using its ModInfo.xml and places it under the game's Mods folder.
               </p>

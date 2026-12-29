@@ -1,5 +1,8 @@
 # Latest development update — December 29, 2026
 
+- Added a curated 7 Days to Die mod-source directory in the Game Mod Manager: the developer-hosted community forum, Nexus Mods, and 7DaysToDieMods.com. Links open in a new tab; downloads remain manual and user-selected. Lumquo does not scrape, auto-download, redistribute archives or imply that a listed mod is compatible.
+- Added tests for unique HTTPS links, manual-only access and mandatory author/version/license review.
+
 - Added Cloudflare Workers AI FLUX.1 schnell as a cloud image-provider candidate. Its 10,000-neuron daily free allocation is documented separately from paid-plan overage ($0.011/1,000 neurons); account/API setup is required, so it is classified as metered, disconnected, and disabled by default. No credentials or provider calls were added.
 - Corrected the Game Mod Manager capability registry to reflect the existing Integrations UI and localhost desktop companion: Steam discovery, read-only inventory, ZIP preview, explicitly approved installation and manifest-scoped uninstall are implemented. The capability remains limited pending real Windows/browser/game verification.
 - Updated capability and provider-registry regression tests to enforce those truthful states.
@@ -408,7 +411,7 @@ The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.m
 - [x] Implement staged, bounded ZIP installation for 7 Days to Die with an explicit interactive approval phrase, external backups, checksummed file staging, an install manifest and rollback on failure.
 - [x] Add safe uninstall limited to Lumquo-owned install manifests, verifying installed and backup hashes before restoring/removing, with per-install confirmation and rollback.
 - [x] Add user-supplied client/server manifest comparison and multiplayer compatibility reports for pasted JSON; unknown or inconsistent execution-side metadata is reported as a warning, and no remote server is inspected or changed.
-- [ ] Add trusted mod catalogue connectors only where terms permit; otherwise use user-selected manual imports.
+- [x] Add a curated source directory for the official community forum and established third-party catalogues; retain manual user-selected downloads because Nexus API access requires user credentials and source terms must be respected.
 - [ ] Add authenticated and real-device tests before marking local installation as available.
 - [ ] Expand to other games one verified adapter at a time; no arbitrary shell or unrestricted filesystem access.
 
