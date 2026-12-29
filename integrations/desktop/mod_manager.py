@@ -618,6 +618,95 @@ def _open_checked_regular_file(
             os.close(descriptor)
 
 
+def _copy_checked_regular_file(
+    source_path: Path,
+    target_path: Path,
+    *,
+    max_bytes: int = MAX_FILE_BYTES,
+) -> None:
+    """Copy from one checked source descriptor into a new, checked regular file."""
+    target = Path(target_path)
+    target_parent = _resolve_path_rejecting_reparse_components(target.parent)
+    parent_identity = target_parent.stat()
+    flags = (
+        os.O_WRONLY
+        | os.O_CREAT
+        | os.O_EXCL
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    destination_descriptor: int | None = None
+    destination_identity: os.stat_result | None = None
+    try:
+        with _open_checked_regular_file(Path(source_path), max_bytes=max_bytes) as (source, source_info):
+            destination_descriptor = os.open(target, flags, 0o600)
+            destination_identity = os.fstat(destination_descriptor)
+            if (
+                not stat.S_ISREG(destination_identity.st_mode)
+                or _is_reparse_point(destination_identity)
+            ):
+                raise OSError("Copy destination is not a new regular file.")
+
+            checked_parent = _resolve_path_rejecting_reparse_components(target.parent)
+            checked_target = _resolve_path_rejecting_reparse_components(target)
+            if (
+                not os.path.samestat(parent_identity, checked_parent.stat())
+                or not os.path.samestat(destination_identity, checked_target.stat())
+            ):
+                raise OSError("Copy destination path changed while it was being created.")
+
+            copied = 0
+            while True:
+                chunk = source.read(1024 * 1024)
+                if not chunk:
+                    break
+                copied += len(chunk)
+                if copied > max_bytes or copied > source_info.st_size:
+                    raise OSError("Copy source exceeded its validated size.")
+                view = memoryview(chunk)
+                while view:
+                    written = os.write(destination_descriptor, view)
+                    if written <= 0:
+                        raise OSError("Copy destination stopped accepting data.")
+                    view = view[written:]
+
+            source_after = os.fstat(source.fileno())
+            if (
+                copied != source_info.st_size
+                or not os.path.samestat(source_info, source_after)
+                or source_after.st_size != source_info.st_size
+            ):
+                raise OSError("Copy source changed while it was being read.")
+
+            os.fsync(destination_descriptor)
+            checked_parent = _resolve_path_rejecting_reparse_components(target.parent)
+            checked_target = _resolve_path_rejecting_reparse_components(target)
+            if (
+                not os.path.samestat(parent_identity, checked_parent.stat())
+                or not os.path.samestat(destination_identity, checked_target.stat())
+            ):
+                raise OSError("Copy destination path changed while data was being written.")
+    except BaseException:
+        if destination_identity is not None:
+            try:
+                checked_parent = _resolve_path_rejecting_reparse_components(target.parent)
+                if os.path.samestat(parent_identity, checked_parent.stat()):
+                    current = target.lstat()
+                    if (
+                        stat.S_ISREG(current.st_mode)
+                        and not _is_reparse_point(current)
+                        and os.path.samestat(destination_identity, current)
+                    ):
+                        target.unlink()
+            except OSError:
+                pass
+        raise
+    finally:
+        if destination_descriptor is not None:
+            os.close(destination_descriptor)
+
+
 def _archive_regular_file(archive_path: str | os.PathLike[str]) -> Path:
     selected = Path(archive_path).expanduser()
     try:
@@ -1025,7 +1114,7 @@ def _rollback_installed_files(applied: list[tuple[Path, Path | None, str | None]
                     raise OSError("Original-file backup checksum mismatch.")
                 temporary = destination.with_name("." + destination.name + ".lumquo-restore-" + uuid.uuid4().hex)
                 try:
-                    shutil.copy2(backup, temporary)
+                    _copy_checked_regular_file(backup, temporary)
                     if _sha256_file(temporary) != expected_backup_sha256:
                         raise OSError("Temporary recovery copy checksum mismatch.")
                     os.replace(temporary, destination)
@@ -1152,7 +1241,7 @@ def install_mod_archive(
                     raise ModInventoryError("An install destination changed or is not a regular file.")
                 backup_file = backup_folder / f"{index:04d}.bak"
                 original_checksum = _sha256_file(destination)
-                shutil.copy2(destination, backup_file)
+                _copy_checked_regular_file(destination, backup_file)
                 if _sha256_file(backup_file) != original_checksum:
                     raise ModInventoryError("An existing file backup did not pass its checksum check.")
                 backup_count += 1
@@ -1342,7 +1431,7 @@ def _rollback_uninstall_files(applied: list[tuple[Path, Path, str]]) -> list[str
     for destination, snapshot, expected_hash in reversed(applied):
         temporary = destination.with_name("." + destination.name + ".lumquo-uninstall-rollback-" + uuid.uuid4().hex)
         try:
-            shutil.copy2(snapshot, temporary)
+            _copy_checked_regular_file(snapshot, temporary)
             if _sha256_file(temporary) != expected_hash:
                 raise OSError("Uninstall rollback snapshot checksum mismatch.")
             os.replace(temporary, destination)
@@ -1622,7 +1711,7 @@ def uninstall_mod_install(
         snapshots: list[Path] = []
         for index, (destination, installed_hash, _, _, _) in enumerate(checked):
             snapshot = stage_root / f"{index:04d}.current"
-            shutil.copy2(destination, snapshot)
+            _copy_checked_regular_file(destination, snapshot)
             if _sha256_file(snapshot) != installed_hash:
                 raise ModInventoryError("An installed file changed while the uninstall was being prepared.")
             snapshots.append(snapshot)
@@ -1633,7 +1722,7 @@ def uninstall_mod_install(
             else:
                 temporary = destination.with_name("." + destination.name + ".lumquo-uninstall-restore-" + uuid.uuid4().hex)
                 try:
-                    shutil.copy2(backup, temporary)
+                    _copy_checked_regular_file(backup, temporary)
                     if _sha256_file(temporary) != original_hash:
                         raise ModInventoryError("A restored original file failed checksum verification.")
                     os.replace(temporary, destination)

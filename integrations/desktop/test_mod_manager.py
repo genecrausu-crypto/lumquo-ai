@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from mod_manager import MAX_RECOVERY_RECORD_BYTES, MAX_RECOVERY_RECORDS, ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
+from mod_manager import MAX_RECOVERY_RECORD_BYTES, _copy_checked_regular_file, MAX_RECOVERY_RECORDS, ModInventoryError, create_mod_archive_preview, discover_7dtd_installations, install_mod_archive, inspect_installed_mods, list_managed_mod_installs, list_mod_install_recovery_records, scan_mod_inventory, uninstall_mod_install
 
 
 class ModMetadataInspectionTests(unittest.TestCase):
@@ -404,6 +404,55 @@ class ModArchivePreviewTests(unittest.TestCase):
             self.assertFalse((game / "Mods").exists())
             self.assertTrue((root / "archive-source-original" / "mod.zip").is_file())
             self.assertTrue((replacement_parent / "mod.zip").is_file())
+
+    def test_checked_copy_rejects_source_path_swapped_to_symlink_before_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "selected.zip"
+            source.write_bytes(b"selected archive bytes")
+            replacement = root / "replacement.zip"
+            replacement.write_bytes(b"replacement archive bytes")
+            target = root / "backup.bin"
+            original_open = os.open
+            swapped = False
+
+            def swap_before_source_open(path, flags, *args, **kwargs):
+                nonlocal swapped
+                if Path(path) == source and not swapped:
+                    swapped = True
+                    displaced = root / "selected.original.zip"
+                    os.replace(source, displaced)
+                    try:
+                        source.symlink_to(replacement)
+                    except (OSError, NotImplementedError):
+                        self.skipTest("File symlinks are unavailable in this environment")
+                return original_open(path, flags, *args, **kwargs)
+
+            with mock.patch("mod_manager.os.open", side_effect=swap_before_source_open):
+                with self.assertRaises(OSError):
+                    _copy_checked_regular_file(source, target)
+
+            self.assertTrue(swapped)
+            self.assertFalse(target.exists())
+            self.assertEqual((root / "selected.original.zip").read_bytes(), b"selected archive bytes")
+            self.assertEqual(replacement.read_bytes(), b"replacement archive bytes")
+
+    def test_checked_copy_refuses_symlinked_destination_parent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.bin"
+            source.write_bytes(b"backup")
+            outside = root / "outside"
+            outside.mkdir()
+            redirected = root / "backup-link"
+            try:
+                redirected.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Directory symlinks are unavailable in this environment")
+
+            with self.assertRaises(OSError):
+                _copy_checked_regular_file(source, redirected / "copy.bin")
+            self.assertFalse((outside / "copy.bin").exists())
 
     def test_strips_common_archive_wrapper_and_reports_ignored_readme(self):
         with tempfile.TemporaryDirectory() as temporary:

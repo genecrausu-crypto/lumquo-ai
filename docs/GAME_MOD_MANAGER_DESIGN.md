@@ -203,3 +203,5 @@ The manifest comparator treats the explicit `unknown` version sentinel as missin
 Recovery discovery scans all directories permitted by the bounded managed-install history limit, while stopping after the first 51 recovery records to return at most 50 plus a truncation flag. A regression test places a recovery record after 200 earlier install folders to ensure old records are not silently hidden by an arbitrary scan slice.
 
 The recovery-history cap is tested at both layers: the filesystem scanner returns at most 50 records plus one sentinel, and the HTTP bridge exposes only the first 50 while setting the truncation flag when the sentinel exists.
+
+Backups, install rollback restores, uninstall snapshots and uninstall restores are copied from checked file descriptors into exclusive new files. The helper validates the source and destination parent, rejects pre-existing destination paths, verifies file identity after creation and after writing, bounds bytes copied, and removes only its own verified partial output on failure.
