@@ -76,4 +76,18 @@ jobs:
       - name: Type-check application TypeScript
         run: bun x tsc --noEmit
 
+  desktop-windows:
+    name: Windows desktop companion tests
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test desktop companion and Game Mod Manager on Windows
+        run: python -m unittest discover -s integrations/desktop -p "test_*.py"
+
 
