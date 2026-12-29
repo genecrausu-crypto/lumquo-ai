@@ -442,3 +442,4 @@ Cost policy: core file management and diagnostics must work without paid AI prov
 - [x] Allow Windows 8.3 short-path aliases when the path components are real directories, while continuing to reject symlink and reparse-point components; normalize Steam path test expectations to resolved paths.
 - [x] Apply short-path-safe component validation to non-existent installer state paths as well as existing Steam/game/archive paths; fix ModInfo swap-test matching for canonical Windows paths. The Windows CI follow-up also normalizes the managed-manifest swap-test path comparison.
 - [x] Re-check every parent component before and after sensitive file opens and bind the opened descriptor to the post-open path identity; add a regression test that swaps the ZIP's parent folder for a symlink during open.
+- [x] Link the Windows companion setup, clone and troubleshooting guide directly from the Game Mod Manager connection panel.

@@ -575,6 +575,14 @@ function GameModManagerPanel() {
         <p className="text-[11px] leading-5 text-muted-foreground">
           Keep the PowerShell window open while using the panel. The companion prints a local-only token once; paste it below. When you click Connect, allow Chrome's local-network permission so this page can reach 127.0.0.1 on this same PC.
         </p>
+        <a
+          href="https://github.com/genecrausu-crypto/lumquo-ai/blob/feature/project-blueprints-orchestrator/integrations/desktop/README.md"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex text-[10px] font-semibold text-primary hover:underline"
+        >
+          Open Windows setup guide, clone steps and troubleshooting ↗
+        </a>
         <code className="block overflow-x-auto rounded-md bg-muted p-2 text-[10px] leading-5">
           python -m pip install keyring
         </code>
