@@ -365,11 +365,12 @@ export type ModManifestEntry = {
 };
 
 export type ModManifestComparison = {
-  status: "matched" | "differences" | "invalid";
+  status: "matched" | "warning" | "differences" | "invalid";
   missingOnClient: readonly string[];
   missingOnServer: readonly string[];
   versionMismatches: readonly { modId: string; clientVersion: string; serverVersion: string }[];
   unknownSide: readonly string[];
+  sideMismatches: readonly { modId: string; clientSide: ModExecutionSide; serverSide: ModExecutionSide }[];
   reasons: readonly string[];
 };
 
@@ -377,7 +378,7 @@ export type ModManifestComparison = {
 export function compareModManifests(clientInput: unknown, serverInput: unknown): ModManifestComparison {
   const invalid = (reason: string): ModManifestComparison => ({
     status: "invalid", missingOnClient: [], missingOnServer: [],
-    versionMismatches: [], unknownSide: [], reasons: [reason],
+    versionMismatches: [], unknownSide: [], sideMismatches: [], reasons: [reason],
   });
   const normalize = (input: unknown): Map<string, ModManifestEntry> | undefined => {
     if (!Array.isArray(input) || input.length > 2000) return undefined;
@@ -403,6 +404,7 @@ export function compareModManifests(clientInput: unknown, serverInput: unknown):
   if (!client || !server) return invalid("A manifest is malformed, contains duplicate IDs, or exceeds 2,000 entries.");
   const missingOnClient: string[] = [], missingOnServer: string[] = [], unknownSide: string[] = [];
   const versionMismatches: { modId: string; clientVersion: string; serverVersion: string }[] = [];
+  const sideMismatches: { modId: string; clientSide: ModExecutionSide; serverSide: ModExecutionSide }[] = [];
   for (const [key, serverMod] of server) {
     const clientMod = client.get(key);
     if (!clientMod) {
@@ -412,6 +414,9 @@ export function compareModManifests(clientInput: unknown, serverInput: unknown):
     }
     if (clientMod.version !== serverMod.version) {
       versionMismatches.push({ modId: serverMod.modId, clientVersion: clientMod.version, serverVersion: serverMod.version });
+    }
+    if (clientMod.executionSide !== serverMod.executionSide) {
+      sideMismatches.push({ modId: serverMod.modId, clientSide: clientMod.executionSide, serverSide: serverMod.executionSide });
     }
     if (clientMod.executionSide === "unknown" || serverMod.executionSide === "unknown") unknownSide.push(serverMod.modId);
   }
@@ -426,13 +431,16 @@ export function compareModManifests(clientInput: unknown, serverInput: unknown):
     ...(missingOnServer.length ? ["Some client-required mods are absent from the server manifest."] : []),
     ...(versionMismatches.length ? ["One or more mod versions differ between manifests."] : []),
     ...(unknownSide.length ? ["Some mod execution-side requirements are unknown."] : []),
+    ...(sideMismatches.length ? ["Some mods have inconsistent client/server execution-side declarations."] : []),
   ];
+  const hasConcreteDifferences = missingOnClient.length > 0 || missingOnServer.length > 0 || versionMismatches.length > 0;
   return {
-    status: reasons.length ? "differences" : "matched",
+    status: hasConcreteDifferences ? "differences" : (unknownSide.length || sideMismatches.length) ? "warning" : "matched",
     missingOnClient: missingOnClient.sort((a, b) => a.localeCompare(b)),
     missingOnServer: missingOnServer.sort((a, b) => a.localeCompare(b)),
     versionMismatches: versionMismatches.sort((a, b) => a.modId.localeCompare(b.modId)),
     unknownSide: [...new Set(unknownSide)].sort((a, b) => a.localeCompare(b)),
+    sideMismatches: sideMismatches.sort((a, b) => a.modId.localeCompare(b.modId)),
     reasons: reasons.length ? reasons : ["The supplied manifests match for the declared mod sides and versions."],
   };
 }

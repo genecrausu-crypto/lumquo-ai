@@ -315,10 +315,18 @@ describe("multiplayer mod manifest comparison", () => {
     ).status).toBe("matched");
   });
   it("warns about unknown sides and rejects malformed or duplicate manifests", () => {
-    expect(compareModManifests(
+    const unknown = compareModManifests(
       [{ modId: "mystery", version: "1.0", executionSide: "unknown" }],
       [{ modId: "mystery", version: "1.0", executionSide: "unknown" }],
-    ).unknownSide).toEqual(["mystery"]);
+    );
+    expect(unknown.unknownSide).toEqual(["mystery"]);
+    expect(unknown.status).toBe("warning");
+    const inconsistent = compareModManifests(
+      [{ modId: "shared", version: "1.0", executionSide: "client" }],
+      [{ modId: "shared", version: "1.0", executionSide: "both" }],
+    );
+    expect(inconsistent.status).toBe("warning");
+    expect(inconsistent.sideMismatches).toEqual([{ modId: "shared", clientSide: "client", serverSide: "both" }]);
     expect(compareModManifests(
       [{ modId: "same", version: "1.0", executionSide: "both" }, { modId: "SAME", version: "1.0", executionSide: "both" }], [],
     ).status).toBe("invalid");

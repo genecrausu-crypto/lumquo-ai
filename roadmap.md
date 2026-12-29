@@ -407,7 +407,7 @@ The detailed product and security contract is in [docs/GAME_MOD_MANAGER_DESIGN.m
 - [x] Add dry-run install previews showing exact files, destinations, conflicts and backup requirements before any write (ZIP inspection only; no extraction or installation).
 - [x] Implement staged, bounded ZIP installation for 7 Days to Die with an explicit interactive approval phrase, external backups, checksummed file staging, an install manifest and rollback on failure.
 - [x] Add safe uninstall limited to Lumquo-owned install manifests, verifying installed and backup hashes before restoring/removing, with per-install confirmation and rollback.
-- [ ] Add user-supplied server manifest comparison and multiplayer compatibility reports; no remote server changes without separate approval.
+- [x] Add user-supplied client/server manifest comparison and multiplayer compatibility reports for pasted JSON; unknown or inconsistent execution-side metadata is reported as a warning, and no remote server is inspected or changed.
 - [ ] Add trusted mod catalogue connectors only where terms permit; otherwise use user-selected manual imports.
 - [ ] Add authenticated and real-device tests before marking local installation as available.
 - [ ] Expand to other games one verified adapter at a time; no arbitrary shell or unrestricted filesystem access.

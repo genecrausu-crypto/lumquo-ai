@@ -58,9 +58,10 @@ Compatibility is three-valued: **confirmed**, **warning/unknown**, or **incompat
 - Add staged installation, backups, rollback and safe uninstall with tests.
 
 ### Phase 3 — multiplayer and mod catalogues
-- Add trusted catalogue connectors only where terms and APIs allow.
-- Add source provenance, dependency resolution and game-version compatibility.
-- Add user-supplied server manifest comparison and clear client/server warnings.
+- [ ] Add trusted catalogue connectors only where terms and APIs allow.
+- [ ] Add source provenance, dependency resolution and game-version compatibility.
+- [x] Add an offline comparison UI for user-supplied client/server manifests, reporting missing required mods, version mismatches, unknown execution sides and inconsistent side declarations.
+- The comparison does not connect to, inspect or modify a live server; it only compares the JSON manifests pasted by the user.
 
 ### Phase 4 — broader game support
 - Add one game adapter at a time with tests and verified folder layouts.

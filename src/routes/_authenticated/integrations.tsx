@@ -725,7 +725,7 @@ function GameModManagerPanel() {
             </div>
             <div className="space-y-3 rounded-lg border border-border p-3">
               <div>
-                <p className="text-xs font-semibold">3. Compare multiplayer mod lists</p>
+                <p className="text-xs font-semibold">4. Compare multiplayer mod lists</p>
                 <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Paste the mod manifests supplied by the client and server. This is an offline comparison only; Lumquo does not connect to or inspect a live server.</p>
               </div>
               <label className="block space-y-1 text-[11px]">
@@ -740,12 +740,13 @@ function GameModManagerPanel() {
               <button type="button" disabled={!clientManifestJson.trim() || !serverManifestJson.trim()} onClick={compareManifests} className="w-full rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50">Compare manifests</button>
               {manifestComparison && (
                 <div className="space-y-2 rounded-md bg-muted/50 p-2 text-[11px]">
-                  <p className="font-semibold">{manifestComparison.status === "matched" ? "Declared mod lists match" : manifestComparison.status === "invalid" ? "Manifest validation failed" : "Differences or unknown requirements found"}</p>
+                  <p className="font-semibold">{manifestComparison.status === "matched" ? "Declared mod lists match" : manifestComparison.status === "warning" ? "Compatibility warning — review metadata" : manifestComparison.status === "invalid" ? "Manifest validation failed" : "Mod list differences found"}</p>
                   {manifestComparison.reasons.map((reason) => <p key={reason} className="text-muted-foreground">{reason}</p>)}
                   {manifestComparison.missingOnClient.length > 0 && <p><span className="font-semibold">Missing on client:</span> {manifestComparison.missingOnClient.join(", ")}</p>}
                   {manifestComparison.missingOnServer.length > 0 && <p><span className="font-semibold">Missing on server:</span> {manifestComparison.missingOnServer.join(", ")}</p>}
                   {manifestComparison.versionMismatches.length > 0 && <div><p className="font-semibold">Version mismatches</p>{manifestComparison.versionMismatches.map((item) => <p key={item.modId}>{item.modId}: client {item.clientVersion} / server {item.serverVersion}</p>)}</div>}
                   {manifestComparison.unknownSide.length > 0 && <p><span className="font-semibold">Unknown execution side:</span> {manifestComparison.unknownSide.join(", ")}</p>}
+                  {manifestComparison.sideMismatches.length > 0 && <div><p className="font-semibold">Execution-side declarations differ</p>{manifestComparison.sideMismatches.map((item) => <p key={item.modId}>{item.modId}: client {item.clientSide} / server {item.serverSide}</p>)}</div>}
                 </div>
               )}
             </div>
