@@ -1,4 +1,4 @@
-export type VideoProviderStatus = "manual" | "planned" | "not_connected";
+export type VideoProviderStatus = "manual" | "planned" | "not_connected" | "blocked";
 export type VideoProviderBilling = "free_app" | "local_compute" | "paid_api" | "unknown";
 
 export type VideoProvider = {
@@ -26,9 +26,9 @@ export const VIDEO_PROVIDERS: VideoProvider[] = [
     billing: "free_app",
     enabledByDefault: false,
     summary:
-      "Use Google's consumer video-generation allowance in Google Vids, then import the exported clip into Lumquo's editor.",
+      "Use the Google Vids consumer app for a limited no-cost AI video allowance, then manually export and import the clip into Lumquo.",
     requirements:
-      "Requires a Google account and manual export/import. This is not a free API connection and is not automated inside Lumquo.",
+      "Google announced a temporary offer of up to 25 AI videos per month through January 31, 2027 for personal Google and Google Workspace accounts; the normal allowance is lower and account eligibility/rollout may vary. This is a consumer-app allowance, not a developer API or automated Lumquo integration. Manual export/import only.",
   },
   {
     id: "gemini-omni-api",
@@ -46,11 +46,11 @@ export const VIDEO_PROVIDERS: VideoProvider[] = [
     id: "ltx-local",
     name: "LTX local video generation",
     kind: "local",
-    status: "planned",
+    status: "blocked",
     billing: "local_compute",
     enabledByDefault: false,
     summary:
-      "Potential self-hosted open-model route that avoids per-clip cloud API charges when suitable hardware is available.",
+      "Optional self-hosted route for compatible hardware only; unavailable on the known user PC.",
     requirements:
       "The supported LTX Desktop route requires a compatible NVIDIA GPU and substantially more dedicated VRAM than this owner's 4 GB Radeon RX 580. Do not offer it as a working local option on that machine.",
     userHardwareCompatible: false,

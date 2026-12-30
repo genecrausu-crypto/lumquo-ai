@@ -26,13 +26,15 @@ describe("video provider registry", () => {
     const googleVids = getVideoProvider("google-vids-manual");
     expect(googleVids?.status).toBe("manual");
     expect(googleVids?.billing).toBe("free_app");
-    expect(googleVids?.requirements).toContain("not a free API connection");
+    expect(googleVids?.requirements).toContain("not a developer API");
+    expect(googleVids?.requirements).toContain("January 31, 2027");
   });
 
   it("marks the LTX local route incompatible with the current 4 GB RX 580", () => {
     const ltx = getVideoProvider("ltx-local");
     expect(ltx?.kind).toBe("local");
     expect(ltx?.userHardwareCompatible).toBe(false);
+    expect(ltx?.status).toBe("blocked");
     expect(ltx?.requirements).toContain("4 GB Radeon RX 580");
   });
 

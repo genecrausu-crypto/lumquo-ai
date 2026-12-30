@@ -1,3 +1,10 @@
+# Latest development update — December 30, 2026
+
+- Updated the Google Vids consumer-app entry using Google's December 16, 2026 announcement: up to 25 AI videos per month at no cost through January 31, 2027 for personal Google and Workspace accounts, with account eligibility/rollout caveats. This remains a manual consumer-app workflow; Lumquo does not connect to Vids or consume the user's allowance, and no free developer API is implied.
+- Corrected the Video Provider Registry's LTX local route from `planned` to `blocked` because the known 4 GB Radeon RX 580 is incompatible. Added regression assertions for both truthful states.
+- Reconfirmed that no true AI-video provider adapter is registered. Video Studio's storyboard animation is not AI-generated footage; no test video was created and no user allowance was consumed.
+- Verification on previous exact head `cd0ce722eb40aaac2c0c733c97c6bd8e68099712`: GitHub Quality push run #1185 and PR run #1186 passed, including Windows desktop companion tests, PostgreSQL 17 migration validation, Blender contracts, Supabase MCP type-check, Prettier, lint, Vitest, production build and strict TypeScript. Exact-head Vercel preview was READY: `https://lumquo-e6g3vuyk6-genecrausu-3414.vercel.app/`.
+
 # Latest development update — December 29, 2026
 
 - Added read-only local inspection of installed 7 Days to Die `ModInfo.xml` files. Lumquo now displays mod names, authors, versions, descriptions, declared dependencies and metadata warnings in the Integrations panel. XML is size-bounded, DTD/entity declarations are rejected, and malformed or unsafe metadata is reported as unknown rather than trusted.

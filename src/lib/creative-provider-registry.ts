@@ -87,7 +87,7 @@ export const CREATIVE_PROVIDERS = [
     enabledByDefault: false,
     canGenerateInLumquo: false,
     summary:
-      "Create a clip in the Google Vids consumer app, export it, then import it into the Lumquo Editor.",
+      "Create a clip in the Google Vids consumer app, export it, then import it into the Lumquo Editor. Google announced a temporary allowance of up to 25 AI videos per month through January 31, 2027; account eligibility and rollout may vary.",
     requirements:
       "Any free consumer-app quota is governed by the Google account and plan. This is manual export/import, not a Lumquo API or a free developer API.",
   },

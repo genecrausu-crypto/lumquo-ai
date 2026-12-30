@@ -1,6 +1,6 @@
 # Creative provider catalogue notes
 
-Last reviewed: December 29, 2026.
+Last reviewed: December 30, 2026.
 
 ## Free no-key image route
 
@@ -30,13 +30,17 @@ Official references:
 
 ## Manual consumer apps versus APIs
 
-A consumer app's free allowance is not a free developer API. Gemini and Google Vids
-manual workflows remain manual import/export routes. Paid developer APIs remain
-disconnected. Local inference remains out of scope for the known 4 GB Radeon RX 580.
+A consumer app's free allowance is not a free developer API. Google announced a temporary
+Google Vids offer of up to 25 AI videos per month through January 31, 2027 for personal
+Google and Google Workspace accounts; the normal allowance is lower and account eligibility
+or rollout may vary. This is still a manual app workflow: Lumquo cannot call the Vids app or
+consume the user's allowance. Paid developer APIs remain disconnected. Local inference
+remains out of scope for the known 4 GB Radeon RX 580.
 
 ## Video generation
 
 No true AI-video provider is connected to Lumquo's end-to-end project workflow.
 The browser-rendered Video Studio creates storyboard-style animation, not
 provider-generated footage. Manual Google Vids export/import remains distinct
-from API automation.
+from API automation. The current temporary consumer-app allowance does not make Vids a
+free developer API or an automated Lumquo video provider.
