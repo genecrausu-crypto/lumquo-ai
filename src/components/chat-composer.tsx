@@ -365,7 +365,7 @@ export function ChatComposer({
           </div>
         </PromptInputFooter>
       </PromptInput>
-      {!PHOTO_EDITING_ENABLED && <p className="mt-2 px-3 text-xs text-muted-foreground">Photo editing is paused: its current image provider requires credits and is disabled until explicitly approved.</p>}{editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Cloudflare AI. Each generation uses one photo allowance.</p>}{codeMode && <p className="mt-2 px-3 text-xs text-muted-foreground">Code Mode: build game scripts, apps, tools, and other legitimate code. Lumquo will explain where files belong and how to test them.</p>}
+      {!PHOTO_EDITING_ENABLED && <p className="mt-2 px-3 text-xs text-muted-foreground">Photo editing is paused: its current image provider requires credits and is disabled until explicitly approved.</p>}{editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Pollinations Classic. Free, no API key, and limited to one image every 45 seconds per IP. Each generation uses one photo allowance.</p>}{codeMode && <p className="mt-2 px-3 text-xs text-muted-foreground">Code Mode: build game scripts, apps, tools, and other legitimate code. Lumquo will explain where files belong and how to test them.</p>}
     </div>
   );
 }

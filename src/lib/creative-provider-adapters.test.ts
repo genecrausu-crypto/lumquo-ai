@@ -63,14 +63,14 @@ describe("Pollinations Classic public URL boundary", () => {
   it("uses only the fixed provider origin and bounded image parameters", () => {
     const value = buildPollinationsClassicImageUrl("  a blocky game avatar  ", 42);
     expect(value).toBe(
-      "https://image.pollinations.ai/prompt/a%20blocky%20game%20avatar?width=768&height=768&seed=42",
+      "https://image.pollinations.ai/prompt/a%20blocky%20game%20avatar?width=768&height=768&seed=42&safe=true&private=true",
     );
   });
 
   it("encodes prompt delimiters instead of allowing caller-controlled query parameters", () => {
     const value = buildPollinationsClassicImageUrl("cats?width=1&seed=9", 7);
     expect(value).toBe(
-      "https://image.pollinations.ai/prompt/cats%3Fwidth%3D1%26seed%3D9?width=768&height=768&seed=7",
+      "https://image.pollinations.ai/prompt/cats%3Fwidth%3D1%26seed%3D9?width=768&height=768&seed=7&safe=true&private=true",
     );
   });
 

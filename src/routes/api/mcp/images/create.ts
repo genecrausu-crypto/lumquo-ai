@@ -3,12 +3,12 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { getAccess } from "@/lib/access.server";
-import { generateImageWithCloudflare, generateImageWithOpenRouter, OpenRouterError } from "@/lib/openrouter.server";
+import { generatePollinationsClassicImage, PollinationsImageError } from "@/lib/pollinations-image.server";
 import { uploadAllowance, UPLOAD_WINDOW_DAYS } from "@/lib/upload-rules";
 import { fingerprintFromHeaders, freeUploadsUsed, UPLOAD_BUCKET } from "@/lib/uploads.server";
 
 const requestSchema = z.object({
-  prompt: z.string().trim().min(3).max(1600),
+  prompt: z.string().trim().min(3).max(1000),
   confirmed: z.literal(true),
   threadId: z.string().uuid().optional(),
   projectId: z.string().uuid().optional(),
@@ -86,10 +86,10 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         const fingerprint = await fingerprintFromHeaders((name) => request.headers.get(name));
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const id = crypto.randomUUID();
-        const useCloudflare = Boolean(process.env["CLOUDFLARE_ACCOUNT_ID"]?.trim() && process.env["CLOUDFLARE_API_TOKEN"]?.trim());
-        if (input.threadId && !useCloudflare) return json({ error: "Cloudflare image generation is not configured yet. No paid fallback was used." }, 503);
-        const extension = useCloudflare ? "jpg" : "png";
-        const mediaType = useCloudflare ? "image/jpeg" : "image/png";
+        // Create Image uses only the public, no-key Pollinations Classic route.
+        // Paid/metered provider adapters are never selected as a fallback.
+        const extension = "jpg";
+        const mediaType = "image/jpeg";
         const fileName = `lumquo-generated-image.${extension}`;
         const path = `${userId}/${id}.${extension}`;
         const plan = access.isOwner ? "owner" : access.plan;
@@ -144,7 +144,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
               metadata: {
                 status: "generating",
                 ...(input.sceneIndex ? { scene_index: input.sceneIndex } : {}),
-                provider: useCloudflare ? "cloudflare-workers-ai-flux-schnell" : "openrouter",
+                provider: "pollinations-classic-image",
               },
             })
             .select("id").single();
@@ -185,10 +185,9 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         }
 
         try {
-          const generateImage = useCloudflare ? generateImageWithCloudflare : generateImageWithOpenRouter;
-          const bytes = await generateImage({
-            // Keep policy wording out of the provider prompt: FLUX can misread negated safety terms as NSFW content.
+          const bytes = await generatePollinationsClassicImage({
             prompt: input.prompt,
+            seed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 0,
             signal: request.signal,
           });
           const { error: uploadError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
@@ -206,7 +205,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
                   status: "ready",
                   prompt: input.prompt,
                   ...(input.sceneIndex ? { scene_index: input.sceneIndex } : {}),
-                  provider: useCloudflare ? "cloudflare-workers-ai-flux-schnell" : "openrouter",
+                  provider: "pollinations-classic-image",
                 },
               })
               .eq("id", artifactId).eq("user_id", userId);
@@ -258,14 +257,13 @@ export const Route = createFileRoute("/api/mcp/images/create")({
             ...(artifactWarning ? { warning: artifactWarning } : {}),
             plan: access.plan,
             allowance: allowance === null ? "unlimited" : allowance,
-            provider: useCloudflare ? "cloudflare-workers-ai-flux-schnell" : "openrouter",
+            provider: "pollinations-classic-image",
             message: "The image was generated and saved to the authenticated Lumquo account. It used the normal photo allowance.",
           }, 201);
         } catch (error) {
           await releaseReservation();
-          if (error instanceof OpenRouterError) {
-            const status = error.code === "rate_limited" ? 429 : error.code === "payment_required" ? 402 : 502;
-            return json({ error: error.message, code: error.code }, status);
+          if (error instanceof PollinationsImageError) {
+            return json({ error: error.message, code: error.code }, error.code === "rate_limited" ? 429 : 502);
           }
           return json({ error: error instanceof Error ? error.message : "Image generation failed." }, 502);
         }

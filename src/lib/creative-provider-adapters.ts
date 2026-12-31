@@ -32,6 +32,8 @@ export function buildPollinationsClassicImageUrl(
   url.searchParams.set("width", "768");
   url.searchParams.set("height", "768");
   url.searchParams.set("seed", String(seed));
+  url.searchParams.set("safe", "true");
+  url.searchParams.set("private", "true");
   return url.toString();
 }
 

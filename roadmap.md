@@ -1,5 +1,11 @@
 # Latest development update — December 31, 2026
 
+- Connected Lumquo's Chat "Create image" action to Pollinations Classic's anonymous no-key image endpoint. The workflow now uses a bounded 768×768 JPEG request, safe filtering, private-feed mode, a 20 MiB response ceiling and JPEG signature validation. The provider's public limit is one free image every 45 seconds per IP; each successful generation still consumes Lumquo's existing photo allowance.
+- Removed the automatic OpenRouter/Cloudflare image-provider fallback from this user-facing route. It does not read or call paid provider credentials, and provider errors fail closed without switching providers.
+- Added mocked tests for the no-key request boundary, rate-limit response, content-type/signature validation and oversized responses. These tests make no network or paid-provider calls.
+- This is image generation only; it does not restore paid chat models or paid photo editing.
+
+
 - Extracted Pollinations Classic URL construction into a pure, unit-tested provider boundary. The helper pins the destination to the documented HTTPS origin, percent-encodes the prompt as a path segment, fixes output dimensions at 768×768, and rejects empty/oversized prompts or invalid seeds.
 - Updated the provider picker to use the tested builder. This remains a user-initiated browser request to the explicitly free-limited public image endpoint; it does not add credentialed adapters, invoke paid/metered providers, or create an automated AI-video route.
 - Before this change, exact branch head `3de0ba5c88031da5836094b0b7ba396d3abc5aee` had passing GitHub Quality push #1187 and PR #1188, including Windows desktop tests, PostgreSQL migration validation, Blender contracts, Supabase MCP type-check, formatting, lint, Vitest, production build and strict TypeScript. The exact-head Vercel preview was READY: https://lumquo-7uj0mxy3h-genecrausu-3414.vercel.app/.
