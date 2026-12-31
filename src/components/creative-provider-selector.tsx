@@ -212,6 +212,29 @@ export function CreativeProviderSelector() {
                   <Link to="/chat" className="text-xs font-medium text-primary hover:underline">
                     Open Lumquo Chat to upload the saved image
                   </Link>
+                ) : selected.id === "google-vids-manual" ? (
+                  <div className="space-y-3">
+                    <a
+                      href="https://vids.new"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
+                    >
+                      Open Google Vids
+                    </a>
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      In Vids, choose Portrait for a vertical Short, create and export your MP4,
+                      then return here to import it. Google account eligibility and AI quotas are
+                      controlled by Google; Lumquo does not access your account or use its quota.
+                    </p>
+                    <Link
+                      to="/editor"
+                      search={{ projectId: undefined }}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      Import the exported clip into Lumquo Editor
+                    </Link>
+                  </div>
                 ) : (
                   <Link
                     to="/editor"
