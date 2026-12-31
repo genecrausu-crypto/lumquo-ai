@@ -1,3 +1,11 @@
+# Latest development update — December 31, 2026
+
+- Extracted Pollinations Classic URL construction into a pure, unit-tested provider boundary. The helper pins the destination to the documented HTTPS origin, percent-encodes the prompt as a path segment, fixes output dimensions at 768×768, and rejects empty/oversized prompts or invalid seeds.
+- Updated the provider picker to use the tested builder. This remains a user-initiated browser request to the explicitly free-limited public image endpoint; it does not add credentialed adapters, invoke paid/metered providers, or create an automated AI-video route.
+- Before this change, exact branch head `3de0ba5c88031da5836094b0b7ba396d3abc5aee` had passing GitHub Quality push #1187 and PR #1188, including Windows desktop tests, PostgreSQL migration validation, Blender contracts, Supabase MCP type-check, formatting, lint, Vitest, production build and strict TypeScript. The exact-head Vercel preview was READY: https://lumquo-7uj0mxy3h-genecrausu-3414.vercel.app/.
+- Google Vids' current temporary consumer-app offer remains up to 25 AI video generations per month through January 31, 2027, per Google's December 16, 2026 announcement. This is manual export/import only, not a Lumquo API or a free developer API. No video allowance was used.
+- No true AI-video provider adapter is connected. The storyboard renderer is not AI-generated footage. No paid provider, credentials, production deployment, migration, sandbox or local GPU generation was used.
+
 # Latest development update — December 30, 2026
 
 - Updated the Google Vids consumer-app entry using Google's December 16, 2026 announcement: up to 25 AI videos per month at no cost through January 31, 2027 for personal Google and Workspace accounts, with account eligibility/rollout caveats. This remains a manual consumer-app workflow; Lumquo does not connect to Vids or consume the user's allowance, and no free developer API is implied.

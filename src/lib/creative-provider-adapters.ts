@@ -5,6 +5,36 @@ import type { CreativeModality } from "@/lib/creative-provider-registry";
  * The browser must never call credentialed provider APIs directly or supply provider
  * credentials. Public no-key endpoints may use a separate, explicitly limited client flow.
  */
+
+/**
+ * Build the fixed public Pollinations Classic image URL.
+ * This is a URL builder only: it performs no request and accepts no caller-supplied host,
+ * headers, credentials, or arbitrary query parameters.
+ */
+export function buildPollinationsClassicImageUrl(
+  rawPrompt: string,
+  seed: number,
+): string | undefined {
+  if (
+    typeof rawPrompt !== "string" ||
+    !Number.isSafeInteger(seed) ||
+    seed < 0
+  ) {
+    return undefined;
+  }
+
+  const prompt = rawPrompt.trim();
+  if (!prompt || prompt.length > 1000) return undefined;
+
+  const url = new URL(
+    `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}`,
+  );
+  url.searchParams.set("width", "768");
+  url.searchParams.set("height", "768");
+  url.searchParams.set("seed", String(seed));
+  return url.toString();
+}
+
 export type CreativeProviderRequest = {
   prompt: string;
   aspectRatio?: "1:1" | "4:5" | "16:9" | "9:16";

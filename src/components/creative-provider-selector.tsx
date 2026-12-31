@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Image as ImageIcon, ShieldCheck, Video } from "lucide-react";
+import { buildPollinationsClassicImageUrl } from "@/lib/creative-provider-adapters";
 import {
   getCreativeProvider,
   getCreativeProviderReadiness,
@@ -34,12 +35,14 @@ function PollinationsClassicGenerator() {
     const cleanPrompt = prompt.trim();
     if (!cleanPrompt || status === "loading") return;
 
-    const url = new URL(`https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}`);
-    url.searchParams.set("width", "768");
-    url.searchParams.set("height", "768");
-    url.searchParams.set("seed", String(Date.now()));
+    const url = buildPollinationsClassicImageUrl(cleanPrompt, Date.now());
+    if (!url) {
+      setStatus("error");
+      setImageUrl("");
+      return;
+    }
     setStatus("loading");
-    setImageUrl(url.toString());
+    setImageUrl(url);
   }
 
   return (
