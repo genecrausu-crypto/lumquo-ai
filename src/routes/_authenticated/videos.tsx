@@ -136,103 +136,84 @@ function VideoStudioPage() {
           <CreativeProviderSelector />
         </div>
 
-        <section className="mx-auto mt-9 max-w-4xl rounded-2xl border border-border/80 bg-card/90 p-5 shadow-2xl shadow-black/10 sm:p-7">
-          <div className="flex items-baseline justify-between gap-3">
-            <label htmlFor="video-script" className="text-xs font-medium text-muted-foreground">
-              Your script — one scene per line
-            </label>
-            <span
-              className={cn(
-                "shrink-0 text-xs text-muted-foreground",
-                sceneCount > maxScenes && "text-destructive",
-              )}
-            >
-              {sceneCount} of {maxScenes} scenes
-            </span>
+        <section className="mx-auto mt-9 max-w-4xl rounded-2xl border border-border/80 bg-card/90 p-5 shadow-xl shadow-black/5 sm:p-7">
+          <div className="mb-5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">Step 1 · Your idea</p>
+            <h2 className="mt-2 text-xl font-semibold tracking-tight">What happens in your video?</h2>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Write one short beat per line. Lumquo turns each line into an illustrated animated scene.
+              This creates a browser-drawn storyboard, not AI-generated footage.
+            </p>
+          </div>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" className="rounded-full"
+              onClick={() => { setScript("A noob finds a tiny coin.\\nThe coin turns into a giant golden button.\\nThe noob presses it and a mountain of coins falls from the sky.\\nThe noob discovers the button was a vending machine for bananas."); setFormError(null); }}>
+              Try a funny story
+            </Button>
+            <Button type="button" size="sm" variant="outline" className="rounded-full"
+              onClick={() => { setScript("A tiny explorer enters a mysterious jungle.\\nA glowing path appears between the trees.\\nA friendly blocky dragon guards a sparkling treasure chest.\\nInside is a note saying the real treasure was the dragon’s friendship."); setFormError(null); }}>
+              Try an adventure
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="rounded-full"
+              onClick={() => { setScript(""); setFormError(null); }}>
+              Clear
+            </Button>
           </div>
           <Textarea
             id="video-script"
+            aria-label="Video story, one scene per line"
             value={script}
             maxLength={MAX_SCRIPT_LENGTH}
             onChange={(event) => setScript(event.target.value)}
-            placeholder={
-              "What if it was −100°C for ten years?\nThe oceans would freeze from the top down.\nPenguins would be the last ones smiling."
-            }
-            className="mt-2 min-h-36 resize-y border-border bg-background text-base"
+            placeholder={"A funny character finds something strange…\\nThings get more and more ridiculous…\\nFinish with a surprising twist!"}
+            className="min-h-36 resize-y border-border bg-background text-base"
           />
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            {sceneCount * sceneSeconds()} seconds · More lines make a longer story.
-            Each line is 15 seconds: 4 lines = 1 minute; 32 lines = 8 minutes.
-          </p>
-          {sceneCount === 1 && (
-            <p className="mt-2 text-xs leading-5 text-primary">
-              One line makes a 15-second scene, not a full story. Add more lines to continue it.
-            </p>
-          )}
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            <Link to="/chat" className="text-primary hover:underline">
-              Need a script? Ask Lumquo in chat
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>{sceneCount} of {maxScenes} scenes · about {sceneCount * sceneSeconds()} seconds</span>
+            <Link to="/chat" className="font-medium text-primary hover:underline">
+              Ask Lumquo to write my story
             </Link>
-          </p>
-          <details className="mt-3 text-xs leading-5 text-muted-foreground">
-            <summary className="cursor-pointer">Script tips</summary>
-            <p className="mt-2">
-              Write the narration, not just a question. Keep each line short enough to read in
-              15 seconds. Lumquo chooses the setting and figures, or specify them:
-              <span className="text-foreground"> sentence | ocean | 🐋 | title</span>.
-            </p>
-          </details>
-
-          <p className="mt-6 text-xs font-medium text-muted-foreground">Look</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {VIDEO_STYLES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={style === item.id}
-                onClick={() => setStyle(item.id)}
-                className={cn(
-                  "rounded-xl border border-border p-3 text-left transition-colors hover:border-primary/50",
-                  style === item.id && "border-primary bg-accent",
-                )}
-              >
-                <span className="block text-sm font-medium">{item.name}</span>
-                <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                  {item.description}
-                </span>
-              </button>
-            ))}
           </div>
-
+          <details className="mt-4 rounded-xl border border-border/70 px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-medium">Step 2 · Choose a visual style</summary>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {VIDEO_STYLES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={style === item.id}
+                  onClick={() => setStyle(item.id)}
+                  className={cn(
+                    "rounded-lg border border-border p-3 text-left transition-colors hover:border-primary/50",
+                    style === item.id && "border-primary bg-accent",
+                  )}
+                >
+                  <span className="block text-sm font-medium">{item.name}</span>
+                  <span className="mt-1 block text-xs leading-5 text-muted-foreground">{item.description}</span>
+                </button>
+              ))}
+            </div>
+          </details>
           {formError && (
-            <p role="alert" className="mt-5 text-sm leading-6 text-destructive">
-              {formError}
-            </p>
+            <p role="alert" className="mt-4 text-sm leading-6 text-destructive">{formError}</p>
           )}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
             <p className="text-xs text-muted-foreground">
               {unlimited
-                ? `Unlimited videos · up to ${data?.maxSeconds ?? 480} seconds (${maxScenes} scenes)`
+                ? `Unlimited videos · up to ${data?.maxSeconds ?? 480} seconds`
                 : left === null
                   ? "Checking today’s allowance…"
-                  : `${left} of ${data?.dailyLimit} videos left today · up to ${data?.maxSeconds ?? 60} seconds (${maxScenes} scenes) · resets daily at midnight UTC`}
+                  : `${left} of ${data?.dailyLimit} videos left today · up to ${data?.maxSeconds ?? 60} seconds`}
               {plan === "standard" && !unlimited && (
-                <button
-                  type="button"
-                  className="ml-2 inline-flex items-center gap-1 text-primary hover:underline"
-                  onClick={() => setUpgradeOpen(true)}
-                >
-                  Get more with Premium <ArrowUpRight className="size-3" />
+                <button type="button" className="ml-2 inline-flex items-center gap-1 text-primary hover:underline"
+                  onClick={() => setUpgradeOpen(true)}>
+                  More <ArrowUpRight className="size-3" />
                 </button>
               )}
             </p>
-            <Button
-              className="rounded-full px-6"
-              disabled={createMutation.isPending || left === 0 || !script.trim()}
-              onClick={submit}
-            >
+            <Button className="rounded-full px-6" disabled={createMutation.isPending || left === 0 || !script.trim()} onClick={submit}>
               <Clapperboard className="size-4" />
-              {createMutation.isPending ? "Saving…" : "Create video"}
+              {createMutation.isPending ? "Saving…" : "Create storyboard"}
             </Button>
           </div>
         </section>
