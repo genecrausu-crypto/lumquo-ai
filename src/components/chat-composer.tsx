@@ -318,13 +318,13 @@ export function ChatComposer({
             <Code2 className="size-4" />Code
           </PromptInputButton>
           <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border px-2 text-xs text-muted-foreground">
-            <span className="hidden sm:inline">AI</span>
+            <span className="hidden sm:inline">Chat</span>
             <Select
               value={modelId}
               onValueChange={(value) => onModelChange(value as ChatModelId)}
               disabled={disabled || busy}
             >
-              <SelectTrigger aria-label="Choose AI model" className="h-8 w-auto min-w-28 gap-2 border-0 bg-transparent px-1.5 shadow-none focus:ring-0">
+              <SelectTrigger aria-label="Choose chat model" className="h-8 w-auto min-w-28 gap-2 border-0 bg-transparent px-1.5 shadow-none focus:ring-0">
                 <SelectValue>
                   <span className="flex items-center gap-2">
                     <AIAvatar modelId={modelId} className="size-5" />
@@ -365,7 +365,7 @@ export function ChatComposer({
           </div>
         </PromptInputFooter>
       </PromptInput>
-      {!PHOTO_EDITING_ENABLED && <p className="mt-2 px-3 text-xs text-muted-foreground">Photo editing is paused: its current image provider requires credits and is disabled until explicitly approved.</p>}{editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Pollinations Classic. Free, no API key, and limited to one image every 45 seconds per IP. Each generation uses one photo allowance.</p>}{codeMode && <p className="mt-2 px-3 text-xs text-muted-foreground">Code Mode: build game scripts, apps, tools, and other legitimate code. Lumquo will explain where files belong and how to test them.</p>}
+      {!PHOTO_EDITING_ENABLED && <p className="mt-2 px-3 text-xs text-muted-foreground">Photo editing is paused: its current image provider requires credits and is disabled until explicitly approved.</p>}{editPhoto && <p className="mt-2 px-3 text-xs text-muted-foreground">Attach one photo, or edit the latest available photo in this chat.</p>}{createImage && <p className="mt-2 px-3 text-xs text-muted-foreground">Create an original image with Pollinations Classic. Free, no API key, and limited to one image every 45 seconds per IP. Each generation uses one photo allowance. The chat model selector does not affect image generation.</p>}{codeMode && <p className="mt-2 px-3 text-xs text-muted-foreground">Code Mode: build game scripts, apps, tools, and other legitimate code. Lumquo will explain where files belong and how to test them.</p>}
     </div>
   );
 }

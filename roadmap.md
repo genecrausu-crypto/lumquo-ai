@@ -1,5 +1,6 @@
 # Latest development update — December 31, 2026
 
+- Clarified the composer model picker as **Chat** and explained that Create image uses its own image provider, preventing the chat-model names from implying control over image generation.
 - Connected Lumquo's Chat "Create image" action to Pollinations Classic's anonymous no-key image endpoint. The workflow now uses a bounded 768×768 JPEG request, safe filtering, private-feed mode, a 20 MiB response ceiling and JPEG signature validation. The provider's public limit is one free image every 45 seconds per IP; each successful generation still consumes Lumquo's existing photo allowance.
 - Removed the automatic OpenRouter/Cloudflare image-provider fallback from this user-facing route. It does not read or call paid provider credentials, and provider errors fail closed without switching providers.
 - Added mocked tests for the no-key request boundary, rate-limit response, content-type/signature validation and oversized responses. These tests make no network or paid-provider calls.
