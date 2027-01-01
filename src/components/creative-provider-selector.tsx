@@ -68,8 +68,8 @@ function PollinationsClassicGenerator() {
         </button>
       </form>
       <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-        One image every 45 seconds per IP. Output is scaled to fit within a 768×768 area; provider
-        branding and watermark behavior may vary. This public service can be slow or unavailable.
+        One image every 45 seconds per IP. Output is scaled to fit within a 768×768 area and includes
+        the Pollinations wordmark. This public service can be slow or unavailable.
         Your prompt is sent directly to Pollinations; do not include private information.
       </p>
       {imageUrl && (
