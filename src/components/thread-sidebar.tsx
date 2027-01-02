@@ -10,6 +10,7 @@ import {
   Settings2,
   Search,
   Plug,
+  Workflow,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { useState } from "react";
@@ -25,6 +26,7 @@ import type { Profile } from "@/lib/profiles";
 export function ThreadSidebar({
   threads,
   activeThreadId,
+  projectId,
   plan,
   user,
   profile,
@@ -35,6 +37,7 @@ export function ThreadSidebar({
 }: {
   threads: ChatThread[];
   activeThreadId?: string;
+  projectId?: string;
   plan: PlanId;
   user: User | null;
   profile: Profile | null;
@@ -50,7 +53,11 @@ export function ThreadSidebar({
 
   function newChat() {
     onClose?.();
-    void navigate({ to: "/chat/$threadId", params: { threadId: crypto.randomUUID() } });
+    void navigate({
+      to: "/chat/$threadId",
+      params: { threadId: crypto.randomUUID() },
+      search: { projectId },
+    });
   }
 
   async function deleteChat(threadId: string) {
@@ -59,7 +66,11 @@ export function ThreadSidebar({
       await removeThread(threadId);
       await onThreadsChange();
       if (activeThreadId === threadId)
-        void navigate({ to: "/chat/$threadId", params: { threadId: crypto.randomUUID() } });
+        void navigate({
+          to: "/chat/$threadId",
+          params: { threadId: crypto.randomUUID() },
+          search: { projectId },
+        });
     } finally {
       setDeleting(null);
     }
@@ -104,6 +115,7 @@ export function ThreadSidebar({
         </Link>
         <Link
           to="/editor"
+          search={{ projectId }}
           onClick={onClose}
           className="flex h-10 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
@@ -115,6 +127,13 @@ export function ThreadSidebar({
           className="flex h-10 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
           <Plug className="size-4 text-sidebar-primary" /> Integrations
+        </Link>
+        <Link
+          to="/workspace"
+          onClick={onClose}
+          className="flex h-10 items-center gap-3 rounded-xl px-4 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        >
+          <Workflow className="size-4 text-sidebar-primary" /> Collaboration
         </Link>
       </div>
       <div className="mt-7 min-h-0 flex-1 overflow-y-auto px-3">
@@ -157,6 +176,7 @@ export function ThreadSidebar({
                 <Link
                   to="/chat/$threadId"
                   params={{ threadId: thread.id }}
+                  search={{ projectId }}
                   onClick={onClose}
                   className="min-w-0 flex-1 truncate px-3 py-2.5 text-[13px] text-sidebar-foreground/70 transition-colors group-hover:text-sidebar-accent-foreground"
                 >

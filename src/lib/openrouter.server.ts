@@ -107,19 +107,21 @@ export async function* streamOpenRouterChat(input: {
   maxOutputTokens: number;
   reasoningEffort: "low" | "medium" | "high";
   signal: AbortSignal;
+  onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void;
 }): AsyncGenerator<string> {
   let response: Response;
   try {
     response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
       method: "POST",
       headers: requestHeaders(),
-      signal: input.signal,
+      ...(input.signal ? { signal: input.signal } : {}),
       body: JSON.stringify({
         model: input.model,
         messages: input.messages,
         stream: true,
         max_tokens: input.maxOutputTokens,
         reasoning: { effort: input.reasoningEffort },
+        stream_options: { include_usage: true },
       }),
     });
   } catch (error) {
@@ -156,6 +158,19 @@ export async function* streamOpenRouterChat(input: {
           continue;
         }
         if (typeof event !== "object" || event === null) continue;
+        if ("usage" in event && typeof event.usage === "object" && event.usage !== null) {
+          const usage = event.usage;
+          const promptTokens = "prompt_tokens" in usage ? usage.prompt_tokens : undefined;
+          const completionTokens = "completion_tokens" in usage ? usage.completion_tokens : undefined;
+          if (
+            typeof promptTokens === "number" &&
+            Number.isSafeInteger(promptTokens) &&
+            promptTokens >= 0 &&
+            typeof completionTokens === "number" &&
+            Number.isSafeInteger(completionTokens) &&
+            completionTokens >= 0
+          ) input.onUsage?.({ inputTokens: promptTokens, outputTokens: completionTokens });
+        }
         if ("error" in event) {
           const detail = event.error;
           const message =
@@ -205,7 +220,7 @@ export async function editImageWithOpenRouter(input: {
     response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
       method: "POST",
       headers: requestHeaders(),
-      signal: input.signal,
+      ...(input.signal ? { signal: input.signal } : {}),
       body: JSON.stringify({
         model,
         prompt: input.prompt,
@@ -239,9 +254,21 @@ export async function editImageWithOpenRouter(input: {
   ) {
     throw new OpenRouterError("OpenRouter returned no edited image bytes.", "provider_error");
   }
-  const bytes = Buffer.from(image.b64_json, "base64");
-  if (!bytes.length || bytes.length > 20 * 1024 * 1024) {
+  const maxOutputBytes = 20 * 1024 * 1024;
+  // Bound the encoded response before decoding so an unexpected provider payload
+  // cannot cause an unbounded allocation.
+  if (image.b64_json.length > Math.ceil(maxOutputBytes / 3) * 4) {
     throw new OpenRouterError("The edited photo is empty or too large to save.", "provider_error");
+  }
+  const bytes = Buffer.from(image.b64_json, "base64");
+  if (!bytes.length || bytes.length > maxOutputBytes) {
+    throw new OpenRouterError("The edited photo is empty or too large to save.", "provider_error");
+  }
+  // The storage path and UI identify edited results as PNG, so fail closed if
+  // the provider does not actually return the requested PNG format.
+  const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (!pngSignature.every((byte, index) => bytes[index] === byte)) {
+    throw new OpenRouterError("The edited photo was not returned as a valid PNG image.", "provider_error");
   }
   return new Uint8Array(bytes);
 }
@@ -258,7 +285,7 @@ export async function generateImageWithOpenRouter(input: {
     response = await fetch(`${OPENROUTER_BASE_URL}/images`, {
       method: "POST",
       headers: requestHeaders(),
-      signal: input.signal,
+      ...(input.signal ? { signal: input.signal } : {}),
       body: JSON.stringify({
         model,
         prompt: input.prompt,
@@ -315,7 +342,7 @@ export async function generateImageWithCloudflare(input: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        signal: input.signal,
+        ...(input.signal ? { signal: input.signal } : {}),
         body: JSON.stringify({ prompt: input.prompt, steps: 4 }),
       },
     );

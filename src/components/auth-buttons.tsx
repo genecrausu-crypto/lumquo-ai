@@ -39,7 +39,7 @@ export function AuthButtons() {
           redirectTo: (() => {
             const requested = new URLSearchParams(window.location.search).get("redirectTo");
             const safeTarget =
-              requested?.startsWith("/") && !requested.startsWith("//") ? requested : "/";
+              requested?.startsWith("/") && !requested.startsWith("//") ? requested : "/chat";
             return `${window.location.origin}${safeTarget}`;
           })(),
         },

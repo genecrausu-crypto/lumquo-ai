@@ -127,13 +127,22 @@ function OAuthConsentPage() {
                 ))}
                 <li className="flex items-start gap-2 text-sm text-muted-foreground">
                   <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
-                  Read your Lumquo chats and video project details
+                  Read your Lumquo chats, video projects and account overview
+                </li>
+                <li className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
+                  Create chats, add messages and send prompts to Lumquo AI after separate action confirmations
+                </li>
+                <li className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
+                  Generate images and animated video projects after separate confirmations; these use your account allowances
                 </li>
               </ul>
             </div>
             <p className="mt-4 text-xs leading-5 text-muted-foreground">
-              You can disconnect this app later. Your password and private API keys are never shared.
-              Lumquo only exposes data belonging to the account you approve.
+              You can revoke this app's access later. Your password and private API keys are never shared.
+              Each account's data stays isolated. Content creation and AI-generation tools require their own
+              confirmations and may use your normal Lumquo allowances.
             </p>
             <div className="mt-7 grid gap-3 sm:grid-cols-2">
               <button

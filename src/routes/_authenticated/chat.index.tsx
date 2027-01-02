@@ -24,7 +24,7 @@ function ChatIndex() {
     void listThreads().then((threads) => {
       if (!active) return;
       const threadId = threads[0]?.id ?? crypto.randomUUID();
-      void navigate({ to: "/chat/$threadId", params: { threadId }, replace: true });
+      void navigate({ to: "/chat/$threadId", params: { threadId }, search: { projectId: undefined }, replace: true });
     });
     return () => {
       active = false;

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import type { User } from "@supabase/supabase-js";
 import type { ChatStatus, UIMessage } from "ai";
@@ -19,6 +19,7 @@ import { ChatComposer, type SentAttachment } from "@/components/chat-composer";
 import { getUploadStatus, getUploadUrls } from "@/lib/uploads.functions";
 import type { UploadStatus } from "@/lib/upload-rules";
 import { LumquoLogo, LumquoMark } from "@/components/lumquo-logo";
+import { AIAvatar } from "@/components/ai-avatar";
 import {
   ensureThread,
   getAccountPlan,
@@ -30,14 +31,17 @@ import {
 } from "@/lib/chat-history";
 import { supabase } from "@/integrations/supabase/client";
 import { getPlanConfig, type PlanId } from "@/lib/plans";
+import { DEFAULT_CHAT_MODEL, resolveChatModel, resolveSelectableChatModel, type ChatModelId } from "@/lib/chat-models";
 import { ProfileDialog } from "@/components/profile-dialog";
 import { getProfile, type Profile } from "@/lib/profiles";
 import { canSendMessage, parseChatChunk } from "@/lib/chat-stream";
 import { refreshSubscription } from "@/lib/billing.functions";
 import { EDITED_PHOTO_PREFIX } from "@/lib/photo-edits";
+import { deliverFile } from "@/lib/download";
+import { toast } from "sonner";
 import { EditedPhoto } from "@/components/edited-photo";
 
-export function ChatWorkspace({ threadId, guest = false }: { threadId: string; guest?: boolean }) {
+export function ChatWorkspace({ threadId, guest = false, projectId }: { threadId: string; guest?: boolean; projectId?: string }) {
   const navigate = useNavigate();
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [messages, setMessages] = useState<UIMessage[]>([]);
@@ -45,7 +49,30 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [plan, setPlan] = useState<PlanId>("standard");
+  const [modelId, setModelId] = useState<ChatModelId>(() => {
+    // Restore the last selected model before the composer renders. This also
+    // survives ChatWorkspace remounts when the user opens a different thread.
+    if (typeof window === "undefined") return DEFAULT_CHAT_MODEL;
+    try {
+      return resolveSelectableChatModel(window.localStorage.getItem("lumquo.chatModel") ?? undefined).id;
+    } catch {
+      return DEFAULT_CHAT_MODEL;
+    }
+  });
+
+  const changeModel = (next: ChatModelId) => {
+    const selectable = resolveSelectableChatModel(next).id;
+    setModelId(selectable);
+    try {
+      window.localStorage.setItem("lumquo.chatModel", selectable);
+    } catch {
+      // Keep the in-memory selection even when browser storage is unavailable.
+    }
+  };
   const [status, setStatus] = useState<ChatStatus>("ready");
+  const [editPhotoMode, setEditPhotoMode] = useState(false);
+  const [createImageMode, setCreateImageMode] = useState(false);
+  const [codeMode, setCodeMode] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState(false);
   const [loading, setLoading] = useState(!guest);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +85,95 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
   const [uploadStatus, setUploadStatus] = useState<UploadStatus | null>(null);
   const [fileUrls, setFileUrls] = useState<Record<string, string>>({});
   const requestedFiles = useRef(new Set<string>());
+
+  const handleCodeActionCapture = useCallback(async (event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const button = target.closest<HTMLButtonElement>(
+      '[data-streamdown="code-block-copy-button"], [data-streamdown="code-block-download-button"]',
+    );
+    if (!button) return;
+
+    const action = button.getAttribute("data-streamdown");
+    const codeBlock = button.closest<HTMLElement>('[data-streamdown="code-block"]');
+    const code = codeBlock?.querySelector("pre code, code")?.textContent ?? "";
+    if (!codeBlock || !code) return;
+
+    // Handle these controls here so clipboard and file delivery have reliable fallbacks.
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (action === "code-block-copy-button") {
+      try {
+        let copied = false;
+        if (navigator.clipboard?.writeText && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(code);
+            copied = true;
+          } catch {
+            // Fall through to the legacy clipboard path below.
+          }
+        }
+
+        if (!copied) {
+          const textarea = document.createElement("textarea");
+          textarea.value = code;
+          textarea.setAttribute("readonly", "");
+          textarea.style.position = "fixed";
+          textarea.style.left = "-9999px";
+          document.body.appendChild(textarea);
+          textarea.select();
+          copied = document.execCommand("copy");
+          textarea.remove();
+        }
+
+        if (!copied) throw new Error("The browser did not allow clipboard access.");
+        toast.success("Code copied to clipboard.");
+      } catch {
+        toast.error("Couldn’t copy the code. Check your browser clipboard permissions.");
+      }
+      return;
+    }
+
+    if (action === "code-block-download-button") {
+      const language = codeBlock.dataset["language"]?.toLowerCase() ?? "";
+      const extensions: Record<string, string> = {
+        lua: "lua",
+        luau: "luau",
+        javascript: "js",
+        js: "js",
+        typescript: "ts",
+        ts: "ts",
+        tsx: "tsx",
+        jsx: "jsx",
+        python: "py",
+        py: "py",
+        csharp: "cs",
+        "c#": "cs",
+        cpp: "cpp",
+        c: "c",
+        json: "json",
+        html: "html",
+        css: "css",
+        sql: "sql",
+        bash: "sh",
+        sh: "sh",
+        gdscript: "gd",
+        gd: "gd",
+      };
+      const extension = extensions[language] ?? "txt";
+      try {
+        await deliverFile(
+          new Blob([code], { type: "text/plain;charset=utf-8" }),
+          `lumquo-code.${extension}`,
+        );
+        toast.success("Code download is ready.");
+      } catch {
+        toast.error("Couldn’t download the code. Please try again.");
+      }
+    }
+  }, []);
 
   const reloadUploadStatus = useCallback(() => {
     void fetchUploadStatus()
@@ -153,12 +269,19 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     );
   }
 
-  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false) {
+  async function sendMessage(text: string, attachments: SentAttachment[] = [], editPhoto = false, createImage = false, selectedModel: ChatModelId = modelId, codeMode = false) {
     if (guest) {
       void navigate({ to: "/auth" });
       return;
     }
     if (!canSendMessage(loading, status, Boolean(abortRef.current))) return;
+    // Persist the exact model submitted with this message, not just the value
+    // shown by the dropdown. The choice remains selected for the next turn.
+    changeModel(selectedModel);
+    if (createImage && attachments.length) {
+      setError("Remove attachments before creating a new image.");
+      return;
+    }
     const localUserId = crypto.randomUUID();
     const localAssistantId = crypto.randomUUID();
     const optimistic: UIMessage[] = [
@@ -175,11 +298,15 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
           ...(text ? [{ type: "text" as const, text }] : []),
         ],
       },
-      { id: localAssistantId, role: "assistant", parts: [{ type: "text", text: "" }] },
+      {
+        id: localAssistantId,
+        role: "assistant",
+        parts: [{ type: "text", text: "", modelId: editPhoto || createImage ? "lumquo-1" : selectedModel } as UIMessage["parts"][number] & { modelId: string }],
+      },
     ];
     setMessages((current) => [...current, ...optimistic]);
     setStatus("submitted");
-    setEditingPhoto(editPhoto);
+    setEditingPhoto(editPhoto || createImage);
     setError(null);
     const controller = new AbortController();
     abortRef.current = controller;
@@ -189,10 +316,35 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
       if (!token) throw new Error("Please sign in again.");
+      if (createImage) {
+        const response = await fetch("/api/mcp/images/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ prompt: text, confirmed: true, threadId, ...(projectId ? { projectId, artifactName: "Project image" } : {}) }),
+          signal: controller.signal,
+        });
+        const body = (await response.json().catch(() => null)) as {
+          error?: string;
+          image?: { id: string; media_type: string; name: string };
+        } | null;
+        if (!response.ok || !body?.image?.id)
+          throw new Error(body?.error ?? "Lumquo couldn’t create the image. Please try again.");
+        setMessages((current) => current.map((message) => message.id === localAssistantId ? {
+          ...message,
+          parts: [
+            { type: "text" as const, text: "", modelId: "lumquo-image" },
+            { type: "file" as const, mediaType: body.image!.media_type, filename: body.image!.name, url: `${SAVED_FILE_PREFIX}${body.image!.id}` },
+          ],
+        } : message));
+        setStatus("ready");
+        reloadUploadStatus();
+        void reloadThreads().catch(() => undefined);
+        return;
+      }
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ threadId, text, editPhoto, attachments: attachments.map((file) => file.id) }),
+        body: JSON.stringify({ threadId, text, editPhoto, model: selectedModel, codeMode, attachments: attachments.map((file) => file.id), ...(projectId ? { projectId } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -289,6 +441,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
       <ThreadSidebar
         threads={threads}
         activeThreadId={threadId}
+        {...(projectId ? { projectId } : {})}
         plan={plan}
         user={user}
         profile={profile}
@@ -300,7 +453,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
     );
   const empty = messages.length === 0 && !loading;
   return (
-    <main className="flex h-dvh min-h-0 overflow-hidden bg-background">
+    <main className="flex h-dvh min-h-0 overflow-clip bg-background">
       <aside className="hidden w-64 shrink-0 border-r border-sidebar-border md:block">
         {sidebar()}
       </aside>
@@ -332,6 +485,7 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
             <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className="size-1.5 rounded-full bg-primary" />
               {planConfig.name}
+              {projectId && <span className="ml-2 rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-[10px] text-primary">Project context active</span>}
             </p>
           </div>
           {guest ? (
@@ -370,6 +524,14 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                 </h2>
                 <ChatComposer
                   status={status}
+                  modelId={modelId}
+                  onModelChange={changeModel}
+                  editPhoto={editPhotoMode}
+                  onEditPhotoChange={setEditPhotoMode}
+                  createImage={createImageMode}
+                  onCreateImageChange={setCreateImageMode}
+                  codeMode={codeMode}
+                  onCodeModeChange={setCodeMode}
                   onSend={sendMessage}
                   onStop={() => abortRef.current?.abort()}
                   uploadStatus={uploadStatus}
@@ -389,7 +551,16 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                   const editedPhotos = message.parts.flatMap((part) =>
                     part.type === "file" && part.url.startsWith(EDITED_PHOTO_PREFIX)
                       ? [part.url.slice(EDITED_PHOTO_PREFIX.length)] : []);
-                  if (message.role === "assistant" && !text && !editedPhotos.length) return null;
+                  const storedModelId = message.parts.reduce<string | undefined>((found, part) => {
+                    if (found || part.type !== "text" || !("modelId" in part) || typeof part.modelId !== "string") return found;
+                    return part.modelId;
+                  }, undefined);
+                  const responseModel = resolveChatModel(storedModelId, "lumquo-1");
+                  const responseModelLabel = storedModelId === "lumquo-image" ? "Lumquo Image" : responseModel.label;
+                  const hasVisibleFiles = message.parts.some(
+                    (part) => part.type === "file" && !part.url.startsWith(EDITED_PHOTO_PREFIX),
+                  );
+                  if (message.role === "assistant" && !text && !editedPhotos.length && !hasVisibleFiles) return null;
                   const files = message.parts.flatMap((part) => {
                     if (part.type !== "file") return [];
                     if (part.url.startsWith(EDITED_PHOTO_PREFIX)) return [];
@@ -408,8 +579,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                     >
                       {message.role === "assistant" && (
                         <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
-                          <LumquoMark className="size-5" />
-                          Lumquo
+                          <AIAvatar modelId={responseModel.id} className="size-5" />
+                          {responseModelLabel}
                         </div>
                       )}
                       {editedPhotos.map((id) => <EditedPhoto key={id} messageId={id} threadId={threadId} />)}
@@ -450,7 +621,23 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                               : "w-full text-[15px] leading-7"
                           }
                         >
-                          <MessageResponse>{text}</MessageResponse>
+                          <div onClickCapture={handleCodeActionCapture}>
+                            <MessageResponse
+                              animated={{
+                                animation: "fadeIn",
+                                duration: 70,
+                                easing: "ease-out",
+                                sep: "char",
+                              }}
+                              isAnimating={
+                                message.role === "assistant" &&
+                                status === "streaming" &&
+                                message.id === messages[messages.length - 1]?.id
+                              }
+                            >
+                              {text}
+                            </MessageResponse>
+                          </div>
                         </MessageContent>
                       )}
                     </Message>
@@ -458,8 +645,8 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
                 })}
                 {status === "submitted" && (
                   <div role="status" aria-live="polite" className="lumquo-thinking my-2 flex w-fit items-center gap-3 rounded-2xl border border-primary/15 bg-primary/[0.06] px-4 py-3 text-sm text-foreground/85">
-                    <span className="lumquo-thinking-mark"><LumquoMark className="size-5 text-primary" /></span>
-                    <span className="font-medium">{editingPhoto ? "Working on your image" : "Thinking"}</span>
+                    <span className="lumquo-thinking-mark"><AIAvatar modelId={editingPhoto ? "lumquo-1" : modelId} className="size-5" /></span>
+                    <span className="font-medium">{editingPhoto ? "Working on your image" : `Thinking with ${resolveChatModel(modelId).label}`}</span>
                     <span className="lumquo-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                   </div>
                 )}
@@ -482,6 +669,14 @@ export function ChatWorkspace({ threadId, guest = false }: { threadId: string; g
             <ChatComposer
               key={threadId}
               status={status}
+              modelId={modelId}
+              onModelChange={changeModel}
+              editPhoto={editPhotoMode}
+              onEditPhotoChange={setEditPhotoMode}
+              createImage={createImageMode}
+              onCreateImageChange={setCreateImageMode}
+              codeMode={codeMode}
+              onCodeModeChange={setCodeMode}
               sendingDisabled={loading}
               onSend={sendMessage}
               onStop={() => abortRef.current?.abort()}

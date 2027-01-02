@@ -69,14 +69,18 @@ export async function loadThreadMessages(threadId: string): Promise<UIMessage[]>
       })),
       ...(Array.isArray(message.parts)
         ? message.parts.filter(
-            (part): part is { type: "text"; text: string } =>
+            (part): part is { type: "text"; text: string; modelId?: string } =>
               typeof part === "object" &&
               part !== null &&
               "type" in part &&
               part["type"] === "text" &&
               "text" in part &&
               typeof part["text"] === "string",
-          )
+          ).map((part) => ({
+            type: "text" as const,
+            text: part.text,
+            ...(typeof part.modelId === "string" ? { modelId: part.modelId } : {}),
+          }))
         : []),
     ],
   }));

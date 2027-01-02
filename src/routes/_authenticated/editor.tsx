@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -37,8 +38,13 @@ import {
 } from "@/lib/editor-timeline";
 import { cn } from "@/lib/utils";
 import { listVideos, type VideoItem } from "@/lib/videos.functions";
+import { sceneSeconds } from "@/lib/animated-video";
+import { latestSceneAssets, splitShortScenes } from "@/lib/shorts-export";
 
 export const Route = createFileRoute("/_authenticated/editor")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    projectId: typeof search["projectId"] === "string" ? search["projectId"] : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Video editor — Lumquo" },
@@ -82,6 +88,7 @@ function videoDuration(url: string) {
 }
 
 function EditorPage() {
+  const { projectId } = Route.useSearch();
   const loadVideos = useServerFn(listVideos);
   const library = useQuery({ queryKey: ["videos"], queryFn: () => loadVideos() });
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -96,8 +103,88 @@ function EditorPage() {
   const [result, setResult] = useState<{ blob: Blob; name: string } | null>(null);
   const total = totalLength(clips);
   const [canRecord, setCanRecord] = useState(false);
+  const [loadingProjectAssets, setLoadingProjectAssets] = useState(false);
+  const [projectAssetsImported, setProjectAssetsImported] = useState(0);
   const contentProblem = editorContentProblem(clips);
   useEffect(() => setCanRecord(recordingType() !== null), []);
+
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    const localUrls: string[] = [];
+    async function importProjectImages() {
+      setLoadingProjectAssets(true);
+      setProjectAssetsImported(0);
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) throw new Error("Please sign in again.");
+        const response = await fetch("/api/agent/workspace", {
+          headers: { Authorization: "Bearer " + token },
+        });
+        const data = await response.json() as {
+          error?: string;
+          projects?: Array<{
+            id: string;
+            metadata?: Record<string, unknown>;
+          }>;
+          artifacts?: Array<{
+            id: string;
+            project_id: string;
+            name: string;
+            kind: string;
+            version: number;
+            signed_url?: string | null;
+            metadata?: Record<string, unknown>;
+          }>;
+        };
+        if (!response.ok) throw new Error(data.error ?? "Project assets could not be loaded.");
+        const project = (data.projects ?? []).find((item) => item.id === projectId);
+        const script = typeof project?.metadata?.["short_script"] === "string" ? project.metadata["short_script"] : "";
+        const narrationByScene = splitShortScenes(script);
+        const assets = latestSceneAssets((data.artifacts ?? [])
+          .filter((artifact) => artifact.project_id === projectId && artifact.kind === "image" && artifact.signed_url));
+        const imported: EditorClip[] = [];
+        for (const { asset, sceneIndex } of assets) {
+          if (!asset.signed_url) continue;
+          const imageResponse = await fetch(asset.signed_url);
+          if (!imageResponse.ok) continue;
+          const blob = await imageResponse.blob();
+          const url = URL.createObjectURL(blob);
+          localUrls.push(url);
+          imported.push({
+            id: "project-artifact-" + asset.id,
+            kind: "photo",
+            name: asset.name,
+            url,
+            duration: 0,
+            start: 0,
+            end: 0,
+            photoSeconds: sceneSeconds(),
+            text: narrationByScene[sceneIndex - 1] ?? "",
+            textPosition: "bottom",
+          });
+        }
+        if (cancelled) return;
+        if (imported.length) {
+          setProjectAssetsImported(imported.length);
+          setClips((current) => [...current, ...imported]);
+          toast.success("Imported " + imported.length + " project scene visuals into the editor.");
+        } else {
+          toast.message("No project scene images were available to import.");
+        }
+      } catch (error) {
+        if (!cancelled) toast.error(error instanceof Error ? error.message : "Project images could not be imported.");
+      } finally {
+        if (!cancelled) setLoadingProjectAssets(false);
+      }
+    }
+    void importProjectImages();
+    return () => {
+      cancelled = true;
+      for (const url of localUrls) URL.revokeObjectURL(url);
+    };
+  }, [projectId]);
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -194,7 +281,7 @@ function EditorPage() {
           <Link to="/videos" className="flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
             <Clapperboard className="size-3.5" /><span className="hidden sm:inline">Studio</span>
           </Link>
-          <Link to="/editor" aria-current="page" className="flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary">
+          <Link to="/editor" search={{ projectId }} aria-current="page" className="flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary">
             <Scissors className="size-3.5" /><span className="hidden sm:inline">Editor</span>
           </Link>
         </nav>
@@ -208,6 +295,15 @@ function EditorPage() {
           <h1 className="mt-4 font-display text-4xl tracking-[-0.025em] sm:text-5xl">
             Cut it <em className="font-normal text-primary">your way.</em>
           </h1>
+          {projectId && (
+            <p role="status" className="mt-3 text-xs text-muted-foreground">
+              {loadingProjectAssets
+                ? "Importing project images into this browser…"
+                : projectAssetsImported > 0
+                  ? projectAssetsImported + " project scene images imported. Add narration, captions or music, then export locally."
+                  : "No project scene images were imported."}
+            </p>
+          )}
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
             Trim and join your clips, add photos, text and music. Everything happens on your device:
             nothing is uploaded and no AI is involved.

@@ -2,6 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ChatWorkspace } from "@/components/chat-workspace";
 
 export const Route = createFileRoute("/_authenticated/chat/$threadId")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    projectId: typeof search["projectId"] === "string" ? search["projectId"] : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Conversation — Lumquo AI" },
@@ -24,5 +27,6 @@ export const Route = createFileRoute("/_authenticated/chat/$threadId")({
 
 function ThreadPage() {
   const { threadId } = Route.useParams();
-  return <ChatWorkspace key={threadId} threadId={threadId} />;
+  const { projectId } = Route.useSearch();
+  return <ChatWorkspace key={threadId} threadId={threadId} {...(projectId ? { projectId } : {})} />;
 }

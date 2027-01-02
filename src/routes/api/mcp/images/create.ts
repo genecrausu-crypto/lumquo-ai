@@ -3,14 +3,19 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { getAccess } from "@/lib/access.server";
-import { generateImageWithCloudflare, generateImageWithOpenRouter, OpenRouterError } from "@/lib/openrouter.server";
+import { generatePollinationsClassicImage, PollinationsImageError } from "@/lib/pollinations-image.server";
 import { uploadAllowance, UPLOAD_WINDOW_DAYS } from "@/lib/upload-rules";
 import { fingerprintFromHeaders, freeUploadsUsed, UPLOAD_BUCKET } from "@/lib/uploads.server";
 
 const requestSchema = z.object({
-  prompt: z.string().trim().min(3).max(1600),
+  prompt: z.string().trim().min(3).max(1000),
   confirmed: z.literal(true),
-});
+  threadId: z.string().uuid().optional(),
+  projectId: z.string().uuid().optional(),
+  taskId: z.string().uuid().optional(),
+  artifactName: z.string().trim().min(1).max(240).optional(),
+  sceneIndex: z.number().int().positive().max(100).optional(),
+}).refine((value) => !value.taskId || Boolean(value.projectId));
 
 function createUserClient(request: Request) {
   const url = process.env["SUPABASE_URL"];
@@ -58,18 +63,37 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         }
         if (BLOCKED_IMAGE_PROMPT.test(input.prompt.normalize("NFKC")))
           return json({ error: "Lumquo can’t create that type of image." }, 400);
+        if (input.threadId) {
+          const { data: thread, error: threadError } = await supabase.from("threads")
+            .select("id,title").eq("id", input.threadId).eq("user_id", userId).maybeSingle();
+          if (threadError || !thread) return json({ error: "This conversation could not be found." }, 404);
+        }
+        if (input.projectId) {
+          const { data: project, error: projectError } = await supabase.from("agent_projects")
+            .select("id,status").eq("id", input.projectId).maybeSingle();
+          if (projectError || !project) return json({ error: "This project could not be found." }, 404);
+          if (project.status !== "active") return json({ error: "Archived projects are read-only. Restore this project before generating images." }, 409);
+          if (input.taskId) {
+            const { data: task, error: taskError } = await supabase.from("agent_tasks")
+              .select("id,project_id").eq("id", input.taskId).maybeSingle();
+            if (taskError || !task || task.project_id !== input.projectId)
+              return json({ error: "This task does not belong to the selected project." }, 400);
+          }
+        }
 
         const access = await getAccess(supabase, userId);
         const allowance = uploadAllowance(access.plan, access.isOwner);
         const fingerprint = await fingerprintFromHeaders((name) => request.headers.get(name));
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const id = crypto.randomUUID();
-        const useCloudflare = Boolean(process.env["CLOUDFLARE_ACCOUNT_ID"]?.trim() && process.env["CLOUDFLARE_API_TOKEN"]?.trim());
-        const extension = useCloudflare ? "jpg" : "png";
-        const mediaType = useCloudflare ? "image/jpeg" : "image/png";
+        // Create Image uses only the public, no-key Pollinations Classic route.
+        // Paid/metered provider adapters are never selected as a fallback.
+        const extension = "jpg";
+        const mediaType = "image/jpeg";
         const fileName = `lumquo-generated-image.${extension}`;
         const path = `${userId}/${id}.${extension}`;
         const plan = access.isOwner ? "owner" : access.plan;
+        let artifactId: string | null = null;
 
         // Reserve an image slot before calling the provider to prevent parallel requests
         // from exceeding the account's normal photo allowance.
@@ -81,6 +105,7 @@ export const Route = createFileRoute("/api/mcp/images/create")({
           media_type: mediaType,
           size_bytes: 0,
           storage_path: path,
+          ...(input.threadId ? { thread_id: input.threadId } : {}),
           plan,
           device_id: fingerprint.deviceId,
           network_hash: fingerprint.networkHash,
@@ -88,9 +113,47 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         if (reserveError) return json({ error: "Your image allowance could not be reserved." }, 500);
 
         const releaseReservation = async () => {
+          if (artifactId) {
+            await supabaseAdmin.from("agent_artifacts").delete().eq("id", artifactId).eq("user_id", userId);
+          }
           await supabaseAdmin.from("chat_uploads").delete().eq("id", id).eq("user_id", userId);
           await supabaseAdmin.storage.from(UPLOAD_BUCKET).remove([path]);
         };
+
+        if (input.projectId) {
+          const artifactName = input.artifactName ?? fileName;
+          const { data: latest, error: versionError } = await supabaseAdmin.from("agent_artifacts")
+            .select("version").eq("project_id", input.projectId).eq("name", artifactName)
+            .order("version", { ascending: false }).limit(1);
+          if (versionError) {
+            await releaseReservation();
+            return json({ error: "Project artifact version could not be checked. No image was generated." }, 503);
+          }
+          const version = (latest?.[0]?.version ?? 0) + 1;
+          const { data: artifact, error: artifactError } = await supabaseAdmin.from("agent_artifacts")
+            .insert({
+              project_id: input.projectId,
+              task_id: input.taskId ?? null,
+              user_id: userId,
+              name: artifactName,
+              kind: "image",
+              media_type: mediaType,
+              storage_path: path,
+              version,
+              created_by: "system",
+              metadata: {
+                status: "generating",
+                ...(input.sceneIndex ? { scene_index: input.sceneIndex } : {}),
+                provider: "pollinations-classic-image",
+              },
+            })
+            .select("id").single();
+          if (artifactError || !artifact) {
+            await releaseReservation();
+            return json({ error: "Project artifact storage is unavailable. No image was generated." }, 503);
+          }
+          artifactId = artifact.id;
+        }
 
         if (allowance !== null) {
           let used = 0;
@@ -122,9 +185,9 @@ export const Route = createFileRoute("/api/mcp/images/create")({
         }
 
         try {
-          const generateImage = useCloudflare ? generateImageWithCloudflare : generateImageWithOpenRouter;
-          const bytes = await generateImage({
-            prompt: `Create one original, high-quality image from this user prompt. Make the composition clear, visually coherent, and polished. Do not add captions, watermarks, logos, or signatures unless the user specifically asks for text as part of the artwork. Prompt: ${input.prompt}. Follow applicable safety rules; do not create sexual or exploitative content, non-consensual intimate imagery, graphic violence, fraudulent documents, or deceptive impersonations.`,
+          const bytes = await generatePollinationsClassicImage({
+            prompt: input.prompt,
+            seed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 0,
             signal: request.signal,
           });
           const { error: uploadError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
@@ -134,9 +197,52 @@ export const Route = createFileRoute("/api/mcp/images/create")({
             .update({ size_bytes: bytes.byteLength })
             .eq("id", id).eq("user_id", userId);
           if (updateError) throw new Error("The generated image record could not be updated.");
+          let artifactWarning: string | null = null;
+          if (artifactId) {
+            const { error: artifactUpdateError } = await supabaseAdmin.from("agent_artifacts")
+              .update({
+                metadata: {
+                  status: "ready",
+                  prompt: input.prompt,
+                  ...(input.sceneIndex ? { scene_index: input.sceneIndex } : {}),
+                  provider: "pollinations-classic-image",
+                },
+              })
+              .eq("id", artifactId).eq("user_id", userId);
+            // Do not discard a successfully generated image or refund its allowance
+            // merely because the secondary project-metadata update failed.
+            if (artifactUpdateError) artifactWarning = "Image generated, but project metadata could not be refreshed.";
+          }
           const { data: signed, error: signError } = await supabaseAdmin.storage.from(UPLOAD_BUCKET)
             .createSignedUrl(path, 60 * 60 * 2);
           if (signError || !signed?.signedUrl) throw new Error("The generated image could not be opened.");
+          if (input.threadId) {
+            const { error: userMessageError } = await supabase.from("messages").insert({
+              thread_id: input.threadId,
+              user_id: userId,
+              role: "user",
+              parts: [{ type: "text", text: input.prompt }],
+            });
+            if (userMessageError) throw new Error("The image prompt could not be saved to this conversation.");
+            const { error: assistantMessageError } = await supabase.from("messages").insert({
+              thread_id: input.threadId,
+              user_id: userId,
+              role: "assistant",
+              parts: [
+                { type: "text", text: "", modelId: "lumquo-image" },
+                {
+                  type: "file",
+                  uploadId: id,
+                  kind: "photo",
+                  name: fileName,
+                  mediaType,
+                },
+              ],
+            });
+            if (assistantMessageError) throw new Error("The generated image could not be added to this conversation.");
+            await supabase.from("threads").update({ updated_at: new Date().toISOString() })
+              .eq("id", input.threadId).eq("user_id", userId);
+          }
           return json({
             success: true,
             image: {
@@ -146,17 +252,18 @@ export const Route = createFileRoute("/api/mcp/images/create")({
               size_bytes: bytes.byteLength,
               url: signed.signedUrl,
               expires_in_seconds: 7200,
+              ...(artifactId ? { artifact_id: artifactId } : {}),
             },
+            ...(artifactWarning ? { warning: artifactWarning } : {}),
             plan: access.plan,
             allowance: allowance === null ? "unlimited" : allowance,
-            provider: useCloudflare ? "cloudflare-workers-ai-flux-schnell" : "openrouter",
+            provider: "pollinations-classic-image",
             message: "The image was generated and saved to the authenticated Lumquo account. It used the normal photo allowance.",
           }, 201);
         } catch (error) {
           await releaseReservation();
-          if (error instanceof OpenRouterError) {
-            const status = error.code === "rate_limited" ? 429 : error.code === "payment_required" ? 402 : 502;
-            return json({ error: error.message, code: error.code }, status);
+          if (error instanceof PollinationsImageError) {
+            return json({ error: error.message, code: error.code }, error.code === "rate_limited" ? 429 : 502);
           }
           return json({ error: error instanceof Error ? error.message : "Image generation failed." }, 502);
         }

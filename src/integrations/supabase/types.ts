@@ -317,6 +317,532 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_projects: {
+        Row: {
+          id: string
+          user_id: string
+          title: string
+          description: string
+          status: string
+          metadata: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          title: string
+          description?: string
+          status?: string
+          metadata?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          title?: string
+          description?: string
+          status?: string
+          metadata?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_execution_sessions: {
+        Row: {
+          id: string
+          project_id: string
+          user_id: string
+          status: string
+          execution_mode: string
+          checkpoint: string
+          plan_snapshot: Json
+          planned_task_ids: string[]
+          current_wave: string[]
+          checkpoint_acknowledged_by: string | null
+          checkpoint_acknowledged_at: string | null
+          checkpoint_summary: string | null
+          created_at: string
+          updated_at: string
+          finished_at: string | null
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          user_id: string
+          status: string
+          execution_mode: string
+          checkpoint: string
+          plan_snapshot?: Json
+          planned_task_ids?: string[]
+          current_wave?: string[]
+          checkpoint_acknowledged_by?: string | null
+          checkpoint_acknowledged_at?: string | null
+          checkpoint_summary?: string | null
+          created_at?: string
+          updated_at?: string
+          finished_at?: string | null
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          user_id?: string
+          status?: string
+          execution_mode?: string
+          checkpoint?: string
+          plan_snapshot?: Json
+          planned_task_ids?: string[]
+          current_wave?: string[]
+          checkpoint_acknowledged_by?: string | null
+          checkpoint_acknowledged_at?: string | null
+          checkpoint_summary?: string | null
+          created_at?: string
+          updated_at?: string
+          finished_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_execution_sessions_project_id_user_id_fkey"
+            columns: ["project_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "agent_projects"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      agent_execution_session_events: {
+        Row: {
+          id: string
+          session_id: string
+          project_id: string
+          user_id: string
+          event_type: string
+          payload: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          session_id: string
+          project_id: string
+          user_id: string
+          event_type: string
+          payload?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          session_id?: string
+          project_id?: string
+          user_id?: string
+          event_type?: string
+          payload?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_execution_session_events_session_id_project_id_user_id_fkey"
+            columns: ["session_id", "project_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "agent_execution_sessions"
+            referencedColumns: ["id", "project_id", "user_id"]
+          },
+        ]
+      }
+      agent_tasks: {
+        Row: {
+          id: string
+          project_id: string
+          user_id: string
+          title: string
+          description: string
+          status: string
+          assigned_to: string
+          priority: number
+          input: Json
+          output: Json
+          lease_owner: string | null
+          lease_expires_at: string | null
+          execution_session_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          user_id: string
+          title: string
+          description?: string
+          status?: string
+          assigned_to?: string
+          priority?: number
+          input?: Json
+          output?: Json
+          lease_owner?: string | null
+          lease_expires_at?: string | null
+          execution_session_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          user_id?: string
+          title?: string
+          description?: string
+          status?: string
+          assigned_to?: string
+          priority?: number
+          input?: Json
+          output?: Json
+          lease_owner?: string | null
+          lease_expires_at?: string | null
+          execution_session_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_task_dependencies: {
+        Row: {
+          project_id: string
+          user_id: string
+          task_id: string
+          depends_on_task_id: string
+          created_at: string
+        }
+        Insert: {
+          project_id: string
+          user_id: string
+          task_id: string
+          depends_on_task_id: string
+          created_at?: string
+        }
+        Update: {
+          project_id?: string
+          user_id?: string
+          task_id?: string
+          depends_on_task_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      agent_artifacts: {
+        Row: {
+          id: string
+          project_id: string
+          task_id: string | null
+          user_id: string
+          name: string
+          kind: string
+          media_type: string | null
+          storage_path: string | null
+          external_url: string | null
+          version: number
+          checksum: string | null
+          created_by: string
+          metadata: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          task_id?: string | null
+          user_id: string
+          name: string
+          kind?: string
+          media_type?: string | null
+          storage_path?: string | null
+          external_url?: string | null
+          version?: number
+          checksum?: string | null
+          created_by?: string
+          metadata?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          task_id?: string | null
+          user_id?: string
+          name?: string
+          kind?: string
+          media_type?: string | null
+          storage_path?: string | null
+          external_url?: string | null
+          version?: number
+          checksum?: string | null
+          created_by?: string
+          metadata?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
+      agent_task_events: {
+        Row: {
+          id: string
+          project_id: string
+          task_id: string
+          user_id: string
+          actor: string
+          event_type: string
+          payload: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          task_id: string
+          user_id: string
+          actor: string
+          event_type: string
+          payload?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          task_id?: string
+          user_id?: string
+          actor?: string
+          event_type?: string
+          payload?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
+      agent_project_files: {
+        Row: {
+          id: string
+          project_id: string
+          task_id: string
+          user_id: string
+          path: string
+          content: string
+          version: number
+          is_current: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          task_id: string
+          user_id: string
+          path: string
+          content: string
+          version: number
+          is_current?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          task_id?: string
+          user_id?: string
+          path?: string
+          content?: string
+          version?: number
+          is_current?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
+      agent_project_events: {
+        Row: {
+          id: string
+          project_id: string
+          user_id: string
+          actor: string
+          event_type: string
+          payload: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          user_id: string
+          actor: string
+          event_type: string
+          payload?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          user_id?: string
+          actor?: string
+          event_type?: string
+          payload?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
+      agent_project_requirements: {
+        Row: {
+          id: string
+          project_id: string
+          user_id: string
+          title: string
+          description: string
+          category: string
+          priority: string
+          status: string
+          acceptance_criteria: string[]
+          created_by: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          user_id: string
+          title: string
+          description?: string
+          category?: string
+          priority?: string
+          status?: string
+          acceptance_criteria?: string[]
+          created_by?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          user_id?: string
+          title?: string
+          description?: string
+          category?: string
+          priority?: string
+          status?: string
+          acceptance_criteria?: string[]
+          created_by?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_project_decisions: {
+        Row: {
+          id: string
+          project_id: string
+          user_id: string
+          title: string
+          decision: string
+          rationale: string
+          alternatives: string[]
+          supersedes_id: string | null
+          created_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          user_id: string
+          title: string
+          decision: string
+          rationale?: string
+          alternatives?: string[]
+          supersedes_id?: string | null
+          created_by?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          user_id?: string
+          title?: string
+          decision?: string
+          rationale?: string
+          alternatives?: string[]
+          supersedes_id?: string | null
+          created_by?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      agent_usage_budgets: {
+        Row: {
+          user_id: string
+          enabled: boolean
+          per_run_limit_micro_usd: number
+          daily_limit_micro_usd: number
+          monthly_limit_micro_usd: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          enabled?: boolean
+          per_run_limit_micro_usd?: number
+          daily_limit_micro_usd?: number
+          monthly_limit_micro_usd?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          enabled?: boolean
+          per_run_limit_micro_usd?: number
+          daily_limit_micro_usd?: number
+          monthly_limit_micro_usd?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_usage_reservations: {
+        Row: {
+          id: string
+          user_id: string
+          project_id: string | null
+          task_id: string | null
+          provider: string
+          operation: string
+          idempotency_key: string
+          status: string
+          reserved_micro_usd: number
+          actual_micro_usd: number
+          expires_at: string
+          created_at: string
+          settled_at: string | null
+          metadata: Json
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          project_id?: string | null
+          task_id?: string | null
+          provider: string
+          operation: string
+          idempotency_key: string
+          status?: string
+          reserved_micro_usd: number
+          actual_micro_usd?: number
+          expires_at: string
+          created_at?: string
+          settled_at?: string | null
+          metadata?: Json
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          project_id?: string | null
+          task_id?: string | null
+          provider?: string
+          operation?: string
+          idempotency_key?: string
+          status?: string
+          reserved_micro_usd?: number
+          actual_micro_usd?: number
+          expires_at?: string
+          created_at?: string
+          settled_at?: string | null
+          metadata?: Json
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -328,6 +854,73 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      claim_agent_task: {
+        Args: { p_task_id: string; p_lease_seconds?: number }
+        Returns: Database["public"]["Tables"]["agent_tasks"]["Row"][]
+      }
+      claim_lumquo_agent_task: {
+        Args: { p_task_id: string; p_lease_seconds?: number }
+        Returns: Database["public"]["Tables"]["agent_tasks"]["Row"][]
+      }
+      accept_agent_code_task: {
+        Args: { p_task_id: string }
+        Returns: Json
+      }
+      restore_agent_project_file: {
+        Args: { p_file_id: string }
+        Returns: Json
+      }
+      create_agent_blueprint_plan: {
+        Args: { p_project_id: string; p_tasks: Json }
+        Returns: Json
+      }
+      reserve_agent_usage: {
+        Args: {
+          p_user_id: string
+          p_project_id: string | null
+          p_task_id: string | null
+          p_provider: string
+          p_operation: string
+          p_reserved_micro_usd: number
+          p_idempotency_key: string
+          p_ttl_seconds?: number
+        }
+        Returns: Json
+      }
+      settle_agent_usage: {
+        Args: { p_reservation_id: string; p_actual_micro_usd: number }
+        Returns: Json
+      }
+      release_agent_usage: {
+        Args: { p_reservation_id: string }
+        Returns: boolean
+      }
+      start_agent_execution_session: {
+        Args: {
+          p_project_id: string
+          p_checkpoint: string
+          p_plan_snapshot: Json
+          p_confirmed: boolean
+        }
+        Returns: Database["public"]["Tables"]["agent_execution_sessions"]["Row"]
+      }
+      resume_agent_execution_session: {
+        Args: {
+          p_session_id: string
+          p_confirmed: boolean
+          p_test_passed?: boolean
+          p_checkpoint_summary?: string | null
+        }
+        Returns: Database["public"]["Tables"]["agent_execution_sessions"]["Row"]
+      }
+      cancel_agent_execution_session: {
+        Args: { p_session_id: string; p_confirmed: boolean }
+        Returns: Database["public"]["Tables"]["agent_execution_sessions"]["Row"]
+      }
+      read_agent_execution_task_project_file: {
+        Args: { p_session_id: string; p_task_id: string; p_path: string }
+        Returns: { path: string; content: string; version: number }[]
       }
     }
     Enums: {
